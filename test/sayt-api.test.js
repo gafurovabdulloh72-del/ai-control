@@ -149,7 +149,7 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
 
   await ok('versiya endpointi', async () => {
     const r = await soxta(version, { url: '/api/version?platform=mac' });
-    assert.strictEqual(r.json.version, '1.12.1');
+    assert.strictEqual(r.json.version, '1.13.0');
     assert.ok(r.json.url.endsWith('.pkg'));
     const w = await soxta(version, { url: '/api/version?platform=win' });
     assert.strictEqual(w.status, 404);
