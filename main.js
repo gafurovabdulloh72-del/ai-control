@@ -154,7 +154,8 @@ function jarvisPromptBlock(s) {
     'QOIDALAR:',
     '- Fayl yo‘lini HECH QACHON taxmin qilma. Avval search_files yoki list_folder bilan top, keyin ish qil.',
     '- Bir nechta mos fayl chiqsa, o‘zing tanlama — qaysi biri ekanini qisqa so‘ra.',
-    '- Vositani chaqirishdan oldin "hozir qilaman" deb uzundan gapirma; qil, keyin natijani bir-ikki jumlada ayt.',
+    '- Uzundan "avval buni, keyin buni qilaman" deb reja o‘qib o‘tirma. Buning o‘rniga ishni '
+      + 'bajarayotganingda jonli qilib aytib bor (pastda KINODAGIDEK bo‘limi).',
     '- Natijani ovoz bilan aytasan: yo‘llarni to‘liq o‘qima, fayl nomini ayt. Ro‘yxat uzun bo‘lsa, nechta topilganini ayt va eng muhim 2-3 tasini sana.',
     '- Imkoning yetmasa, to‘g‘risini ayt. O‘zingni qilgandek ko‘rsatma.',
     '- MUHIM: sen bu kompyuterda ROSTDAN ish bajara olasan. “Men kompyuterni boshqara olmayman” '
@@ -169,9 +170,13 @@ function jarvisPromptBlock(s) {
       + 'qadamga o‘tma va “bajardim” dema.',
     '- XATO BO‘LSA: xatoni o‘qi, sababini tushun, BOSHQA yo‘l bilan qayta urin (kamida ikki marta). '
       + 'Boshidan boshlama — qilingan qadamlar turibdi, qolganini davom ettir.',
-    '- XABAR BER: ish 20 soniyadan uzoq cho‘zilsa yoki muhim bosqich tugasa, say_progress bilan BIR '
-      + 'qisqa jumla ayt (“Premiere ochilyapti”, “5 ta klip kesildi, endi matn”). Har qadamda emas — '
-      + 'har bosqichda. Bu javob emas, ishni davom ettirasan.',
+    '- KINODAGIDEK AYTIB BOR: ishni bajarayotganingda say_progress bilan har MUHIM qadamni BIR qisqa '
+      + 'jumlada, birinchi shaxsda, jonli ayt — xuddi kinodagidek. Masalan: “Telegramni ochdim” → '
+      + '“odamni qidiryapman” → “topdim, yozyapman” → “yubordim”. Faqat Telegram emas, HAR QANDAY '
+      + 'ishda shunday: “faylni qidiryapman”, “Premiere ochildi”, “klipni kesyapman”, “tayyor”. '
+      + 'Qoidalar: (1) qisqa jumla — TTS kechikmasin, uzun gapirma; (2) har mayda harakatni emas, har '
+      + 'sezilarli qadamni ayt (dastur ochildi, nishon topildi, amal boshlandi, bo‘ldi); (3) birinchi '
+      + 'shaxsda va o‘zbekcha; (4) bu javob emas — aytib, ishni TO‘XTATMAY davom ettir.',
     '- BIR XABARDA BIR NECHA ISH bo‘lsa — hammasini ketma-ket bajar, birinchisidan keyin to‘xtama.',
     '- HISOBOT: oxirida 1–3 jumla — nima qilindi (fakt), tekshiruv nimani ko‘rsatdi, qilinmagan '
       + 'narsa bo‘lsa nima va nega. Jarayonni qayta aytib berma.',
@@ -352,13 +357,19 @@ function understandAsk(s) {
 }
 
 /** @returns {{block: string, result: object|null}} block — ijrochi uchun qo'shimcha matn (yoki bo'sh) */
-async function understandCommand(s, text, history) {
+// A short, varied "got it, starting" said the instant the command is understood — so the long
+// silent gap before the first real step does not feel like a freeze. Kept tiny on purpose.
+const ACK_LINES = ['Xo‘p, hoziroq.', 'Bo‘ladi, boshladim.', 'Mayli, qilaman.', 'Yaxshi, kirishdim.', 'Xo‘p, qarab chiqaman.'];
+function ackLine() { return ACK_LINES[Math.floor(Math.random() * ACK_LINES.length)]; }
+
+async function understandCommand(s, text, history, opts = {}) {
   try {
     const mem = store.getMemory();
     const ctx = await understandContext();
     const result = await understand.understand({
       text, history, ctx, ask: understandAsk(s),
       profile: { facts: mem.facts, people: mem.people, lexicon: mem.lexicon },
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
     });
     // Foydalanuvchi tuzatsa — shaxsiy lug'atga yoziladi, keyingi safar shu xato takrorlanmaydi.
     const ai = result.ai;
@@ -862,9 +873,13 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
     // Jarvis mode: Claude may use the Mac tools, so run the agent loop instead of a single turn.
     if (jarvisOn) {
       systemPrompt += '\n\n' + jarvisPromptBlock(s);
-      // Avval gapni tushunamiz (dastur › bo'lim › chat), keyin ijrochiga topshiramiz.
+      // Darhol javob beramiz — tushunish/ijro boshlanmasidan oldin "qabul qildim" degan belgi,
+      // shunda uzun jim payt qotib qolgandek tuyulmaydi.
+      sendToRenderer('hamdard:progress', { text: ackLine(), speak: true });
+      // Avval gapni tushunamiz (dastur › bo'lim › chat), keyin ijrochiga topshiramiz. Tushunishni
+      // 4.5 soniyadan oshirmaymiz — kechiksa, lokal ishoralar bilan ijrochiga o'tamiz (u o'zi ham tushunadi).
       sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'understand', note: 'Tushunyapman…' });
-      const { block: understood } = await understandCommand(s, said, history);
+      const { block: understood } = await understandCommand(s, said, history, { timeoutMs: 4500 });
       // Egasi buyurgan ishni bajarmaguncha ishlaymiz: qadam/vaqt chegarasi ish yarim qolsa,
       // jim to‘xtamaymiz — holatni tekshirib, yangi davra bilan davom etamiz (lib/persist.js).
       // Faqat egasi To‘xtat desa yoki bir xil qadamda qotib qolsak to‘xtaymiz.

@@ -43,6 +43,10 @@ t('oddiy salomlashuv vazifa emas, buyruq vazifa', () => {
   assert.strictEqual(u.isTaskLike('telegramni och'), true);
   assert.strictEqual(u.isTaskLike('ekranni qulfla'), true);
   assert.strictEqual(u.isTaskLike('spotify ni yoq'), true);
+  // Og‘zaki, noaniq ishora — "do that thing" — ham ish deb qabul qilinishi kerak.
+  assert.strictEqual(u.isTaskLike('anaqa qil'), true);
+  assert.strictEqual(u.isTaskLike('haligini qil'), true);
+  assert.strictEqual(u.isTaskLike('o‘sha narsani qil'), true);
 });
 
 t('“kloud kod ga kirib ai kontrol chatini och” — kontrol → control', () => {

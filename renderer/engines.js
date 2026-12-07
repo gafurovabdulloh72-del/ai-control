@@ -404,6 +404,10 @@
       this.active = true; this.busy = false; this.recording = false;
       this.rec = []; this.pre = []; this.recMs = 0; this.quietMs = 0; this.voicedMs = 0;
       this.history = [];
+      // Bumped every time speech must stop (barge-in, typed turn, close). An in-flight speak()
+      // loop compares against it after each await and bails the moment it changes, so the reply
+      // does not resume with its next sentence after he has cut in.
+      this.speakGen = 0;
     }
     idleStatus() { this.c.setStatus('Tinglayapman…', 'Gapiravering; jim bo‘lsangiz javob beradi'); }
     brain(wavBase64, history, text) {
@@ -427,7 +431,7 @@
         this.pre.push(pcm); if (this.pre.length > 3) this.pre.shift();
         if (started || (speaking && !this.recording)) {
           if (this.busy && !this.c.player.playing) return;   // still answering, and he is not talking over it
-          if (this.c.player.playing) this.c.player.stop();   // talking over the reply: let him
+          if (this.c.player.playing) { this.speakGen++; this.c.player.stop(); }  // talking over the reply: cut it off and listen
           this.recording = true; this.rec = this.pre.slice(); this.pre = [];
           this.recMs = this.rec.length * 100;
           this.c.setOrb('recording'); this.c.setStatus('Eshityapman…');
@@ -463,7 +467,9 @@
         this.c.toast(e.message, 'err');
       } finally {
         this.busy = false;
-        if (this.active) { this.c.setOrb('listening'); this.idleStatus(); }
+        // A barge-in during the reply has already switched us to recording; don't stomp that
+        // back to the idle orb.
+        if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); }
       }
     }
     /** A failed turn: a money or key problem ends the session with its cause; anything else is a toast. */
@@ -475,7 +481,7 @@
     async sendTypedText(text) {
       const t = String(text || '').trim();
       if (!t || !this.active || this.busy) return false;
-      this.c.player.stop();
+      this.speakGen++; this.c.player.stop();
       this.c.pushTranscript('user', t);
       this.history.push({ role: 'user', text: t });
       if (this.c.settings().showCaptions) this.c.caption('user', t, false);
@@ -488,7 +494,7 @@
         await this.speak(r.reply, r.lang);
         if (bye && this.active && this.c.onFarewell) this.c.onFarewell();
       } catch (e) { this.c.toast(e.message, 'err'); }
-      finally { this.busy = false; if (this.active) { this.c.setOrb('listening'); this.idleStatus(); } }
+      finally { this.busy = false; if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); } }
       return true;
     }
     /**
@@ -500,10 +506,16 @@
       if (!t || !this.active) return;
       if (this.c.settings().showCaptions) this.c.caption('ai', t, false);
       const lang = detectLang(t, 'uz');
+      const gen = this.speakGen;              // a barge-in bumps this; a stale note then stays silent
+      const prev = this.note || Promise.resolve();
+      // Chain each note after the one before it — two notes firing together used to play on top
+      // of each other, a garbled double voice. Now the running commentary is spoken in order.
       this.note = (async () => {
+        try { await prev; } catch (_) {}
+        if (!this.active || gen !== this.speakGen) return;
         try {
           const r = await this.c.api.tts.speak(t, lang);
-          if (r && r.ok && this.active) await this.c.player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+          if (r && r.ok && this.active && gen === this.speakGen) await this.c.player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
         } catch (_) {}
       })();
     }
@@ -516,21 +528,23 @@
       // the wait is one sentence, not the whole answer.
       const chunks = speakChunks(text);
       this.c.setStatus('Ovoz tayyorlanmoqda…');
+      const gen = this.speakGen;                    // this turn's speech; barge-in/typed/close bumps it, so the loop below bails
       const ask = (part) => this.c.api.tts.speak(part, lang).catch(e => ({ ok: false, error: e.message }));
       let pending = ask(chunks[0]);
       if (this.note) { await this.note; this.note = null; }   // let a progress note finish first
+      if (gen !== this.speakGen) return;            // cut off while the note was finishing
       for (let i = 0; i < chunks.length; i++) {
         const t = await pending;
-        if (!this.active) return;
+        if (!this.active || gen !== this.speakGen) return;
         pending = i + 1 < chunks.length ? ask(chunks[i + 1]) : null;
         if (!t.ok) { if (i === 0) this.c.toast('Ovoz xatosi: ' + (t.error || ''), 'err'); continue; }
         if (i === 0) { this.c.setOrb('speaking'); this.c.setStatus('Gapiryapti…'); }
         await this.c.player.playMp3(bufferFromB64(t.mp3Base64 || t.wavBase64));
-        if (!this.active) return;
+        if (!this.active || gen !== this.speakGen) return;
       }
     }
     get speakingPending() { return false; }
-    close() { this.active = false; this.recording = false; this.busy = false; this.rec = []; this.pre = []; }
+    close() { this.active = false; this.recording = false; this.busy = false; this.speakGen++; this.rec = []; this.pre = []; }
   }
 
   const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, detectLang, splitSentences, speakChunks, isFarewell, explainGemini, LIVE_URL };

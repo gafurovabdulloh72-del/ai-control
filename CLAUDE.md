@@ -248,6 +248,23 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
   (12). IP aniqlanmasa (test) cheklov yo‘q. **Uzilgan qurilma tokeni** (`users.tokenOk`) `/api/me|claude|gemini|ai|cmd poll|memory|activity`
   da 401 `uzilgan` beradi; ilova buni ko‘rib o‘zini chiqaradi (`handleRevoked`). Xotira ≤ 900 KB, jurnal meta ≤ 2 KB, ism ≤ 80.
   `intents.norm` matnni 1500 belgiga kesadi (juda uzun matnda regex 5 s qotardi).
+- **Ovoz va ong — 6 soatlik kuchaytirish (1.13.8):**
+  - **Barge-in (`renderer/engines.js` `BackupSession`, `renderer/app.js` `Player`):** gapirayotganda egasi gapirsa — reply darhol
+    to‘xtab, eshitishga o‘tadi. `Player._resolvers` to‘plami: `playMp3` resolverni ro‘yxatga oladi, `stop()` hammasini bo‘shatadi
+    (ilgari `stop()` `onended`ni nullga chiqarib va’dani osib qo‘yardi → `speak()` qotardi). `speakGen` avlod raqami: barge-in /
+    yozma / `close()` uni oshiradi, `speak()` va `sayProgress()` har `await`dan keyin tekshirib bexato to‘xtaydi.
+  - **Mikrofon/quloqchin (`fillDevices`):** ro‘yxatdan oldin bir marta `getUserMedia` bilan ruxsat olinadi — aks holda
+    `enumerateDevices` bo‘sh `deviceId` qaytarib, har quloqchin “Standart” kabi ishlardi (faqat ichki mikrofon ochilardi).
+    `devicechange` da ro‘yxat o‘zi yangilanadi.
+  - **Kinodagidek aytib borish (`jarvisPromptBlock` “KINODAGIDEK”):** har muhim qadamni `say_progress` bilan birinchi shaxsda,
+    qisqa, jonli aytadi (“Telegramni ochdim” → “qidiryapman” → “topdim, yozyapman”). `sayProgress()` izohlarni navbatga qo‘yadi
+    (ustma-ust tushib g‘ovlamaydi).
+  - **Qotishni yo‘qotish (`main.js claudeTurn`):** buyruq tushunilishidan oldin darhol qisqa “qabul qildim” (ACK_LINES) ovozda
+    aytiladi; tushunish 4.5 s bilan cheklangan (kechiksa lokal ishoralar bilan ijrochiga o‘tadi).
+  - **Yarim-yorti/kontekstli buyruq (`that_thing` intent + understand qoida 3a):** “anaqa qil”, “haligini qil”, “o‘sha narsani
+    qil” — oldingi suhbatdan nimani nazarda tutganini topib bajaradi.
+  - **Ko‘plab shablon (`renderer/templates.js`):** 42 ta tayyor buyruq 7 toifada, bosh ekranda aralashtirib ko‘rsatiladi; har biri
+    testda ish deb tushunilishi tekshiriladi (bo‘sh va’da yo‘q).
 - **Ilova UI:** sarlavhada akkaunt chip (`#btnAccount`), “Suhbatni boshlash” tagida sarf qatori (`#usageLine`),
   birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
   Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
@@ -543,4 +560,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, 42 ta tayyor shablon.

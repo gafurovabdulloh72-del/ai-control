@@ -313,6 +313,27 @@ t('when Jarvis is ON the model is forbidden from demurring', () => {
   assert.ok(/faqat suhbatdoshman.*aytma|aytma/.test(block));
 });
 
+t('kinodagidek: jarayonni birinchi shaxsda qadam-baqadam aytib boradi', () => {
+  // He asked for running first-person commentary across the whole workflow, not only Telegram.
+  const i = mainSrc.indexOf('function jarvisPromptBlock');
+  const block = mainSrc.slice(i, i + 4000);
+  assert.ok(/KINODAGIDEK/.test(block), 'kino uslubidagi aytib borish qoidasi yo‘q');
+  assert.ok(/say_progress/.test(block), 'say_progress bilan aytishi kerak');
+  assert.ok(/birinchi shaxsda/.test(block), 'birinchi shaxs talab qilinmagan');
+  assert.ok(/HAR QANDAY/.test(block), 'faqat Telegramga bog‘lanib qolgan');
+  // The old "narrate only each stage, keep it rare" wording must be gone — it fought this.
+  assert.ok(!/Har qadamda emas — \n?\s*har bosqichda/.test(block), 'eski kamaytiruvchi qoida qolgan');
+});
+
+t('buyruq darhol qabul qilinadi — qotib qolgandek tuyulmaydi', () => {
+  assert.ok(/ACK_LINES/.test(mainSrc) && /function ackLine/.test(mainSrc), 'darhol javob (ack) yo‘q');
+  const i = mainSrc.indexOf('const { block: understood } = await understandCommand(s, said, history');
+  assert.ok(i > 0, 'jarvis ovoz oqimi topilmadi');
+  // The ack must be sent before the understand call so it fills the silent gap.
+  assert.ok(/hamdard:progress', \{ text: ackLine\(\), speak: true \}/.test(mainSrc.slice(i - 700, i)), 'ack tushunishdan oldin yuborilmaydi');
+  assert.ok(/timeoutMs: 4500/.test(mainSrc), 'tushunish vaqti cheklanmagan — uzoq qotishi mumkin');
+});
+
 t('the self-test covers the whole chain', () => {
   const i = mainSrc.indexOf("ipcMain.handle('jarvis:selfTest'");
   assert.ok(i > 0, 'self-test handler should exist');

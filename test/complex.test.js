@@ -58,7 +58,7 @@ function block(src, startMarker, endMarker) {
   await test('prompt: plan → do+verify → retry differently → progress note → one report', () => {
     const b = block(mainSrc, 'function jarvisPromptBlock', '\n}\n');
     assert.ok(/MURAKKAB ISH/.test(b), 'bo‘lim yo‘q');
-    for (const key of ['REJA', 'BAJAR va TEKSHIR', 'XATO BO‘LSA', 'XABAR BER', 'HISOBOT', 'BIR XABARDA BIR NECHA ISH']) {
+    for (const key of ['REJA', 'BAJAR va TEKSHIR', 'XATO BO‘LSA', 'KINODAGIDEK', 'HISOBOT', 'BIR XABARDA BIR NECHA ISH']) {
       assert.ok(b.includes(key), key + ' qoidasi yo‘q');
     }
     assert.ok(/say_progress/.test(b), 'say_progress eslatilmagan');

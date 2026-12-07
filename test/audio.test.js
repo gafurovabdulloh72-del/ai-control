@@ -79,6 +79,24 @@ t('qurilma holati uchun joy bor', () => {
   assert.ok(/id="devNote"/.test(html));
 });
 
+t('qurilmalar ro‘yxati avval ruxsat oladi — aks holda faqat ichki mikrofon ochiladi', () => {
+  // enumerateDevices returns blank ids/labels until the page has held a mic permission once.
+  // Without the probe, every headset option had value="" and behaved exactly like "Standart",
+  // which is why only the built-in mic ever opened.
+  const i = app.indexOf('async function fillDevices');
+  const block = app.slice(i, i + 1600);
+  const probeAt = block.indexOf('getUserMedia({ audio: true })');
+  const enumAt = block.indexOf('enumerateDevices()');
+  assert.ok(probeAt > -1, 'ruxsat so‘ralmaydi');
+  assert.ok(probeAt < enumAt, 'ruxsat ro‘yxatdan oldin olinishi kerak');
+  assert.ok(/!d\.deviceId/.test(block), 'bo‘sh id li yozuvlar tashlanmaydi');
+  assert.ok(/probe\.getTracks\(\)\.forEach/.test(block), 'sinov oqimi to‘xtatilmaydi');
+});
+
+t('quloqchin ulansa ro‘yxat o‘zi yangilanadi', () => {
+  assert.ok(/addEventListener\('devicechange'/.test(app), 'devicechange kuzatilmaydi');
+});
+
 t('mikrofon tanlovi mos kelmasa standartga tushadi, lekin jim emas', () => {
   assert.ok(/mic \$\{deviceId\} ochilmadi/.test(app), 'zaxira yo‘li yo‘q');
   assert.ok(/tanlangan mikrofon ishlatilmadi/.test(app), 'almashtirish jim o‘tadi');

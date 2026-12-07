@@ -184,7 +184,7 @@
 
   // ---------- Audio: playback ----------
   class Player {
-    constructor() { this.ctx = null; this.nextTime = 0; this.sources = new Set(); this.onIdle = null; this.onStart = null; this.sinkId = null; }
+    constructor() { this.ctx = null; this.nextTime = 0; this.sources = new Set(); this.onIdle = null; this.onStart = null; this.sinkId = null; this._resolvers = new Set(); }
     ensure() {
       const want = (settings && settings.outputDeviceId) || '';
       if (this.ctx && this.sinkId !== want) this.reset();
@@ -259,7 +259,11 @@
       return new Promise((resolve) => {
         const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
         this._track(src);
-        const prev = src.onended; src.onended = (e) => { prev && prev(e); resolve(); };
+        // Register the resolver so a barge-in stop() can release this promise too — otherwise
+        // speak() hangs forever waiting on a chunk whose source we just killed.
+        const done = () => { this._resolvers.delete(done); resolve(); };
+        this._resolvers.add(done);
+        const prev = src.onended; src.onended = (e) => { prev && prev(e); done(); };
         src.start();
       });
     }
@@ -267,6 +271,9 @@
       for (const s of this.sources) { try { s.onended = null; s.stop(); } catch (_) {} }
       const had = this.sources.size > 0;
       this.sources.clear(); this.nextTime = 0;
+      // Release every pending playMp3 promise so the speak loop can see the interruption and bail.
+      const waiting = Array.from(this._resolvers); this._resolvers.clear();
+      for (const r of waiting) { try { r(); } catch (_) {} }
       if (had && this.onIdle) this.onIdle();
     }
   }
@@ -854,13 +861,20 @@
     mic.innerHTML = '<option value="">Standart mikrofon</option>';
     out.innerHTML = '<option value="">Standart chiqish</option>';
     try {
+      // Device ids and labels stay blank until the page has held a microphone permission once
+      // in this run. Without this probe every headset option carried an empty id, so selecting
+      // it was the same as "Standart" — which is exactly why only the built-in mic ever opened.
+      let probe = null;
+      try { probe = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) {}
       const devs = await navigator.mediaDevices.enumerateDevices();
       for (const d of devs) {
         if (d.kind !== 'audioinput' && d.kind !== 'audiooutput') continue;
-        if (d.deviceId === 'default' || d.deviceId === 'communications') continue;
-        const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || (d.kind === 'audioinput' ? 'Mikrofon' : 'Chiqish') + ' ' + d.deviceId.slice(0, 6);
+        if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+        const o = document.createElement('option'); o.value = d.deviceId;
+        o.textContent = d.label || ((d.kind === 'audioinput' ? 'Mikrofon ' : 'Chiqish ') + d.deviceId.slice(0, 6));
         (d.kind === 'audioinput' ? mic : out).appendChild(o);
       }
+      if (probe) probe.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
     } catch (e) { logR('warn', 'enumerateDevices: ' + e.message); }
     mic.value = cur.mic; if (mic.value !== cur.mic) mic.value = '';
     out.value = cur.out; if (out.value !== cur.out) out.value = '';
@@ -1098,16 +1112,18 @@
   });
 
   // ---------- Bosh ekran: salomlashuv va namuna iboralar ----------
-  const EXAMPLES = [
-    'Premiere’ni och va oxirgi loyihamni topib ber',
-    'Desktopdagi fayllarni tartibla',
-    'Bugungi uchrashuvlarimni ayt',
-    'Ovozni pasaytir',
-    'Gmail’da yangi xatlarni o‘qib ber',
-    'Ertaga soat 9 ga eslatma qo‘y',
-    'Claude Code bo‘limiga kir',
-    'Kompyuterim holatini ayt: batareya, xotira, Wi-Fi',
-  ];
+  // Ko'plab tayyor shablon (renderer/templates.js) — har seansda aralashtirib ko'rsatamiz, shunda
+  // dastur nimalarga qodirligi ko'rinib turadi. Modul yuklanmasa ham qisqa zaxira ro'yxat ishlaydi.
+  const EXAMPLES = (window.HamdardTemplates && window.HamdardTemplates.shuffled())
+    || [
+      'Premiere’ni och va oxirgi loyihamni topib ber',
+      'Desktopdagi fayllarni tartibla',
+      'Bugungi uchrashuvlarimni ayt',
+      'Ovozni pasaytir',
+      'Gmail’da yangi xatlarni o‘qib ber',
+      'Ertaga soat 9 ga eslatma qo‘y',
+      'Kompyuterim holatini ayt: batareya, xotira, Wi-Fi',
+    ];
   function greetWord(h = new Date().getHours()) { return h < 5 ? 'Xayrli tun' : h < 11 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech'; }
   function renderGreeting() {
     const name = ((settings && (settings.userName || settings.accountName)) || (acct && acct.name) || '').trim().split(/\s+/)[0];
@@ -1233,6 +1249,14 @@
   api.on('hamdard:toggle', () => { closeAllPanels(); session ? endSession() : startSession(); });
   api.on('hamdard:openSettings', () => openPanel('settingsPanel'));
   api.on('hamdard:reminder', () => { closeAllPanels(); if (!session) setStatus('Bugun qalaysiz? Boshlash uchun tugmani bosing.'); });
+
+  // Plug a headset in (or pull it out) while Settings is open and the list refreshes itself,
+  // so the new device is there to pick without reopening the panel.
+  try {
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      if (!$('#settingsPanel').classList.contains('hidden')) fillDevices();
+    });
+  } catch (_) {}
 
   // ---------- Jarvis: knowing this Mac and acting on it ----------
   const PERM_MARK = { true: '✅', false: '⛔️' };

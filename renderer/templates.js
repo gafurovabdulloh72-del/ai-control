@@ -1,0 +1,87 @@
+/* AI Suhbat — tayyor buyruq shablonlari ("ko'plab shablon").
+   Odamlar ko'p ishlatadigan, foydali misollar — toifalarga bo'lingan. Bosh ekranda aylanib
+   ko'rinadi va kelajakda yordam oynasida ro'yxat bo'lib chiqishi mumkin. Node'da ham, brauzerda
+   ham ishlaydi (test uchun require qilsa bo'ladi). */
+(function (root) {
+  'use strict';
+
+  // Har toifa — [sarlavha, [misollar…]]. Misollar og'zaki, qisqa, o'zbekcha — odam shunday aytadi.
+  const TEMPLATES = [
+    ['Xabar va aloqa', [
+      'Telegramda Sanjarga “kechikaman” deb yoz',
+      'Telegramdan oxirgi xabarlarni o‘qib ber',
+      'Gmail’da yangi xatlarni o‘qib ber',
+      'Onamga “yetib keldim” deb xabar yubor',
+      'WhatsApp’da guruhga rasm tashla',
+      'Oxirgi kelgan xatga qisqa javob yoz',
+    ]],
+    ['Fayl va papka', [
+      'Desktopdagi fayllarni tartibla',
+      'Yuklanmalar papkasini tozalab, turlarga ajrat',
+      'Kecha o‘zgargan fayllarni top',
+      '“Hisobot” degan faylni topib och',
+      'Shu papkani ZIP qilib ber',
+      'Bir xil nomli nusxalarni topib ko‘rsat',
+    ]],
+    ['Premiere va montaj', [
+      'Premiere’ni och va oxirgi loyihamni topib ber',
+      'Timeline’dagi jim joylarni kesib tashla',
+      'Videoga sarlavha matni qo‘sh',
+      'Ketma-ket kliplarga o‘tish effekti qo‘y',
+      'Loyihani MP4 qilib eksport qil',
+      'Ovoz balandligini bir xil darajaga keltir',
+    ]],
+    ['Tizim va sozlama', [
+      'Kompyuterim holatini ayt: batareya, xotira, Wi-Fi',
+      'Ovozni pasaytir',
+      'Ekran yorqinligini oshir',
+      'Diskda joy ochib ber',
+      'Wi-Fi’ni o‘chirib yoq',
+      'Bluetooth quloqchinni ulab ber',
+    ]],
+    ['Veb va qidiruv', [
+      'Bugungi ob-havoni ayt',
+      'Dollar kursini topib ber',
+      'Yaqin atrofdagi kafelarni qidir',
+      'Shu so‘zni inglizchaga tarjima qil',
+      'YouTube’da montaj darsini qidir',
+      'Bu saytni ochib, asosiy fikrini ayt',
+    ]],
+    ['Ish va reja', [
+      'Bugungi uchrashuvlarimni ayt',
+      'Ertaga soat 9 ga eslatma qo‘y',
+      'Shu haftaga vazifalar ro‘yxatini tuz',
+      'Yig‘ilish uchun qisqa eslatma yoz',
+      'Oxirgi gaplashganimizni esla',
+      'Ertalab 7 da uyg‘otadigan eslatma qo‘y',
+    ]],
+    ['Ijod va matn', [
+      'Shu mavzuda qisqa post yozib ber',
+      'Bu matndagi xatolarni to‘g‘rila',
+      'Reels uchun 3 ta sarlavha o‘ylab top',
+      'Shu g‘oyani 5 ta jumlada tushuntir',
+      'Bu xatni rasmiy uslubda qayta yoz',
+      'Qisqa tabrik matni tayyorla',
+    ]],
+  ];
+
+  function flat() {
+    const out = [];
+    for (const [, items] of TEMPLATES) for (const s of items) out.push(s);
+    return out;
+  }
+
+  // Fisher–Yates — har seansda misollar boshqa tartibda, dastur boy va tirik tuyuladi.
+  function shuffled(list) {
+    const a = (list || flat()).slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  const exported = { TEMPLATES, flat, shuffled };
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+  else root.HamdardTemplates = exported;
+})(typeof window !== 'undefined' ? window : globalThis);
