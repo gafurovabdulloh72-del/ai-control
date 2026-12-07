@@ -1,4 +1,4 @@
-# AI Suhbat — to‘liq qo‘llanma (1.12.1)
+# AI Suhbat — to‘liq qo‘llanma (1.13)
 
 Abdulloh G‘afurovning shaxsiy ovozli AI hamrohi va Mac uchun “Jarvis”i. Electron ilova, macOS,
 `.pkg` orqali o‘rnatiladi. Bu hujjat kod bilan ishlaydigan har kim (shu jumladan Claude Code)
@@ -186,6 +186,24 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   kind/dastur/joy/harakat/savol bo‘yicha ball. Gemini bepul limiti 15 so‘rov/daq/model — sekin yuguradi.
   Promptni o‘zgartirsang shuni qayta yugur.
 
+### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
+- **`lib/intents.js`** — niyat lug‘ati: ~120 niyat × 736 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+  ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
+  `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
+  davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
+  tushirish) — ijrochiga “avval tasdiqla” ishorasi. Yangi ibora qo‘shsang: `PHRASES[id]` ga `[regex, misol]`
+  yoz — `test/intents.test.js` har misolning o‘z niyatiga tushishini (top-3 100%, top-1 ≥ 88%) tekshiradi.
+- **`lib/sysvocab.js`** — tizimni o‘rganish: o‘rnatilgan dasturlardan turkumlar (brauzer, xabarlashuv,
+  montaj, kod muharriri…), so‘zlashuv nomlari (“xrom”, “vatsap”, “kapkat”, “viskod”, “premyer”) → shu
+  Mac’dagi AYNAN dastur, shaxsiy lug‘at (`memory.lexicon`) ham hisobga olinadi. “musiqa” kabi umumiy so‘z
+  dasturga aylantirilmaydi (`GENERIC`). Promptga “BU MAC’DA: brauzer = Google Chrome …” bloki qo‘shiladi.
+- `understand.js`: `localHints` → `intents`, `params`, `system`; fe’lsiz gap ham ish deb qabul qilinadi
+  (`isTaskLike`); AI ishlamasa `renderBlock` lokal niyat satrlarini beradi; prompt “niyat” va “BU MAC’DA”ni oladi.
+- **`lib/persist.js` — buyurilganini bajarmaguncha ishlash:** `chatAgent` qadam/vaqt chegarasida to‘xtasa
+  (`stoppedEarly` qadam|vaqt) `runUntilDone` holat hisoboti bilan YANGI davra boshlaydi (≤4 davra, ≤30 daq);
+  `bekor` (To‘xtat/Esc) va `takror` (LoopGuard) da DAVOM ETMAYDI. `main.js` `claudeTurn` va `runSiteCommand`
+  shu orqali ishlaydi. Jarvis promptida “TUGATMAGUNCHA TO‘XTAMA” qoidalari (natijani tekshir, uch xil yo‘l sina).
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -327,7 +345,7 @@ Screen Recording tekshiruvi — haqiqiy skrinshot + OCR (4+ qator = ishlaydi).
 ---
 
 ## 10. Testlar
-`test/*.test.js` — 15 fayl, 413 tekshiruv. Yugurish: `node test/<fayl>`; UI testlari uchun
+`test/*.test.js` — 25 fayl. Yugurish: `node test/<fayl>`; UI testlari uchun
 `PW=<playwright node_modules yo‘li> node test/ui-engine.test.js`. Hammasi:
 ```
 for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; done
@@ -342,6 +360,9 @@ for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; 
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
+| intents | 700+ ibora/120 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
+| persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
 | fixes | 1.9.2 dagi 58 bug regressiyalari |
 | jarvis | indeks, sandbox, resolveApp, prompt bloklari |
 | mac-tts, tts | ovoz manbalari, bo‘laklash, yopishqoq tanlov |
@@ -485,4 +506,5 @@ boshqaruvi, OCR, ruxsat tekshiruvlari, audio qurilma tuzatishlari, dizayn · 1.8
 kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, resolveApp, koreycha
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
-402/kalit izohi, haqiqiy kalit testi.
+402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash.

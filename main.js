@@ -20,6 +20,7 @@ const macTts = require('./lib/mac-tts');
 const account = require('./lib/account');
 const memoryLib = require('./lib/memory');
 const understand = require('./lib/understand');
+const persist = require('./lib/persist');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -172,6 +173,18 @@ function jarvisPromptBlock(s) {
     '- BIR XABARDA BIR NECHA ISH bo‘lsa — hammasini ketma-ket bajar, birinchisidan keyin to‘xtama.',
     '- HISOBOT: oxirida 1–3 jumla — nima qilindi (fakt), tekshiruv nimani ko‘rsatdi, qilinmagan '
       + 'narsa bo‘lsa nima va nega. Jarayonni qayta aytib berma.',
+    '',
+    'TUGATMAGUNCHA TO‘XTAMA — egasi buyurgan ishni oxirigacha yetkaz:',
+    '- “Tugadi” deyishdan oldin ISHNING NATIJASINI o‘z ko‘zing bilan tekshir (ekran, fayl, sahifa). ' +
+      'Tekshirmagan narsani “bajardim” dema.',
+    '- To‘siq chiqsa (dastur ochilmadi, tugma topilmadi, ruxsat yo‘q) — to‘xtab qolma: boshqa yo‘l ' +
+      'sinab ko‘r (menyu, klaviatura yorlig‘i, brauzer, AppleScript, boshqa dastur). Kamida uch xil yo‘l.',
+    '- Faqat shu hollarda to‘xta: (1) ish bajarilib, natija tekshirildi; (2) egasi o‘zi to‘xtat dedi; ' +
+      '(3) qaytarib bo‘lmaydigan amal (o‘chirish, yuborish, to‘lov) uchun tasdiq kerak; (4) ruxsat/kirish ' +
+      'yo‘qligi sababli HAQIQATAN bajarib bo‘lmaydi — shunda AYNAN nima to‘sganini ayt.',
+    '- Chegara tufayli to‘xtatilsang, “DAVOM ETISH” xabari keladi: boshidan boshlama, holatni tekshirib qolganini bajar.',
+    '- Egasi gapini noaniq aytsa ham (kesik, shikoyat shaklida: “ovoz past”, “mac qizib ketdi”) — nima ' +
+      'qilmoqchi ekanini o‘zing tushun va qil; “nimani nazarda tutdingiz?” deb so‘rama (faqat xavfli amalda).',
   ];
   lines.push(
     '',
@@ -845,24 +858,32 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       // Avval gapni tushunamiz (dastur › bo'lim › chat), keyin ijrochiga topshiramiz.
       sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'understand', note: 'Tushunyapman…' });
       const { block: understood } = await understandCommand(s, said, history);
-      const r = await claude.chatAgent({
-        apiKey: account.claudeKeyFor(s),
-        model: s.claudeModel || claude.DEFAULT_MODEL,
-        system: systemPrompt,
+      // Egasi buyurgan ishni bajarmaguncha ishlaymiz: qadam/vaqt chegarasi ish yarim qolsa,
+      // jim to‘xtamaymiz — holatni tekshirib, yangi davra bilan davom etamiz (lib/persist.js).
+      // Faqat egasi To‘xtat desa yoki bir xil qadamda qotib qolsak to‘xtaymiz.
+      const r = await persist.runUntilDone({
         messages: claude.historyToMessages(history, understood ? said + '\n\n' + understood : said),
-        tools: macActions.TOOLS,
-        onTool: (name, args) => runTool(name, args, s),
-        onStep: (step) => { if (win && !win.isDestroyed()) win.webContents.send('hamdard:toolStep', step); },
+        goal: said,
         shouldStop: () => cancel.stop,
-        temperature: 0.8,
-        // Driving an app on screen is a dozen small steps — open, look, click, type, check.
-        // The old default of 8 rounds ran out mid-task and the assistant went quiet with the
-        // work half done. Bound it by how long he is willing to wait instead.
-        maxRounds: 40,
-        // Opening Premiere can take two minutes on its own, and that is inside one tool call.
-        budgetMs: 420000,
+        onContinue: (n) => sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'continue', note: `Ish tugamadi — davom etyapman (${n})…` }),
+        run: (messages) => claude.chatAgent({
+          apiKey: account.claudeKeyFor(s),
+          model: s.claudeModel || claude.DEFAULT_MODEL,
+          system: systemPrompt,
+          messages,
+          tools: macActions.TOOLS,
+          onTool: (name, args) => runTool(name, args, s),
+          onStep: (step) => { if (win && !win.isDestroyed()) win.webContents.send('hamdard:toolStep', step); },
+          shouldStop: () => cancel.stop,
+          temperature: 0.8,
+          // Driving an app on screen is a dozen small steps — open, look, click, type, check.
+          maxRounds: 40,
+          // Opening Premiere can take two minutes on its own, and that is inside one tool call.
+          budgetMs: 420000,
+        }),
       });
-      if (r.truncated) log.warn('claude', `vosita sikli to‘xtadi (${r.stoppedEarly}), ${r.rounds} qadam`);
+      if (r.truncated) log.warn('claude', `vosita sikli to‘xtadi (${r.stoppedEarly}), ${r.rounds} qadam, ${r.continues || 0} marta davom etildi${r.gaveUp ? ', chegara: ' + r.gaveUp : ''}`);
+      else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
       return {
         ok: true, userSaid: said, reply: r.reply.trim(), lang: guessLang(r.reply),
@@ -1293,13 +1314,17 @@ async function runSiteCommand(s, cmd) {
       const { block: understood } = await understandCommand(s, cmd.text, []);
       const cancel = { stop: false };
       activeCancels.add(cancel);
-      const r = await claude.chatAgent({
-        apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL, system,
+      const r = await persist.runUntilDone({
         messages: [{ role: 'user', content: understood ? cmd.text + '\n\n' + understood : cmd.text }],
-        tools: macActions.TOOLS,
-        onTool: (name, args) => runTool(name, args, s),
-        maxRounds: 40, budgetMs: 420000, temperature: 0.7,
+        goal: cmd.text,
         shouldStop: () => cancel.stop,
+        run: (messages) => claude.chatAgent({
+          apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL, system, messages,
+          tools: macActions.TOOLS,
+          onTool: (name, args) => runTool(name, args, s),
+          maxRounds: 40, budgetMs: 420000, temperature: 0.7,
+          shouldStop: () => cancel.stop,
+        }),
       }).finally(() => activeCancels.delete(cancel));
       ok = !r.truncated; natija = (r.reply || '').trim() || 'Javobsiz tugadi';
     } else if (ck) {
