@@ -19,7 +19,7 @@ module.exports = async (req, res) => {
   const u = await users.byId(t.u);
   if (!u) return send(res, 401, { error: { message: 'Akkaunt topilmadi' } });
   const s = await plan.sarfla(u);
-  if (!s.ok) return send(res, 429, { error: { type: 'rate_limit_error', message: plan.LIMIT_XABAR, code: 'kunlik_limit' }, holat: s.holat });
+  if (!s.ok) { const [st, code, message] = plan.rad(s); return send(res, st, { error: { type: 'rate_limit_error', message, code }, holat: s.holat }); }
 
   const b = await body(req);
   let r, data;

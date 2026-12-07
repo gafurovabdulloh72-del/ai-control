@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
   if (!model || !b.body || typeof b.body !== 'object') return send(res, 400, { error: { message: 'model va body kerak' } });
 
   const s = await plan.sarfla(u);
-  if (!s.ok) return send(res, 429, { error: { message: plan.LIMIT_XABAR, code: 'kunlik_limit' }, holat: s.holat });
+  if (!s.ok) { const [st, code, message] = plan.rad(s); return send(res, st, { error: { message, code }, holat: s.holat }); }
 
   let r, data;
   try {

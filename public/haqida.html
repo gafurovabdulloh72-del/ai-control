@@ -26,7 +26,8 @@
     <div class="qator" style="justify-content:center">
       <a href="/"><button>✨ Sinab ko‘rish — bepul, ro‘yxatdan o‘tmasdan</button></a>
       <a href="/yuklash"><button class="ikkinchi">⬇ Mac uchun yuklab olish (.pkg)</button></a>
-      <button class="ikkinchi" disabled title="Tez orada">&#8862; Windows uchun tez orada</button>
+      <a id="winBtn" href="/yuklash?platform=win" style="display:none"><button class="ikkinchi">&#8862; Windows uchun yuklab olish (.exe)</button></a>
+      <button id="winSoon" class="ikkinchi" disabled title="Tez orada">&#8862; Windows uchun tez orada</button>
     </div>
     <p class="xira" style="margin-top:10px;font-size:13px">
       O‘rnatish oson: yuklangan faylni ikki marta bosing. Terminal kerak emas.
@@ -69,5 +70,11 @@
   </div>
 </div>
 
+<script>
+// Windows qadog‘i chiqqan bo‘lsa (releases.json da "win" bor) — yuklab olish tugmasi chiqadi.
+fetch('/api/version?platform=win').then(r => r.ok ? r.json() : null).then(r => {
+  if (r && r.url) { document.getElementById('winBtn').style.display = ''; document.getElementById('winSoon').style.display = 'none'; }
+}).catch(() => {});
+</script>
 </body>
 </html>

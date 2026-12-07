@@ -1,8 +1,11 @@
-// GET /api/me -> {user}; POST {action:'uzish', device_id} -> qurilmani bo'shatish
+// GET /api/me -> {user, sarf, unread}; POST {action:'uzish', device_id} -> qurilmani bo'shatish
+// GET /api/me?what=xabar -> {messages, unread} (egasi bilan suhbat; ochilganda admin xabarlari "o'qildi" bo'ladi)
+// POST {action:'xabar', text} -> egasiga xabar yozish
 const { body, send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const users = require('./_lib/users');
 const plan = require('./_lib/plan');
+const inbox = require('./_lib/inbox');
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;
@@ -21,7 +24,19 @@ module.exports = async (req, res) => {
       await users.logActivity(u.id, { kind: 'device', text: `Qurilma uzildi: ${d.name}` });
       return send(res, 200, { ok: true, user: users.pubUser(u) });
     }
+    if (action === 'xabar') {
+      const { text } = await body(req);
+      const r = await inbox.add(u.id, 'user', text);
+      if (!r.ok) return send(res, r.code === 'tez' ? 429 : 400, { error: r.error });
+      await users.logActivity(u.id, { kind: 'xabar', text: 'Egasiga yozdi: ' + String(text).trim().slice(0, 80) });
+      return send(res, 200, { ok: true, msg: r.msg, messages: await inbox.list(u.id) });
+    }
     return send(res, 400, { error: 'Noma’lum action' });
   }
-  send(res, 200, { user: users.pubUser(u), sarf: await plan.holat(u) });
+  const url = new URL(req.url, 'http://x');
+  if (url.searchParams.get('what') === 'xabar') {
+    const l = await inbox.markRead(u.id, 'user');
+    return send(res, 200, { messages: l.slice(-100), unread: 0 });
+  }
+  send(res, 200, { user: users.pubUser(u), sarf: await plan.holat(u), unread: inbox.unread(await inbox.list(u.id), 'user') });
 };

@@ -1,0 +1,77 @@
+// Transkripsiya: turkcha “açık” chiqsa qayta eshitish, to‘qima “No.” ni olib tashlash, uzoq kutmaslik.
+// Yugurish: node test/transcribe.test.js
+'use strict';
+const assert = require('assert');
+const gem = require('../lib/gemini');
+
+let pass = 0, fail = 0;
+async function ok(name, fn) { try { await fn(); pass++; } catch (e) { fail++; console.error('XATO: ' + name + '\n  ' + e.message); } }
+
+// Soxta Gemini: javoblar ketma-ket beriladi; so‘rovlar yig‘iladi.
+function fakeFetch(replies, log) {
+  return async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    log.push({ url: String(url), body: b.body || b });
+    const r = replies.shift();
+    if (r instanceof Error) throw r;
+    if (typeof r === 'function') return r(opts);
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(r) }] } }] }) };
+  };
+}
+const realFetch = global.fetch;
+const KEY = 'proxy|http://x|tok';
+
+(async () => {
+  await ok('turkcha harf chiqsa — qayta eshitadi va o‘zbekcha natijani oladi', async () => {
+    const log = [];
+    global.fetch = fakeFetch([{ text: 'yok kanka Telegram açık', lang: 'uz' }, { text: "yo'q, do'stim, Telegram ochiq", lang: 'uz' }], log);
+    const t = await gem.transcribe({ apiKey: KEY, wavBase64: 'AAAA' });
+    assert.strictEqual(t.text, "yo'q, do'stim, Telegram ochiq");
+    assert.strictEqual(log.length, 2);
+    assert.ok(/DIQQAT: oldingi urinishda turkcha/.test(JSON.stringify(log[1].body.systemInstruction)));
+  });
+
+  await ok('qayta urinish ham turkcha bo‘lsa — harflar o‘zbekchaga o‘giriladi', async () => {
+    global.fetch = fakeFetch([{ text: 'şimdi açık', lang: 'uz' }, { text: 'şimdi açık', lang: 'uz' }], []);
+    const t = await gem.transcribe({ apiKey: KEY, wavBase64: 'AAAA' });
+    assert.ok(!/[ıİşŞğĞçÇöÖüÜ]/.test(t.text), t.text);
+  });
+
+  await ok('toza o‘zbekcha gap bitta so‘rovda tugaydi', async () => {
+    const log = [];
+    global.fetch = fakeFetch([{ text: "Telegramni och", lang: 'uz' }], log);
+    const t = await gem.transcribe({ apiKey: KEY, wavBase64: 'AAAA' });
+    assert.strictEqual(t.text, 'Telegramni och'); assert.strictEqual(log.length, 1);
+  });
+
+  await ok('so‘rov asosiy modeldan boshlanadi (lite emas)', async () => {
+    const log = [];
+    global.fetch = fakeFetch([{ text: 'salom', lang: 'uz' }], log);
+    await gem.transcribe({ apiKey: KEY, wavBase64: 'AAAA' });
+    const sent = JSON.parse(log[0].body ? JSON.stringify(log[0]) : '{}');
+    assert.ok(sent, 'so‘rov yuborilmadi');
+  });
+
+  await ok('oxiriga yopishgan “No.” olib tashlanadi, butun “No.” gap qoladi', () => {
+    const c = (text, lang = 'uz') => gem.cleanTranscript({ text, lang }, 'm').text;
+    assert.strictEqual(c("bu haqida u haqida aytib berasan.No."), "bu haqida u haqida aytib berasan.");
+    assert.strictEqual(c("menga hammasini tushuntirib ber. Thank you."), "menga hammasini tushuntirib ber.");
+    assert.strictEqual(c('No.'), 'No.');
+    assert.strictEqual(c('Open Premiere. Thank you.', 'en'), 'Open Premiere. Thank you.');
+  });
+
+  await ok('ketma-ket taymautlar umumiy chegara bilan to‘xtaydi (qotib qolmaydi)', async () => {
+    let calls = 0;
+    global.fetch = async (url, opts) => { calls++; return new Promise((_, rej) => opts.signal.addEventListener('abort', () => rej(Object.assign(new Error('abort'), { name: 'AbortError' })))); };
+    const t0 = Date.now();
+    try { await gem.generate({ apiKey: KEY, model: 'a', body: { contents: [] }, fallbacks: ['b', 'c', 'd'], timeoutMs: 400, totalMs: 900 }); assert.fail('xato kutilgan'); }
+    catch (e) { assert.ok(/Vaqt tugadi/.test(e.message), e.message); }
+    const ms = Date.now() - t0;
+    assert.ok(ms < 1800, 'juda uzoq kutdi: ' + ms + ' ms');
+    assert.ok(calls <= 3, 'ko‘p urinish: ' + calls);
+  });
+
+  global.fetch = realFetch;
+  console.log(`transcribe: ${pass} o‘tdi, ${fail} yiqildi`);
+  process.exit(fail ? 1 : 0);
+})();

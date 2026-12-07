@@ -24,14 +24,15 @@
     <div class="karta">
       <h2>Foydalanuvchilar</h2>
       <table class="jadval" id="userlar"><thead>
-        <tr><th>Ism</th><th>Email</th><th>Tarif</th><th>Qurilmalar</th><th>Faoliyat</th><th>Oxirgi</th></tr>
+        <tr><th>Ism</th><th>Email</th><th>Tarif</th><th>Sinov</th><th>Suhbat</th><th>Qurilmalar</th><th>Faoliyat</th><th>Oxirgi</th></tr>
       </thead><tbody></tbody></table>
     </div>
 
     <div id="batafsil" class="karta yashirin" style="margin-top:14px">
       <h2 id="bSarlavha"></h2>
       <div class="tab">
-        <button data-w="activity" class="faol">Faoliyat</button>
+        <button data-w="chat" class="faol">💬 Suhbat</button>
+        <button data-w="activity">Faoliyat</button>
         <button data-w="cmds">Buyruqlar</button>
         <button data-w="memory">Xotira</button>
       </div>
@@ -48,6 +49,14 @@
   const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const OYLAR = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
   const vaqt = ts => { if (!ts) return '—'; const d = new Date(ts); return d.getDate() + '-' + OYLAR[d.getMonth()] + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const sinovMatn = u => {
+    if (u.plan === 'pro') return '<span class="xira">Pro</span>';
+    if (u.plan === 'ega') return '<span class="xira">cheksiz</span>';
+    if (!u.trialEnd) return '<span class="xira">—</span>';
+    const ms = Date.parse(u.trialEnd) - Date.now();
+    if (ms <= 0) return '<span class="xato">tugagan</span>';
+    return Math.floor(ms / 3600000) + ' s ' + Math.floor(ms % 3600000 / 60000) + ' d';
+  };
   const postApi = async (body) => {
     const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin': sessionStorage.adminParol || '' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -73,7 +82,9 @@
       tr.style.cursor = 'pointer';
       const faol = u.devices.filter(d => d.active && d.platform !== 'web').length;
       tr.innerHTML = `<td data-l="Ism"><b>${esc(u.name || '—')}</b></td><td data-l="Email">${esc(u.email)}</td>` +
-        `<td data-l="Tarif"><select class="tarif-sel" data-email="${esc(u.email)}"><option value="bepul"${u.plan === 'pro' ? '' : ' selected'}>Bepul</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option></select></td>` +
+        `<td data-l="Tarif"><select class="tarif-sel" data-email="${esc(u.email)}"><option value="bepul"${u.plan === 'pro' || u.plan === 'ega' ? '' : ' selected'}>Bepul</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option><option value="ega"${u.plan === 'ega' ? ' selected' : ''}>Cheksiz (ega)</option></select></td>` +
+        `<td data-l="Sinov">${sinovMatn(u)}</td>` +
+        `<td data-l="Suhbat"><button class="ikkinchi yoz-tugma" data-email="${esc(u.email)}">Yozish${u.unread ? ` <span class="belgi-son">${u.unread}</span>` : ''}</button></td>` +
         `<td data-l="Qurilmalar">${faol}/2</td><td data-l="Faoliyat">${u.activityCount}</td>` +
         `<td data-l="Oxirgi" class="xira">${vaqt(u.lastActivity)}</td>`;
       const sel = tr.querySelector('.tarif-sel');
@@ -81,13 +92,15 @@
       sel.onchange = async () => {
         sel.disabled = true;
         try { await postApi({ email: u.email, plan: sel.value }); sel.classList.add('saqlandi'); setTimeout(() => sel.classList.remove('saqlandi'), 1200); }
-        catch (e) { alert(e.message); sel.value = sel.value === 'pro' ? 'bepul' : 'pro'; }
+        catch (e) { alert(e.message); }
         sel.disabled = false;
       };
-      tr.onclick = () => { tanlangan = u.email; $('#bSarlavha').textContent = u.email; $('#batafsil').classList.remove('yashirin'); korsat('activity'); };
+      const ochish = () => { tanlangan = u.email; $('#bSarlavha').textContent = u.email; $('#batafsil').classList.remove('yashirin'); korsat('chat'); $('#batafsil').scrollIntoView({ behavior: 'smooth' }); };
+      tr.onclick = ochish;
+      tr.querySelector('.yoz-tugma').onclick = e => { e.stopPropagation(); ochish(); };
       tb.appendChild(tr);
     }
-    if (!tb.children.length) tb.innerHTML = '<tr class="bosh-qator"><td colspan="6" class="xira">Hali foydalanuvchi yo‘q.</td></tr>';
+    if (!tb.children.length) tb.innerHTML = '<tr class="bosh-qator"><td colspan="8" class="xira">Hali foydalanuvchi yo‘q.</td></tr>';
   }
 
   async function korsat(what) {
@@ -95,7 +108,33 @@
     const el = $('#bIchi'); el.innerHTML = '<p class="xira">Yuklanmoqda…</p>';
     try {
       const j = await api(`what=${what}&email=${encodeURIComponent(tanlangan)}`);
-      if (what === 'activity') {
+      if (what === 'chat') {
+        const l = j.messages || [];
+        el.innerHTML = '<div id="xabarRo" class="xabar-ro">' + (l.map(m =>
+          `<div class="xb ${m.from === 'admin' ? 'men' : 'ega'}"><div>${esc(m.text).replace(/\n/g, '<br>')}</div><i>${m.from === 'admin' ? 'Siz' : esc(j.user.name || 'Foydalanuvchi')} · ${vaqt(m.at)}${m.from === 'admin' ? (m.read ? ' · ✓ o‘qildi' : '') : ''}</i></div>`).join('') ||
+          '<p class="xira" style="text-align:center">Hali xabar yo‘q.</p>') + '</div>' +
+          '<div class="qator" style="margin-top:10px;gap:8px"><textarea id="adminMatn" rows="2" placeholder="Foydalanuvchiga xabar… (u ilovada ham, saytda ham ko‘radi)" style="flex:1"></textarea>' +
+          '<button id="adminYubor">Yuborish</button></div>' +
+          '<div class="qator" style="margin-top:8px;gap:8px;flex-wrap:wrap">' +
+          '<button class="ikkinchi" id="shabPro">Pro taklif qilish</button>' +
+          '<select id="sinovUz"><option value="">Sinovni uzaytirish…</option><option value="24">+24 soat</option><option value="72">+3 kun</option><option value="168">+7 kun</option></select></div>' +
+          '<p id="adminXato" class="xato"></p>';
+        const ro = $('#xabarRo'); ro.scrollTop = ro.scrollHeight;
+        const yubor = async () => {
+          const t = $('#adminMatn').value.trim(); if (!t) return;
+          $('#adminYubor').disabled = true;
+          try { await postApi({ email: tanlangan, xabar: t }); await korsat('chat'); }
+          catch (e) { $('#adminXato').textContent = e.message; $('#adminYubor').disabled = false; }
+        };
+        $('#adminYubor').onclick = yubor;
+        $('#adminMatn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) yubor(); });
+        $('#shabPro').onclick = () => { $('#adminMatn').value = 'Assalomu alaykum! AI Suhbat Pro tarifi: muddatsiz, kuniga 3000 ta so‘rov, to‘liq imkoniyatlar. Narxi va to‘lov usuli haqida shu yerda yozishimiz mumkin — qiziqsangiz javob bering.'; $('#adminMatn').focus(); };
+        $('#sinovUz').onchange = async e => {
+          if (!e.target.value) return;
+          try { await postApi({ email: tanlangan, sinov_soat: Number(e.target.value) }); await ochPanel(); await korsat('chat'); }
+          catch (er) { $('#adminXato').textContent = er.message; }
+        };
+      } else if (what === 'activity') {
         el.innerHTML = '<table class="jadval"><tbody>' + (j.activity.map(a =>
           `<tr><td data-l="Vaqt" class="xira" style="white-space:nowrap">${vaqt(a.at)}</td>` +
           `<td data-l="Turi"><span class="belgi">${esc(a.kind)}</span></td><td data-l="Matn">${esc(a.text)}</td></tr>`).join('') ||

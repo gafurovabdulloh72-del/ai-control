@@ -204,6 +204,24 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   `bekor` (To‘xtat/Esc) va `takror` (LoopGuard) da DAVOM ETMAYDI. `main.js` `claudeTurn` va `runSiteCommand`
   shu orqali ishlaydi. Jarvis promptida “TUGATMAGUNCHA TO‘XTAMA” qoidalari (natijani tekshir, uch xil yo‘l sina).
 
+### 6.10 Transkripsiya aniqligi (1.13.5)
+Ovoz→matn (`gemini.transcribe`): asosiy model birinchi (lite o‘zbekchani turkcha deb eshitardi: “yok kanka Telegram
+açık”), `earProvider` endi `textModel`. Turkcha harflar (ç ş ğ ı ö ü) chiqsa — bir marta “gapiruvchi o‘zbek”
+ko‘rsatmasi bilan QAYTA eshitadi, baribir chiqsa harflar o‘zbekchaga o‘giriladi. Model to‘qigan oxirgi “No./Thank
+you.” (≥4 so‘zli o‘zbekcha gapda) olib tashlanadi. `generate({totalMs})` — umumiy chegara: 4 model × 45 s taymaut
+“qotib qolish” edi, endi transkripsiya ko‘pi bilan ~35 s. Test: `test/transcribe.test.js`.
+
+### 6.11 Windows (1.13.5)
+`sh build/release-win.sh` → `dist/AI-Suhbat-Setup-<versiya>.exe` (NSIS, ~105 MB, administrator kerak emas,
+`%LOCALAPPDATA%\Programs\AI Suhbat`, Start menyu + Desktop yorlig‘i, jim `/S` o‘rnatish yangilashda ilovani
+qayta ochadi). Electron win32 (`EV`, standart 45.6.1) GitHub’dan yuklanib `~/.cache/ai-suhbat/` da saqlanadi;
+`makensis` kerak (`apt install nsis`). Windows’da ISHLAYDI: ovozli/yozma suhbat (Claude/Gemini, Edge ovozi),
+akkaunt, xotira sinxroni, tray, yangilanish. ISHLAMAYDI (faqat macOS): Jarvis — kompyuterni boshqarish
+(`process.platform === 'darwin'` bilan o‘chirilgan), Mac ovozi. Fayl katta — git’ga kirmaydi, saytga qo‘yish
+uchun GitHub Release’ga yuklab `api/_lib/releases.json` dagi `win` ga `{version,url,notes}` yoziladi;
+`/haqida` dagi Windows tugmasi shundan keyin o‘zi chiqadi. Belgi: `assets/icon.ico|png|tray.png`.
+Windows’da haqiqiy kompyuterda hali sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -213,6 +231,18 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   kuniga, Toshkent (UTC+5) kuni bo‘yicha, oshsa 429 `kunlik_limit`. `/api/me` → `sarf`. Pro’ni admin qo‘yadi
   (`POST /api/admin`, to‘lov integratsiyasi yo‘q). `/api/holat` — server sozlamasi tekshiruvi (env bor/yo‘q).
   Vercel env: GEMINI_KEY/CLAUDE_KEY, Upstash Redis, TOKEN_SIR, ixtiyoriy ADMIN_PAROL, FREE_DAILY, PRO_DAILY (+Redeploy).
+- **24 soatlik sinov (1.13.6):** `bepul` tarifdagi har kim AI’dan faqat 24 soat foydalanadi (`users.create` →
+  `trialEnd`; eski akkauntlarda `trialEnd` yo‘q bo‘lsa birinchi so‘rovdan 24 soat beriladi). Tugagach
+  `/api/claude`, `/api/gemini`, `/api/ai` → **402 `sinov_tugadi`** (`plan.SINOV_XABAR`); `/api/me` hali ishlaydi
+  (`sarf.sinov {tugaydi, qoldiMs, tugadi}`). Pro — muddatsiz; **`ega`** tarifi (admin panelda “Cheksiz (ega)” yoki env
+  `EGA_EMAIL`, vergul bilan) — cheksiz, kodda email yo‘q. Admin sinovni uzaytiradi (`POST /api/admin {email, sinov_soat}`).
+  O‘z API kaliti bilan ilova sinovga bog‘liq emas (so‘rov serverdan o‘tmaydi).
+- **Egasi ↔ foydalanuvchi suhbati (1.13.6):** KV `inbox:<uid>` (`api/_lib/inbox.js`). Foydalanuvchi: `GET /api/me?what=xabar`
+  (ochilganda egasining xabarlari “o‘qildi”), `POST /api/me {action:'xabar', text}` (1 daqiqada ≤5), `/api/me` → `unread`.
+  Admin: `GET ?what=chat&email=`, `POST {email, xabar}`; `what=users` → `unread`, `lastMsg`. Sayt: “💬 Egasi bilan suhbat” tabi
+  + belgi (20 s polling), Pro taklif tugmasi; admin.html: “Yozish”, shablon, sinov uzaytirish. Ilova: `pollInbox` (main.js, 20 s)
+  → bildirishnoma + `hamdard:xabar`; Akkaunt kartasida `#ownerMsgs` chat va “Pro olmoqchiman”. Matn hamma joyda
+  textContent/`esc()` bilan chiqadi (XSS yo‘q).
 - **Ilova UI:** sarlavhada akkaunt chip (`#btnAccount`), “Suhbatni boshlash” tagida sarf qatori (`#usageLine`),
   birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
   Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
@@ -362,6 +392,7 @@ for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; 
 | design | CSS shkalalar, panel tuzilmasi |
 | intents | 700+ ibora/120 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
+| transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
 | fixes | 1.9.2 dagi 58 bug regressiyalari |
 | jarvis | indeks, sandbox, resolveApp, prompt bloklari |
@@ -507,4 +538,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat.

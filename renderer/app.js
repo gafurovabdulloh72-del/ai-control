@@ -578,7 +578,8 @@
   // ---------- Akkaunt (sayt bilan ulanish) ----------
   let acct = { loggedIn: false };
   const initialOf = (t) => (String(t || '?').trim().charAt(0) || '?');
-  const planName = (p) => (p === 'pro' ? 'Pro' : 'Bepul');
+  const planName = (p) => (p === 'pro' ? 'Pro' : p === 'ega' ? 'Cheksiz' : 'Bepul');
+  const sinovText = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h >= 1 ? `${h} soat ${m % 60} daqiqa` : `${m} daqiqa`; };
   function renderAccount(st) {
     acct = st && typeof st === 'object' ? st : { loggedIn: false };
     const on = !!acct.loggedIn;
@@ -595,20 +596,40 @@
       $('#accName').textContent = shown;
       $('#accWho').textContent = acct.email || '';
       const badge = $('#planBadge');
-      badge.textContent = planName(acct.plan); badge.classList.toggle('pro', acct.plan === 'pro');
       const sr = acct.sarf;
+      const sn = sr && sr.sinov;
       const fill = $('#usageFill');
-      if (sr && Number.isFinite(sr.limit) && sr.limit > 0) {
-        const pct = Math.min(100, Math.round(100 * sr.bugun / sr.limit));
-        $('#usageText').textContent = `${sr.bugun} / ${sr.limit} so‘rov`;
-        fill.style.width = pct + '%';
-        fill.className = pct >= 100 ? 'full' : pct >= 80 ? 'warn' : '';
-        $('#usageNote').textContent = pct >= 100
-          ? 'Bugungi limit tugadi — ertaga yangilanadi. O‘z kalitingizni kiritsangiz hozir davom etasiz.'
-          : 'Limit har kuni yangilanadi. O‘z kalitingiz bo‘lsa — cheksiz.';
-        line.textContent = pct >= 100 ? 'Bugungi limit tugadi — ertaga yangilanadi' : `${planName(acct.plan)} · bugun ${sr.bugun} / ${sr.limit}`;
-        line.classList.toggle('warn', pct >= 80 && pct < 100); line.classList.toggle('full', pct >= 100);
-      } else { $('#usageText').textContent = '—'; fill.style.width = '0%'; fill.className = ''; }
+      if (sr && sr.cheksiz) {
+        badge.textContent = 'Cheksiz'; badge.classList.add('pro');
+        $('#usageText').textContent = `${sr.bugun} so‘rov`; fill.style.width = '0%'; fill.className = '';
+        $('#usageNote').textContent = 'Egasi hisobi — cheklovsiz.';
+        line.textContent = 'Cheksiz';
+      } else if (sn && sn.tugadi) {
+        badge.textContent = 'Sinov tugadi'; badge.classList.remove('pro');
+        $('#usageText').textContent = '24 soat tugadi'; fill.style.width = '100%'; fill.className = 'full';
+        $('#usageNote').textContent = 'Bepul 24 soatlik sinov tugadi. Davom etish uchun “Pro olmoqchiman” tugmasini bosing yoki o‘z API kalitingizni kiriting.';
+        line.textContent = 'Sinov tugadi — Pro kerak'; line.classList.add('full');
+      } else if (sn && acct.plan !== 'pro') {
+        badge.textContent = 'Sinov'; badge.classList.remove('pro');
+        const pctT = Math.min(100, Math.round(100 * (1 - sn.qoldiMs / 86400000)));
+        $('#usageText').textContent = `${sinovText(sn.qoldiMs)} qoldi`; fill.style.width = pctT + '%'; fill.className = pctT >= 80 ? 'warn' : '';
+        $('#usageNote').textContent = `24 soatlik bepul sinov · bugun ${sr.bugun} / ${sr.limit} so‘rov. Keyin Pro kerak bo‘ladi.`;
+        line.textContent = `Sinov · ${sinovText(sn.qoldiMs)} qoldi`;
+        line.classList.toggle('warn', sn.qoldiMs < 3 * 3600000);
+      } else {
+        badge.textContent = planName(acct.plan); badge.classList.toggle('pro', acct.plan === 'pro');
+        if (sr && Number.isFinite(sr.limit) && sr.limit > 0) {
+          const pct = Math.min(100, Math.round(100 * sr.bugun / sr.limit));
+          $('#usageText').textContent = `${sr.bugun} / ${sr.limit} so‘rov`;
+          fill.style.width = pct + '%';
+          fill.className = pct >= 100 ? 'full' : pct >= 80 ? 'warn' : '';
+          $('#usageNote').textContent = pct >= 100
+            ? 'Bugungi limit tugadi — ertaga yangilanadi. O‘z kalitingizni kiritsangiz hozir davom etasiz.'
+            : 'Limit har kuni yangilanadi. O‘z kalitingiz bo‘lsa — cheksiz.';
+          line.textContent = pct >= 100 ? 'Bugungi limit tugadi — ertaga yangilanadi' : `${planName(acct.plan)} · bugun ${sr.bugun} / ${sr.limit}`;
+          line.classList.toggle('warn', pct >= 80 && pct < 100); line.classList.toggle('full', pct >= 100);
+        } else { $('#usageText').textContent = '—'; fill.style.width = '0%'; fill.className = ''; }
+      }
       const dv = $('#accDevices'); dv.innerHTML = '';
       for (const d of (acct.devices || []).filter(x => x.platform !== 'web')) {
         const row = document.createElement('div');
@@ -625,6 +646,10 @@
     try {
       const st = await api.account.status();
       renderAccount(st);
+      if (st.loggedIn) {
+        if (!$('#settingsPanel').classList.contains('hidden')) loadOwnerMsgs();   // ochiq panelda o'qildi bo'ladi
+        else setUnread(st.unread || 0);
+      }
       if (st.update) showUpdate(st.update);
     } catch (e) { logR('warn', 'account status: ' + e.message); }
   }
@@ -713,6 +738,50 @@
   });
   $('#updateLater').addEventListener('click', () => $('#updateBar').classList.add('hidden'));
   api.on('hamdard:update', showUpdate);
+
+  // ---------- Egasi bilan suhbat ----------
+  function setUnread(n) {
+    const d = $('#ownerUnread'); d.textContent = n > 0 ? String(n) : ''; d.classList.toggle('hidden', !(n > 0));
+    $('#btnAccount').classList.toggle('has-unread', n > 0);
+    let dot = $('#btnAccount .chip-dot');
+    if (n > 0 && !dot) { dot = document.createElement('i'); dot.className = 'chip-dot'; $('#btnAccount').appendChild(dot); }
+    if (!(n > 0) && dot) dot.remove();
+  }
+  function renderOwnerMsgs(list) {
+    const box = $('#ownerMsgs'); box.innerHTML = '';
+    if (!list.length) { const p = document.createElement('div'); p.className = 'help'; p.textContent = 'Hali xabar yo‘q. Pro olish yoki savol uchun shu yerga yozing.'; box.appendChild(p); }
+    for (const m of list) {
+      const el = document.createElement('div');
+      el.className = 'om ' + (m.from === 'admin' ? 'owner' : 'me');
+      el.appendChild(document.createTextNode(m.text));                       // textContent — XSS yo'q
+      const t = document.createElement('small');
+      t.textContent = (m.from === 'admin' ? 'Egasi' : 'Siz') + ' · ' + new Date(m.at).toLocaleString('uz', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      el.appendChild(t); box.appendChild(el);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  async function loadOwnerMsgs() {
+    const r = await api.account.inbox().catch(() => null);
+    if (r && r.ok) { renderOwnerMsgs(r.messages); setUnread(0); }
+  }
+  async function sendOwner(text) {
+    text = String(text || '').trim(); if (!text) return;
+    const st = $('#ownerStatus'); st.textContent = ''; st.className = 'help';
+    const r = await api.account.send(text);
+    if (r.ok) { $('#ownerInput').value = ''; renderOwnerMsgs(r.messages); }
+    else { st.textContent = r.error; st.className = 'help err'; }
+  }
+  $('#ownerSend').addEventListener('click', () => sendOwner($('#ownerInput').value));
+  $('#ownerInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendOwner($('#ownerInput').value); });
+  $('#ownerBuy').addEventListener('click', () => { $('#ownerInput').value = 'Pro tarifni olmoqchiman. Qanday to‘lov qilaman?'; $('#ownerInput').focus(); });
+  api.on('hamdard:xabar', (p) => {
+    if (!p) return;
+    if (p.sarf && acct.loggedIn) { acct.sarf = p.sarf; if (p.plan) acct.plan = p.plan; renderAccount(acct); }
+    const open = !$('#settingsPanel').classList.contains('hidden');
+    if (p.open) openPanel('settingsPanel');
+    else if (open && p.unread > 0) loadOwnerMsgs();
+    else setUnread(p.unread || 0);
+  });
 
   // Saytdan kelgan buyruqning holati — xalaqit bermaydigan bildirish.
   api.on('hamdard:siteCmd', ({ phase, text, ok, natija }) => {
@@ -1390,6 +1459,8 @@
     } else {
       setStatus('Boshlash uchun tugmani bosing.');
     }
+    // Windows’da svetofor tugmalari yo‘q — sarlavha chap bo‘sh joyi kerak emas (CSS [data-platform]).
+    api.app.info().then(i => { document.documentElement.dataset.platform = i.platform; }).catch(() => {});
     renderGreeting();
     startExamples();
     setInterval(renderGreeting, 5 * 60000);

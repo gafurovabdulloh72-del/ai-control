@@ -89,6 +89,8 @@ contextBridge.exposeInMainWorld('hamdard', {
     sync: () => ipcRenderer.invoke('account:sync'),
     checkUpdate: () => ipcRenderer.invoke('account:checkUpdate'),
     installUpdate: () => ipcRenderer.invoke('account:installUpdate'),
+    inbox: () => ipcRenderer.invoke('account:inbox'),
+    send: (text) => ipcRenderer.invoke('account:send', text),
   },
   // main -> renderer events: 'hamdard:start' | 'hamdard:toggle' | 'hamdard:openSettings' | 'hamdard:reminder'
   on: (channel, fn) => {

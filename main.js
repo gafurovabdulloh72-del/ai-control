@@ -89,6 +89,8 @@ function askUser(question, name, args) {
 }
 
 const APP_NAME = 'AI Suhbat';
+// Windows: bildirishnoma va vazifalar panelida to‘g‘ri nom/belgi uchun (bundle id bilan bir xil).
+if (process.platform === 'win32') app.setAppUserModelId('uz.abdulloh.aisuhbat');
 app.setName(APP_NAME);
 
 // One-time migration from the old "Hamdard" data folder (memory, settings, sessions) — nothing is lost on rename.
@@ -307,7 +309,8 @@ function jarvisPromptBlock(s) {
 function earProvider(s = store.getSettings()) {
   // O'z kaliti yo'q, lekin akkaunt bor — quloq ham server orqali (kalit serverda).
   const gk = account.geminiKeyFor(s);
-  if (gk) return { provider: 'gemini', apiKey: gk, model: s.liteModel };
+  // Transkripsiya aniqligi tezlikdan muhim: lite model o‘zbekchani turkcha deb eshitardi — asosiy model birinchi.
+  if (gk) return { provider: 'gemini', apiKey: gk, model: s.textModel || undefined };
   return null;
 }
 
@@ -391,8 +394,10 @@ function createWindow() {
     minHeight: 600,
     title: APP_NAME,
     backgroundColor: '#0f1117',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 14 },
+    // macOS: yo‘lakchasiz oyna (svetofor tugmalari ichkarida). Windows: odatiy ramka, menyu yashirin.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } }
+      : { autoHideMenuBar: true, icon: path.join(__dirname, 'assets', 'icon.png') }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -425,6 +430,8 @@ function sendToRenderer(channel, payload) { if (win && !win.isDestroyed()) win.w
 
 // ---------- tray ----------
 function trayIcon() {
+  // macOS menyu paneli — qora-oq “template”; Windows/Linux’da qorong‘i panelda ko‘rinishi uchun rangli belgi.
+  if (process.platform !== 'darwin') return nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
   const p = path.join(__dirname, 'assets', 'trayTemplate.png');
   const img = nativeImage.createFromPath(p);
   img.setTemplateImage(true);
@@ -1237,7 +1244,7 @@ ipcMain.handle('account:status', async () => {
   const s = store.getSettings();
   const u = s.accountToken ? await account.usage(s) : null;
   return {
-    plan: u ? u.plan : '', sarf: u ? u.sarf : null, devices: u ? u.devices : [],
+    plan: u ? u.plan : '', sarf: u ? u.sarf : null, devices: u ? u.devices : [], unread: u ? u.unread : 0,
     loggedIn: !!s.accountToken,
     email: s.accountEmail || '',
     name: s.accountName || '',
@@ -1282,6 +1289,20 @@ ipcMain.handle('account:logout', async () => {
   store.setSettings({ accountToken: '', accountEmail: '', accountName: '', syncVersion: 0 });
   log.info('account', 'chiqdi');
   return { ok: true };
+});
+
+// Egasi bilan suhbat (Pro sotib olish uchun): ochilganda xabarlar o'qildi bo'ladi.
+ipcMain.handle('account:inbox', async () => {
+  const s = store.getSettings();
+  if (!s.accountToken) return { ok: false, error: 'Kirilmagan' };
+  try { const r = await account.inbox(s, s.accountToken); lastUnread = 0; return { ok: true, messages: r.messages || [] }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('account:send', async (_e, text) => {
+  const s = store.getSettings();
+  if (!s.accountToken) return { ok: false, error: 'Kirilmagan' };
+  try { const r = await account.sendMessage(s, s.accountToken, text); return { ok: true, messages: r.messages || [] }; }
+  catch (e) { return { ok: false, error: e.message }; }
 });
 
 ipcMain.handle('account:devices', async () => {
@@ -1357,6 +1378,27 @@ async function pollSiteCmd() {
   } finally { cmdBusy = false; }
 }
 
+// ---- Egasidan xabar: har 20 soniyada yangi xabar bormi (ilova yopiq tray'da ham ishlaydi) ----
+let lastUnread = 0, inboxBusy = false;
+async function pollInbox() {
+  const s = store.getSettings();
+  if (!s.accountToken || inboxBusy) return;
+  inboxBusy = true;
+  try {
+    const r = await account.me(s, s.accountToken);
+    const n = r.unread || 0;
+    if (n > lastUnread) {
+      if (Notification.isSupported()) {
+        const nt = new Notification({ title: APP_NAME + ' — egasidan xabar', body: `${n} ta yangi xabar. Ochish uchun bosing.`, silent: false });
+        nt.on('click', () => { showWindow(); sendToRenderer('hamdard:xabar', { unread: n, open: true }); });
+        nt.show();
+      }
+    }
+    lastUnread = n;
+    sendToRenderer('hamdard:xabar', { unread: n, sarf: r.sarf || null, plan: r.user && r.user.plan });
+  } catch (_) { /* tarmoq yo'q — keyingi safar */ } finally { inboxBusy = false; }
+}
+
 // ---- Yangilanish: sayt yangi versiya chiqarsa "Yangilash" tugmasi ----
 let updateInfo = null;
 
@@ -1397,6 +1439,7 @@ ipcMain.handle('account:installUpdate', async () => {
 function setupAccount() {
   // 20 soniya: server (Vercel+KV) bepul limitlariga ham sig'adi, buyruq ham ko'p kuttirmaydi.
   if (!cmdTimer) cmdTimer = setInterval(pollSiteCmd, 20000);
+  setInterval(pollInbox, 20000); setTimeout(pollInbox, 4000);
   setTimeout(() => checkForUpdate(), 8000);
   setInterval(() => checkForUpdate(), 6 * 3600 * 1000);
 }

@@ -7,6 +7,7 @@
 //   memory:<uid>      — {memory, version, updated}
 //   cmds:<uid>        — [{id, text, device_id, status, natija, created, done}]
 //   activity:<uid>    — [{kind, text, meta, at}]
+//   inbox:<uid>       — egasi ↔ foydalanuvchi suhbati (api/_lib/inbox.js)
 //
 // Qurilma cheklovi: mac/win platformali FAOL qurilmalar soni 2 tadan oshmaydi.
 // Veb-sessiya (platform 'web') limitga kirmaydi — sayt paneliga kirish hamisha mumkin.
@@ -34,6 +35,7 @@ async function create({ name, email, salt, hash }) {
   const u = {
     id: id('u'), email: String(email).toLowerCase().trim(), name: String(name || '').trim(),
     salt, hash, devices: [], created: new Date().toISOString(),
+    trialEnd: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),   // 24 soatlik bepul sinov
   };
   await save(u);
   return u;
@@ -59,7 +61,7 @@ function attachDevice(u, { name, platform }) {
 
 function pub(d) { return { id: d.id, name: d.name, platform: d.platform, active: d.active, last: d.last }; }
 function pubUser(u) {
-  return { id: u.id, email: u.email, name: u.name, created: u.created, plan: u.plan || 'bepul', devices: u.devices.map(pub) };
+  return { id: u.id, email: u.email, name: u.name, created: u.created, plan: u.plan || 'bepul', trialEnd: u.trialEnd || null, devices: u.devices.map(pub) };
 }
 
 async function logActivity(uid, entry) {

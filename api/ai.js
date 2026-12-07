@@ -10,6 +10,7 @@ const { body, send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const users = require('./_lib/users');
 const kv = require('./_lib/kv');
+const plan = require('./_lib/plan');
 
 const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
 const MEHMON_LIMIT = 3;
@@ -51,6 +52,11 @@ module.exports = async (req, res) => {
   if (!String(text || '').trim()) return send(res, 400, { error: 'Matn bo‘sh' });
 
   const u = t ? await users.byId(t.u) : null;
+  // Akkaunt bilan kirgan, lekin 24 soatlik sinovi tugagan (Pro emas) — sayt chati ham to'xtaydi.
+  if (u) {
+    const sn = await plan.sinovHolati(u);
+    if (sn && sn.tugadi) return send(res, 402, { error: plan.SINOV_XABAR, code: 'sinov_tugadi', holat: await plan.holat(u) });
+  }
   const messages = [];
   for (const h of (Array.isArray(history) ? history : []).slice(-20)) {
     if (!h || !h.text) continue;

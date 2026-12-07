@@ -24,11 +24,14 @@
     Demo rejim — ma’lumotlar bazasi ulanmagan, xotira vaqtincha saqlanadi
   </div>
 
+  <div id="sinovBanner" class="ogoh yashirin" style="margin-bottom:14px"></div>
+
   <div id="panel">
     <div id="tabQator" class="tab markaz yashirin">
       <button data-tab="suhbat" class="faol">💬 Suhbat</button>
       <button data-tab="qurilmalar">🖥 Qurilmalar va buyruq</button>
       <button data-tab="xotira">🧠 Xotira</button>
+      <button data-tab="xabar">💬 Egasi bilan suhbat <span id="xabarSon" class="belgi-son yashirin"></span></button>
     </div>
 
     <div id="bSuhbat" class="karta bosh">
@@ -71,6 +74,17 @@
       <table class="jadval" id="cmdJadval"><thead>
         <tr><th>Buyruq</th><th>Holat</th><th>Natija</th></tr>
       </thead><tbody></tbody></table>
+    </div>
+
+    <div id="bXabar" class="karta yashirin">
+      <h2>Egasi bilan suhbat</h2>
+      <p class="xira" style="font-size:13px;margin-bottom:10px">Savolingiz yoki Pro tarifni olish bo‘yicha shu yerga yozing — javob bu yerda va ilovada ko‘rinadi.</p>
+      <div id="xabarRo" class="xabar-ro"></div>
+      <div class="sora-pill" style="margin-top:10px">
+        <input id="xabarMatn" placeholder="Xabar yozing…" autocomplete="off" maxlength="1000">
+        <button id="xabarYubor" class="yuborish" title="Yuborish">↑</button>
+      </div>
+      <p id="xabarXato" class="xato"></p>
     </div>
 
     <div id="bXotira" class="karta yashirin">
@@ -147,8 +161,9 @@
       <div class="tarif asosiy">
         <span class="tavsiya">Tavsiya</span>
         <b>Akkaunt</b>
-        <div class="narx">Bepul</div>
+        <div class="narx">24 soat bepul</div>
         <ul>
+          <li>Ro‘yxatdan o‘tgach 24 soat to‘liq bepul</li>
           <li>Kuniga 150 ta so‘rov</li>
           <li>Mac ilovasi, API kalitsiz</li>
           <li>Xotira 2 ta qurilmada</li>
@@ -157,12 +172,13 @@
       </div>
       <div class="tarif">
         <b>Pro</b>
-        <div class="narx">Tez orada</div>
+        <div class="narx">Egasi bilan kelishiladi</div>
         <ul>
-          <li>Kuniga 3000 ta so‘rov</li>
-          <li>To‘lov: Payme va Click</li>
-          <li>Hozircha o‘z API kalitingiz bilan limitsiz</li>
+          <li>Muddatsiz, kuniga 3000 ta so‘rov</li>
+          <li>Sotib olish: egasiga shu saytda yozing</li>
+          <li>O‘z API kalitingiz bilan limitsiz</li>
         </ul>
+        <button id="tarifYoz" style="margin-top:10px;width:100%">Pro olmoqchiman</button>
       </div>
     </div>
     <p class="izoh" style="margin:16px 0 14px">Boshlash: <b style="color:var(--matn)">1)</b> ro‘yxatdan o‘ting ·
@@ -374,6 +390,9 @@
         localStorage.limitResetAt = limitResetAt;
         localStorage.limitOut = '1';
         limitJavobi(matn);
+      } else if (e.code === 'sinov_tugadi') {
+        xatoKarta('Sinov muddati tugadi', e.message, matn);
+        xabarTabOch('Pro tarifni olmoqchiman. Qanday to‘lov qilaman?');
       } else {
         const [s, iz] = xatoMatni(e);
         xatoKarta(s, iz, matn);
@@ -437,14 +456,37 @@
     $('#kirishParda').classList.remove('yashirin');
   };
 
+  const soatMatn = ms => {
+    const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60);
+    return h >= 1 ? `${h} soat ${m % 60} daqiqa` : `${m} daqiqa`;
+  };
   function planChipYangila(plan, sarf) {
     const el = $('#planChip');
     if (!plan) return;
     el.classList.remove('yashirin');
-    const nom = plan === 'pro' ? 'Pro' : 'Bepul';
-    el.textContent = sarf && sarf.limit ? `${nom} · bugun ${sarf.bugun}/${sarf.limit}` : nom;
-    el.classList.toggle('pro', plan === 'pro');
+    const sn = sarf && sarf.sinov;
+    let t;
+    if (plan === 'ega' || (sarf && sarf.cheksiz)) t = 'Cheksiz';
+    else if (plan === 'pro') t = sarf && sarf.limit ? `Pro · bugun ${sarf.bugun}/${sarf.limit}` : 'Pro';
+    else if (sn && sn.tugadi) t = 'Sinov tugadi';
+    else if (sn) t = `Sinov · ${soatMatn(sn.qoldiMs)} qoldi`;
+    else t = 'Bepul';
+    el.textContent = t;
+    el.classList.toggle('pro', plan === 'pro' || plan === 'ega');
+    const b = $('#sinovBanner');
+    if (sn && sn.tugadi) {
+      b.innerHTML = 'Bepul 24 soatlik sinov tugadi. Davom etish uchun Pro tarifni oling — <a href="#" id="sinovYoz" style="color:inherit;text-decoration:underline"><b>egasiga yozing</b></a>.';
+      b.classList.remove('yashirin');
+      $('#sinovYoz').onclick = e => { e.preventDefault(); xabarTabOch('Pro tarifni olmoqchiman. Qanday to‘lov qilaman?'); };
+    } else b.classList.add('yashirin');
   }
+  document.addEventListener('click', e => {
+    if (e.target && e.target.id === 'tarifYoz') {
+      if (!localStorage.token) { $('#tarifParda').classList.add('yashirin'); return $('#kirishOch').click(); }
+      $('#tarifParda').classList.add('yashirin');
+      xabarTabOch('Pro tarifni olmoqchiman. Qanday to‘lov qilaman?');
+    }
+  });
   $('#planChip').onclick = () => $('#tarifParda').classList.remove('yashirin');
 
   async function kirdi(u, sarf) {
@@ -464,6 +506,7 @@
     yangilaQurilmalar(u);
     yangilaCmdlar();
     yangilaXotira();
+    xabarBoshla();
   }
 
   $('#yubor').onclick = async () => {
@@ -485,8 +528,9 @@
 
   // ---- tablar ----
   document.querySelectorAll('.tab [data-tab]').forEach(b => b.onclick = () => {
+    if (b.dataset.tab === 'xabar') setTimeout(() => xabarYukla(), 0);
     document.querySelectorAll('.tab [data-tab]').forEach(x => x.classList.toggle('faol', x === b));
-    ['Suhbat', 'Qurilmalar', 'Xotira'].forEach(n =>
+    ['Suhbat', 'Qurilmalar', 'Xotira', 'Xabar'].forEach(n =>
       $('#b' + n).classList.toggle('yashirin', b.dataset.tab !== n.toLowerCase()));
   });
 
@@ -560,6 +604,60 @@
       if (!html) return bosh();
       el.className = ''; el.innerHTML = html;
     } catch (e) { $('#xotiraIchi').textContent = 'Xato: ' + e.message; }
+  }
+
+  // ---- egasi bilan suhbat ----
+  let xabarTimer = null, oxirgiUnread = 0;
+  const xabarTabAcha = () => !$('#bXabar').classList.contains('yashirin');
+  function sonBelgisi(n) {
+    const el = $('#xabarSon');
+    el.textContent = n > 0 ? String(n) : '';
+    el.classList.toggle('yashirin', !(n > 0));
+  }
+  function xabarlarCiz(l) {
+    const ro = $('#xabarRo');
+    ro.innerHTML = l.length ? l.map(m =>
+      `<div class="xb ${m.from === 'admin' ? 'ega' : 'men'}"><div>${esc(m.text).replace(/\n/g, '<br>')}</div>` +
+      `<i>${m.from === 'admin' ? 'Egasi' : 'Siz'} · ${new Date(m.at).toLocaleString('uz', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</i></div>`).join('')
+      : '<p class="xira" style="text-align:center">Hali xabar yo‘q. Birinchi bo‘lib yozing 👇</p>';
+    ro.scrollTop = ro.scrollHeight;
+  }
+  async function xabarYukla() {
+    try { const j = await api('me?what=xabar'); xabarlarCiz(j.messages || []); sonBelgisi(0); oxirgiUnread = 0; } catch (_) {}
+  }
+  function xabarTabOch(matn) {
+    const b = document.querySelector('.tab [data-tab="xabar"]');
+    if (b) b.click();
+    if (matn && !$('#xabarMatn').value) $('#xabarMatn').value = matn;
+    $('#xabarMatn').focus();
+  }
+  async function xabarTekshir() {
+    if (!localStorage.token) return;
+    try {
+      const j = await api('me');
+      if (j.sarf) planChipYangila(j.user.plan, j.sarf);
+      if (xabarTabAcha()) { if (j.unread) xabarYukla(); return; }
+      sonBelgisi(j.unread || 0);
+      oxirgiUnread = j.unread || 0;
+    } catch (_) {}
+  }
+  $('#xabarYubor').onclick = async () => {
+    const text = $('#xabarMatn').value.trim();
+    if (!text) return;
+    $('#xabarXato').textContent = '';
+    $('#xabarYubor').disabled = true;
+    try {
+      const j = await api('me', { method: 'POST', body: { action: 'xabar', text } });
+      $('#xabarMatn').value = '';
+      xabarlarCiz(j.messages || []);
+    } catch (e) { $('#xabarXato').textContent = e.message; }
+    $('#xabarYubor').disabled = false;
+  };
+  $('#xabarMatn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#xabarYubor').click(); });
+  function xabarBoshla() {
+    xabarTekshir();
+    clearInterval(xabarTimer);
+    xabarTimer = setInterval(xabarTekshir, 20000);
   }
 
   // ---- boshlanish ----

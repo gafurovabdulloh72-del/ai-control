@@ -37,7 +37,8 @@ function stub(settings) {
       app: { info: async () => ({ version: '1.12.0', name: 'AI Suhbat', userData: '/tmp', platform: 'darwin', arch: 'arm64' }),
         openExternal: noop, openUserData: noop, testNotification: noop, sessionState: noop },
       account: { status: async () => (window.__acct || { loggedIn: false }), login: async () => ({ ok: false, error: 'stub' }),
-        logout: noop, sync: noop, checkUpdate: noop, installUpdate: noop, devices: noop },
+        logout: noop, sync: noop, checkUpdate: noop, installUpdate: noop, devices: noop,
+        inbox: async () => ({ ok: true, messages: [] }), send: async () => ({ ok: true, messages: [] }) },
       on: () => {},
     };
     navigator.mediaDevices = navigator.mediaDevices || {};

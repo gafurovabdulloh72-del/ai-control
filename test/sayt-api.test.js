@@ -208,8 +208,8 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
   await ok('kunlik limit: bepul 2 ta, uchinchisi rad; pro ko‘proq; kun Toshkent bo‘yicha', async () => {
     const plan = require('../api/_lib/plan');
     process.env.FREE_DAILY = '2';
-    const u = { id: 'u_test_limit', plan: 'bepul' };
     const now = Date.UTC(2026, 11, 7, 10, 0, 0);
+    const u = { id: 'u_test_limit', plan: 'bepul', trialEnd: new Date(now + 10 * 86400000).toISOString() };
     assert.strictEqual((await plan.sarfla(u, now)).ok, true);
     const ikki = await plan.sarfla(u, now);
     assert.strictEqual(ikki.ok, true); assert.strictEqual(ikki.holat.qoldi, 0);
@@ -222,6 +222,114 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
     assert.ok(plan.limitOf({ plan: 'pro' }) > plan.limitOf({ plan: 'bepul' }));
     assert.strictEqual(plan.planOf({ plan: 'nomalum' }), 'bepul');
     delete process.env.FREE_DAILY;
+  });
+
+  await ok('24 soatlik sinov: yangi akkauntga beriladi, tugagach AI rad, Pro/ega muddatsiz', async () => {
+    const plan = require('../api/_lib/plan');
+    const users = require('../api/_lib/users');
+    const now = Date.UTC(2026, 11, 7, 10, 0, 0);
+    // Yangi akkaunt: trialEnd = yaratilgandan 24 soat
+    const r = await soxta(register, { method: 'POST', body: { name: 'Sinov', email: 'sinov@misol.uz', parol: 'parol123' } });
+    const uu = await users.byEmail('sinov@misol.uz');
+    const farq = Date.parse(uu.trialEnd) - Date.parse(uu.created);
+    assert.ok(Math.abs(farq - 24 * 3600 * 1000) < 2000, 'trialEnd: ' + farq);
+    assert.ok(r.json.user.trialEnd);
+    // Sinov ichida ruxsat; 24 soatdan keyin — rad (sabab: sinov), kunlik limit emas
+    const u = { id: 'u_trial', plan: 'bepul', trialEnd: new Date(now + 3600 * 1000).toISOString() };
+    const a = await plan.sarfla(u, now);
+    assert.strictEqual(a.ok, true); assert.strictEqual(a.holat.sinov.tugadi, false);
+    assert.ok(a.holat.sinov.qoldiMs > 0);
+    const b = await plan.sarfla(u, now + 2 * 3600 * 1000);
+    assert.strictEqual(b.ok, false); assert.strictEqual(b.sabab, 'sinov');
+    assert.strictEqual(b.holat.qoldi, 0); assert.strictEqual(plan.rad(b)[1], 'sinov_tugadi');
+    assert.strictEqual(plan.rad(b)[0], 402);
+    // Pro: sinov yo'q, muddatsiz
+    const p = { id: 'u_pro', plan: 'pro', trialEnd: new Date(now - 86400000 * 30).toISOString() };
+    assert.strictEqual((await plan.sarfla(p, now)).ok, true);
+    assert.strictEqual((await plan.holat(p, now)).sinov, null);
+    // Eski akkaunt (trialEnd yo'q): hozirdan 24 soat beriladi
+    const eski = { id: 'u_eski', plan: 'bepul' };
+    const e1 = await plan.sarfla(eski, now);
+    assert.strictEqual(e1.ok, true);
+    assert.ok(Math.abs(Date.parse(eski.trialEnd) - (now + 86400000)) < 1000);
+    // Egasi: EGA_EMAIL (kodda emas) yoki plan 'ega' — cheksiz, sinovdan holi
+    process.env.EGA_EMAIL = 'Ega@Misol.uz, boshqa@x.uz';
+    const ega = { id: 'u_ega', email: 'ega@misol.uz', plan: 'bepul', trialEnd: new Date(now - 86400000 * 9).toISOString() };
+    const eg = await plan.sarfla(ega, now);
+    assert.strictEqual(eg.ok, true); assert.strictEqual(eg.holat.cheksiz, true); assert.strictEqual(eg.holat.limit, null);
+    delete process.env.EGA_EMAIL;
+    assert.strictEqual(plan.planOf({ plan: 'ega' }), 'ega');
+    const eg2 = await plan.sarfla({ id: 'u_ega2', plan: 'ega' }, now);
+    assert.strictEqual(eg2.ok, true);
+  });
+
+  await ok('sinov tugagan akkaunt: /api/claude va /api/gemini 402 sinov_tugadi, /api/ai ham', async () => {
+    const users = require('../api/_lib/users');
+    process.env.CLAUDE_KEY = 'x'; process.env.GEMINI_KEY = 'x';
+    const uu = await users.byEmail('sinov@misol.uz');
+    uu.trialEnd = new Date(Date.now() - 1000).toISOString();
+    await users.save(uu);
+    const lg = await soxta(login, { method: 'POST', body: { email: 'sinov@misol.uz', parol: 'parol123', qurilma: { name: 'Web', platform: 'web' } } });
+    const tk = lg.json.token;
+    const c = await soxta(require('../api/claude'), { method: 'POST', token: tk, body: { model: 'm', messages: [] } });
+    assert.strictEqual(c.status, 402); assert.strictEqual(c.json.error.code, 'sinov_tugadi');
+    assert.ok(/24 soatlik sinov/.test(c.json.error.message));
+    const g = await soxta(require('../api/gemini'), { method: 'POST', token: tk, body: { model: 'm', body: { contents: [] } } });
+    assert.strictEqual(g.status, 402); assert.strictEqual(g.json.error.code, 'sinov_tugadi');
+    const a = await soxta(require('../api/ai'), { method: 'POST', token: tk, body: { text: 'salom' } });
+    assert.strictEqual(a.status, 402); assert.strictEqual(a.json.code, 'sinov_tugadi');
+    // /api/me hali ishlaydi va holatni ko'rsatadi
+    const m = await soxta(me, { token: tk });
+    assert.strictEqual(m.status, 200); assert.strictEqual(m.json.sarf.sinov.tugadi, true);
+    delete process.env.CLAUDE_KEY; delete process.env.GEMINI_KEY;
+  });
+
+  await ok('admin: sinovni uzaytirish va Pro/ega tarifi', async () => {
+    const r1 = await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', sinov_soat: 24 } });
+    assert.strictEqual(r1.status, 200);
+    const dt = Date.parse(r1.json.user.trialEnd) - Date.now();
+    assert.ok(dt > 23 * 3600000 && dt <= 24 * 3600000, String(dt));
+    const r2 = await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', plan: 'ega' } });
+    assert.strictEqual(r2.json.user.plan, 'ega');
+    await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', plan: 'bepul' } });
+    const r3 = await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', plan: 'xxx' } });
+    assert.strictEqual(r3.status, 400);
+  });
+
+  await ok('egasi ↔ foydalanuvchi suhbati: yozish, o‘qilmagan hisobi, XSS matni xom saqlanadi', async () => {
+    const lg = await soxta(login, { method: 'POST', body: { email: 'sinov@misol.uz', parol: 'parol123', qurilma: { name: 'Web', platform: 'web' } } });
+    const tk = lg.json.token;
+    // foydalanuvchi yozadi
+    const y = await soxta(me, { method: 'POST', token: tk, body: { action: 'xabar', text: 'Pro olmoqchiman <b>x</b>' } });
+    assert.strictEqual(y.status, 200); assert.strictEqual(y.json.messages.length, 1);
+    const bos = await soxta(me, { method: 'POST', token: tk, body: { action: 'xabar', text: '   ' } });
+    assert.strictEqual(bos.status, 400);
+    // admin ro'yxatda o'qilmagan 1 ta ko'radi
+    const l1 = await soxta(admin, { url: '/api/admin?what=users', admin: 'test-admin' });
+    assert.strictEqual(l1.json.users.find(u => u.email === 'sinov@misol.uz').unread, 1);
+    // admin suhbatni ochadi -> o'qildi; javob yozadi
+    const ch = await soxta(admin, { url: '/api/admin?what=chat&email=sinov@misol.uz', admin: 'test-admin' });
+    assert.strictEqual(ch.json.messages.length, 1);
+    const l2 = await soxta(admin, { url: '/api/admin?what=users', admin: 'test-admin' });
+    assert.strictEqual(l2.json.users.find(u => u.email === 'sinov@misol.uz').unread, 0);
+    const yy = await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', xabar: 'Salom! Pro — 50 000 so‘m.' } });
+    assert.strictEqual(yy.status, 200);
+    const bosA = await soxta(admin, { method: 'POST', admin: 'test-admin', body: { email: 'sinov@misol.uz', xabar: '' } });
+    assert.strictEqual(bosA.status, 400);
+    // foydalanuvchida /api/me unread = 1, inbox ochilganda 0 va ikkala xabar bor
+    const m1 = await soxta(me, { token: tk });
+    assert.strictEqual(m1.json.unread, 1);
+    const ib = await soxta(me, { url: '/api/me?what=xabar', token: tk });
+    assert.strictEqual(ib.json.messages.length, 2); assert.strictEqual(ib.json.messages[1].from, 'admin');
+    const m2 = await soxta(me, { token: tk });
+    assert.strictEqual(m2.json.unread, 0);
+    // admin bo'lmasa — yopiq
+    const yopiq = await soxta(admin, { method: 'POST', body: { email: 'sinov@misol.uz', xabar: 'hack' } });
+    assert.strictEqual(yopiq.status, 401);
+    // spam: 1 daqiqada 5 tadan ko'p emas
+    let oxirgi;
+    for (let i = 0; i < 6; i++) oxirgi = await soxta(me, { method: 'POST', token: tk, body: { action: 'xabar', text: 'spam ' + i } });
+    assert.strictEqual(oxirgi.status, 429);
   });
 
   await ok('/api/gemini va /api/claude: tokensiz 401, kalitsiz tushunarli 500', async () => {
