@@ -1,8 +1,8 @@
 // GET /api/holat — server to'g'ri sozlanganmi? Kalit QIYMATLARI hech qachon qaytmaydi, faqat bor/yo'q.
 // Vercel'da env o'zgartirgach QAYTA DEPLOY kerak — shu sahifa deploy ishlaganini ko'rsatadi.
-const { send, preflight } = require('./_lib/util');
-const kv = require('./_lib/kv');
-const auth = require('./_lib/auth');
+const { send, preflight } = require('./util');
+const kv = require('./kv');
+const auth = require('./auth');
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;

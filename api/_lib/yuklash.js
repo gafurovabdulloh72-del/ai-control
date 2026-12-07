@@ -1,7 +1,7 @@
 // GET /api/yuklash?platform=mac -> eng yangi qadoqqa yo'naltiradi (versiya nomli fayl: AI-Suhbat-1.13.0.pkg).
 // Sayt havolalari shu manzilga qaraydi — yangi versiya chiqqanda havolani o'zgartirish shart emas,
 // va har versiya o'z nomi bilan yuklanadi (brauzer "(1)" qo'shmaydi).
-const releases = require('./_lib/releases.json');
+const releases = require('./releases.json');
 
 module.exports = (req, res) => {
   const platform = new URL(req.url, 'http://x').searchParams.get('platform') || 'mac';

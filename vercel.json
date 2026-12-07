@@ -1,10 +1,33 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/", "destination": "/app.html" },
-    { "source": "/app", "destination": "/app.html" },
-    { "source": "/haqida", "destination": "/haqida.html" },
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/yuklash", "destination": "/api/yuklash" }
+    {
+      "source": "/",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/app",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/haqida",
+      "destination": "/haqida.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/yuklash",
+      "destination": "/api/version?x=yuklash"
+    },
+    {
+      "source": "/api/yuklash",
+      "destination": "/api/version?x=yuklash"
+    },
+    {
+      "source": "/api/holat",
+      "destination": "/api/version?x=holat"
+    }
   ]
 }

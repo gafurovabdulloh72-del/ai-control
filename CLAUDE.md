@@ -229,7 +229,7 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
   `live`/`hybrid` faqat o‘z Gemini kaliti bilan; akkaunt bilan `claude-voice`, `claude-text`, `backup` ochiq.
 - **Tarif/limit (server):** `api/_lib/plan.js` — bepul `FREE_DAILY` (150) / pro `PRO_DAILY` (3000) AI so‘rov
   kuniga, Toshkent (UTC+5) kuni bo‘yicha, oshsa 429 `kunlik_limit`. `/api/me` → `sarf`. Pro’ni admin qo‘yadi
-  (`POST /api/admin`, to‘lov integratsiyasi yo‘q). `/api/holat` — server sozlamasi tekshiruvi (env bor/yo‘q).
+  (`POST /api/admin`, to‘lov integratsiyasi yo‘q). `/api/holat` (→ `api/version.js?x=holat`; Hobby rejada ≤12 funksiya, shuning uchun holat/yuklash `api/_lib/` da) — server sozlamasi tekshiruvi (env bor/yo‘q).
   Vercel env: GEMINI_KEY/CLAUDE_KEY, Upstash Redis, TOKEN_SIR, ixtiyoriy ADMIN_PAROL, FREE_DAILY, PRO_DAILY (+Redeploy).
 - **24 soatlik sinov (1.13.6):** `bepul` tarifdagi har kim AI’dan faqat 24 soat foydalanadi (`users.create` →
   `trialEnd`; eski akkauntlarda `trialEnd` yo‘q bo‘lsa birinchi so‘rovdan 24 soat beriladi). Tugagach
@@ -337,7 +337,7 @@ Build skriptlari loyiha ichida, `build/`:
   aniq versiya: `sh build/release.sh 1.14.0 "Sarlavha"`), barcha testlar, staging, asar, tekshiruv, `.pkg`, manba zip →
   `dist/`. Testlardan biri yiqilsa qadoq yig‘ilmaydi va versiya raqami sarflanmaydi. Har qadoq o‘ziga xos nom oladi
   (`AI-Suhbat-<versiya>.pkg`, brauzer “(1)” qo‘shmaydi). Qadoq saytga ham qo‘yiladi: `public/downloads/` (oxirgi 3 ta)
-  + `api/_lib/releases.json`; sayt havolalari `/yuklash` (→ `api/yuklash.js`) orqali eng yangisiga yo‘naladi.
+  + `api/_lib/releases.json`; sayt havolalari `/yuklash` (→ `api/_lib/yuklash.js` via `api/version.js?x=yuklash`) orqali eng yangisiga yo‘naladi.
 - `mkpkg-update.py` — yangilanish `.pkg` (preinstall + postinstall, pastda)
 - `mkpkg_proven.py` — sof Python xar + BOM + cpio yozuvchi (Xcode/pkgbuild shart emas)
 - `verify_asar.py` — asar ichida har bare `require` va har `dependencies` yozuvi bor-yo‘qligi

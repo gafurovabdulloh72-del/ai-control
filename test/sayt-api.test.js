@@ -156,15 +156,15 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
   });
 
   await ok('/yuklash: eng yangi qadoqqa yo‘naltiradi, win uchun 404', async () => {
-    const yuk = require('../api/yuklash');
+    const yuk = (rq, rs) => version(rq, rs);
     const javob = (url) => new Promise((resolve) => {
       const h = {};
       yuk({ method: 'GET', url, headers: {} }, { statusCode: 200, setHeader(k, v) { h[k] = v; }, end(t) { resolve({ status: this.statusCode, h, t }); } });
     });
-    const r = await javob('/api/yuklash?platform=mac');
+    const r = await javob('/api/version?x=yuklash&platform=mac');
     assert.strictEqual(r.status, 302);
     assert.ok(/^\/downloads\/AI-Suhbat-\d+\.\d+\.\d+\.pkg$/.test(r.h.location), r.h.location);
-    assert.strictEqual((await javob('/api/yuklash?platform=win')).status, 404);
+    assert.strictEqual((await javob('/api/version?x=yuklash&platform=win')).status, 404);
   });
 
   await ok('admin: parolsiz yopiq, parol bilan ochiq', async () => {
@@ -340,8 +340,8 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
   });
 
   await ok('/api/holat: kalit qiymatini oshkor qilmaydi, nima yetishmasligini aytadi', async () => {
-    const holat = require('../api/holat');
-    const r = await soxta(holat, { method: 'GET', url: '/api/holat' });
+    const holat = version;
+    const r = await soxta(holat, { method: 'GET', url: '/api/version?x=holat' });
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.json.ai.ishlaydi, false);
     assert.ok(r.json.tuzatish.some(x => /GEMINI_KEY/.test(x)));
