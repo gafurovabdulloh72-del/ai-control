@@ -326,3 +326,14 @@ input:focus, textarea:focus, select:focus { border-color: var(--urgu); box-shado
   #bSuhbat:not(.bosh) .sora-pill { bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Kirish modali: segmentli tanlov (global gradient tugma qoidasini bosib o'tadi) */
+.kirish-tab { gap: 4px; padding: 4px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; margin: 4px 0 20px; }
+.kirish-tab button, .kirish-tab button:hover {
+  flex: 1; background: transparent !important; color: var(--xira); box-shadow: none; filter: none;
+  font-weight: 600; font-size: 14px; padding: 10px 8px; border-radius: 10px; border: 1px solid transparent;
+}
+.kirish-tab button:hover { color: var(--matn); }
+.kirish-tab button.faol, .kirish-tab button.faol:hover {
+  background: rgba(124,147,255,.2) !important; color: #fff; border-color: rgba(124,147,255,.45);
+}
