@@ -11,8 +11,9 @@
   <a href="/" class="logo" style="color:var(--matn)">AI <span>Suhbat</span></a>
   <div class="qator">
     <span id="mehmonHisob" class="mehmon-hisob"></span>
-    <span id="kimman" class="xira"></span>
-    <a href="/haqida"><button class="ikkinchi">Yuklab olish</button></a>
+    <button id="planChip" class="plan-chip yashirin" title="Tariflar va limit"></button>
+    <span id="kimman" class="kim-chip yashirin"><i class="avatar-h"></i><span class="kim-ism"></span></span>
+    <a href="/haqida" id="yukla"><button class="ikkinchi">Yuklab olish</button></a>
     <button id="kirishOch" class="ikkinchi">Kirish</button>
     <button id="chiqish" class="ikkinchi yashirin">Chiqish</button>
   </div>
@@ -24,7 +25,7 @@
   </div>
 
   <div id="panel">
-    <div id="tabQator" class="tab yashirin">
+    <div id="tabQator" class="tab markaz yashirin">
       <button data-tab="suhbat" class="faol">💬 Suhbat</button>
       <button data-tab="qurilmalar">🖥 Qurilmalar va buyruq</button>
       <button data-tab="xotira">🧠 Xotira</button>
@@ -132,23 +133,25 @@
 <div id="tarifParda" class="parda yashirin">
   <div class="modal" style="max-width:620px">
     <button id="tarifYop" class="yop" title="Yopish">✕</button>
-    <h2>Tariflar va qanday ishlatish</h2>
-    <p class="izoh">Bepul limit — saytda soatiga 3 ta so‘rov. Ko‘proq kerakmi? Mana yo‘llari:</p>
-    <div class="qator" style="align-items:stretch">
+    <h2>Tariflar</h2>
+    <p class="izoh">Ro‘yxatdan o‘tmasdan ham sinab ko‘rishingiz mumkin. Akkaunt ochsangiz — limit ancha oshadi va API kalit kerak emas.</p>
+    <div class="tarif-qator">
       <div class="tarif">
         <b>Mehmon</b>
         <div class="narx">Bepul</div>
         <ul>
           <li>Saytda soatiga 3 ta so‘rov</li>
-          <li>Ro‘yxatsiz, shu zahoti</li>
+          <li>Ro‘yxatdan o‘tish shart emas</li>
         </ul>
       </div>
       <div class="tarif asosiy">
+        <span class="tavsiya">Tavsiya</span>
         <b>Akkaunt</b>
         <div class="narx">Bepul</div>
         <ul>
-          <li>Ilova: Mac (.pkg), tez orada Windows</li>
-          <li>Xotira akkauntda — 2 ta qurilma</li>
+          <li>Kuniga 150 ta so‘rov</li>
+          <li>Mac ilovasi, API kalitsiz</li>
+          <li>Xotira 2 ta qurilmada</li>
           <li>Saytdan kompyuterga buyruq</li>
         </ul>
       </div>
@@ -156,15 +159,15 @@
         <b>Pro</b>
         <div class="narx">Tez orada</div>
         <ul>
-          <li>Cheksiz suhbat saytda va ilovada</li>
-          <li>To‘lov: Payme / Click (tayyorlanmoqda)</li>
-          <li>Hozircha: o‘z API kalitingiz bilan cheksiz</li>
+          <li>Kuniga 3000 ta so‘rov</li>
+          <li>To‘lov: Payme va Click</li>
+          <li>Hozircha o‘z API kalitingiz bilan limitsiz</li>
         </ul>
       </div>
     </div>
-    <p class="izoh" style="margin-top:14px"><b style="color:var(--matn)">Qanday boshlash:</b>
-    1) Ro‘yxatdan o‘ting · 2) <a href="/yuklash">Ilovani yuklab oling</a> ·
-    3) Akkaunt bilan kiring — bo‘ldi.</p>
+    <p class="izoh" style="margin:16px 0 14px">Boshlash: <b style="color:var(--matn)">1)</b> ro‘yxatdan o‘ting ·
+    <b style="color:var(--matn)">2)</b> <a href="/yuklash">ilovani yuklab oling</a> ·
+    <b style="color:var(--matn)">3)</b> shu akkaunt bilan kiring.</p>
     <button id="tarifRoyxat" class="gradient-tugma">Bepul ro‘yxatdan o‘tish</button>
   </div>
 </div>
@@ -225,7 +228,20 @@
     $('#savol').focus();
   }
   const pastga = () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const OYLAR = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+  const soat = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  function vaqt(ts) {   // "hozir", "5 daqiqa oldin", "bugun 08:44", "4-dek 08:46"
+    if (!ts) return '—';
+    const d = new Date(ts), now = new Date(), f = now - d;
+    if (f < 60000) return 'hozir';
+    if (f < 3600000) return Math.floor(f / 60000) + ' daqiqa oldin';
+    if (d.toDateString() === now.toDateString()) return 'bugun ' + soat(d);
+    const kecha = new Date(now - 86400000);
+    if (d.toDateString() === kecha.toDateString()) return 'kecha ' + soat(d);
+    return d.getDate() + '-' + OYLAR[d.getMonth()] + ' ' + soat(d);
+  }
+  const PLATFORMA = { mac: 'Mac', win: 'Windows', web: 'Sayt' };
   // Yengil markdown: ```kod```, `kod`, **qalin**, "- " ro'yxat, "1. " ro'yxat, abzaslar (xavfsiz: avval escape)
   function mdYasa(matn) {
     const bloklar = [];
@@ -418,9 +434,23 @@
     $('#kirishParda').classList.remove('yashirin');
   };
 
-  async function kirdi(u) {
+  function planChipYangila(plan, sarf) {
+    const el = $('#planChip');
+    if (!plan) return;
+    el.classList.remove('yashirin');
+    const nom = plan === 'pro' ? 'Pro' : 'Bepul';
+    el.textContent = sarf && sarf.limit ? `${nom} · bugun ${sarf.bugun}/${sarf.limit}` : nom;
+    el.classList.toggle('pro', plan === 'pro');
+  }
+  $('#planChip').onclick = () => $('#tarifParda').classList.remove('yashirin');
+
+  async function kirdi(u, sarf) {
     user = u;
-    $('#kimman').textContent = u.name || u.email;
+    const ism = u.name || u.email;
+    $('#kimman').classList.remove('yashirin');
+    $('#kimman .kim-ism').textContent = ism;
+    $('#kimman .avatar-h').textContent = ism.trim().charAt(0).toUpperCase();
+    planChipYangila(u.plan, sarf);
     $('#boshSarlavha').textContent = `Assalomu alaykum, ${(u.name || u.email).split(/[@\s]/)[0]}!`;
     $('#boshIzoh').textContent = 'Bugun nima qilamiz?';
     $('#chiqish').classList.remove('yashirin');
@@ -464,22 +494,22 @@
     for (const d of u.devices) {
       if (d.platform === 'web') continue;
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${d.name}</td><td>${d.platform}</td>` +
-        `<td class="xira">${d.last ? new Date(d.last).toLocaleString() : ''}</td>` +
-        `<td>${d.active ? '<span class="ok">ulangan</span>' : '<span class="xira">uzilgan</span>'}</td><td></td>`;
+      tr.innerHTML = `<td data-l="Nomi"><b>${esc(d.name)}</b></td><td data-l="Platforma">${esc(PLATFORMA[d.platform] || d.platform)}</td>` +
+        `<td data-l="Oxirgi faollik" class="xira">${vaqt(d.last)}</td>` +
+        `<td data-l="Holat">${d.active ? '<span class="belgi bajarildi">ulangan</span>' : '<span class="belgi">uzilgan</span>'}</td><td class="amal"></td>`;
       if (d.active) {
         const b = document.createElement('button');
-        b.className = 'ikkinchi'; b.textContent = 'Uzish';
+        b.className = 'ikkinchi kichik'; b.textContent = 'Uzish';
         b.onclick = async () => {
           const j = await api('me', { method: 'POST', body: { action: 'uzish', device_id: d.id } });
           yangilaQurilmalar(j.user);
         };
         tr.lastElementChild.appendChild(b);
-        sel.appendChild(Object.assign(document.createElement('option'), { value: d.id, textContent: `${d.name} (${d.platform})` }));
+        sel.appendChild(Object.assign(document.createElement('option'), { value: d.id, textContent: `${d.name} (${PLATFORMA[d.platform] || d.platform})` }));
       }
       tb.appendChild(tr);
     }
-    if (!tb.children.length) tb.innerHTML = '<tr><td colspan="5" class="xira">Hali ilova o‘rnatilgan qurilma yo‘q — bosh sahifadan yuklab oling.</td></tr>';
+    if (!tb.children.length) tb.innerHTML = '<tr class="bosh-qator"><td colspan="5"><div class="bosh-holat"><div class="belgi-b">🖥</div><b>Hali qurilma ulanmagan</b><span>Mac ilovasini o‘rnating va shu akkaunt bilan kiring — qurilma shu yerda paydo bo‘ladi.</span><a href="/yuklash"><button>Ilovani yuklab olish</button></a></div></td></tr>';
   }
 
   $('#buyruqYubor').onclick = async () => {
@@ -501,11 +531,11 @@
       for (const c of j.cmds) {
         const tr = document.createElement('tr');
         const kls = c.status === 'xato' ? 'xatob' : c.status;
-        tr.innerHTML = `<td>${c.text.slice(0, 60)}</td><td><span class="belgi ${kls}">${c.status}</span></td>` +
-          `<td class="xira">${(c.natija || '').slice(0, 120)}</td>`;
+        tr.innerHTML = `<td data-l="Buyruq">${esc(c.text.slice(0, 80))}</td><td data-l="Holat"><span class="belgi ${kls}">${esc(c.status)}</span></td>` +
+          `<td data-l="Natija" class="xira">${esc((c.natija || '').slice(0, 120)) || '—'}</td>`;
         tb.appendChild(tr);
       }
-      if (!tb.children.length) tb.innerHTML = '<tr><td colspan="3" class="xira">Hali buyruq yo‘q.</td></tr>';
+      if (!tb.children.length) tb.innerHTML = '<tr class="bosh-qator"><td colspan="3" class="xira">Hali buyruq yo‘q — yuqoridagi maydonga yozing.</td></tr>';
     } catch (_) {}
   }
   setInterval(yangilaCmdlar, 4000);
@@ -515,17 +545,17 @@
     try {
       const j = await api('memory');
       const el = $('#xotiraIchi');
-      if (!j.memory) { el.textContent = 'Xotira hali bo‘sh — ilovada suhbat qilganingizdan keyin shu yerda ko‘rinadi.'; return; }
-      const m = j.memory;
-      let html = '';
-      if (m.facts && m.facts.length) html += '<h2 style="margin-top:10px">Faktlar</h2>' +
-        m.facts.slice(-30).map(f => `<div>• ${f.text}</div>`).join('');
-      if (m.people && m.people.length) html += '<h2 style="margin-top:14px">Odamlar</h2>' +
-        m.people.map(p => `<div>• ${p.name}${p.relation ? ' — ' + p.relation : ''}</div>`).join('');
-      if (m.followUps && m.followUps.length) html += '<h2 style="margin-top:14px">Ochiq masalalar</h2>' +
-        m.followUps.map(f => `<div>• ${f.text}</div>`).join('');
-      el.innerHTML = html || 'Xotira bo‘sh.';
-      el.classList.remove('xira');
+      const bosh = () => { el.className = ''; el.innerHTML = '<div class="bosh-holat"><div class="belgi-b">🧠</div><b>Xotira hali bo‘sh</b><span>Ilovada suhbat qilganingizdan keyin u sizni shu yerda eslab qoladi: faktlar, odamlar, ochiq masalalar.</span></div>'; };
+      if (!j.memory) return bosh();
+      const m = j.memory.memory || j.memory;
+      const bolim = (nom, arr, fn) => arr && arr.length
+        ? `<div class="xotira-bolim"><h3>${nom} <small>${arr.length}</small></h3><div class="xotira-royxat">${arr.map(fn).join('')}</div></div>` : '';
+      const html =
+        bolim('Faktlar', (m.facts || []).slice(-30).reverse(), f => `<div class="xotira-el">${esc(f.text)}</div>`) +
+        bolim('Odamlar', m.people, p => `<div class="xotira-el"><b>${esc(p.name)}</b>${p.relation ? `<span>${esc(p.relation)}</span>` : ''}</div>`) +
+        bolim('Ochiq masalalar', (m.followUps || []).filter(f => !f.done), f => `<div class="xotira-el">${esc(f.text)}</div>`);
+      if (!html) return bosh();
+      el.className = ''; el.innerHTML = html;
     } catch (e) { $('#xotiraIchi').textContent = 'Xato: ' + e.message; }
   }
 
@@ -538,7 +568,7 @@
   const tarifHash = location.hash === '#tariflar';
   if (tarifHash) $('#tarifParda').classList.remove('yashirin');
   if (localStorage.token) {
-    api('me').then(j => kirdi(j.user)).catch(() => { localStorage.removeItem('token'); if (!urlSavol && !tarifHash) salomKorsat(); });
+    api('me').then(j => kirdi(j.user, j.sarf)).catch(() => { localStorage.removeItem('token'); if (!urlSavol && !tarifHash) salomKorsat(); });
     if (urlSavol) sora(urlSavol);
   } else if (urlSavol) {
     sora(urlSavol);

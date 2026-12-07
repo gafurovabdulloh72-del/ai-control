@@ -330,10 +330,129 @@ input:focus, textarea:focus, select:focus { border-color: var(--urgu); box-shado
 /* Kirish modali: segmentli tanlov (global gradient tugma qoidasini bosib o'tadi) */
 .kirish-tab { gap: 4px; padding: 4px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; margin: 4px 0 20px; }
 .kirish-tab button, .kirish-tab button:hover {
-  flex: 1; background: transparent !important; color: var(--xira); box-shadow: none; filter: none;
+  flex: 1; background: transparent !important; color: var(--xira); box-shadow: none !important; filter: none;
   font-weight: 600; font-size: 14px; padding: 10px 8px; border-radius: 10px; border: 1px solid transparent;
 }
 .kirish-tab button:hover { color: var(--matn); }
 .kirish-tab button.faol, .kirish-tab button.faol:hover {
   background: rgba(124,147,255,.2) !important; color: #fff; border-color: rgba(124,147,255,.45);
+}
+
+/* =====================================================================
+   4.0 — akkaunt chiplari, tablar, jadvallar (mobil kartalar), bo'sh holatlar, tariflar
+   ===================================================================== */
+.logo { white-space: nowrap; }
+
+/* sarlavhadagi akkaunt va tarif chiplari */
+.kim-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 99px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); font-size: 13.5px; font-weight: 600;
+}
+.kim-chip .avatar-h {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal;
+  background: var(--grad); color: #fff; font-size: 12.5px; font-weight: 800;
+}
+button.plan-chip, button.plan-chip:hover {
+  padding: 6px 13px; font-size: 12.5px; font-weight: 600; border-radius: 99px; color: var(--xira); filter: none;
+  background: rgba(255, 255, 255, .05) !important; border: 1px solid rgba(255, 255, 255, .08); box-shadow: none !important;
+}
+button.plan-chip:hover { color: var(--matn); border-color: rgba(124, 147, 255, .5); }
+button.plan-chip.pro { color: #1a1305; background: linear-gradient(135deg, #ffd978, #ffb347) !important; border-color: transparent; }
+
+/* tablar: markazda, sayqallangan */
+.tab.markaz { display: flex; width: fit-content; max-width: 100%; margin: 6px auto 20px; overflow-x: auto; scrollbar-width: none; }
+.tab.markaz::-webkit-scrollbar { display: none; }
+#tabQator button, #tabQator button:hover { box-shadow: none !important; filter: none; white-space: nowrap; }
+#tabQator button.faol { background: rgba(124, 147, 255, .2) !important; box-shadow: inset 0 0 0 1px rgba(124, 147, 255, .4) !important; }
+
+/* tanlov (select): o'z strelkasi */
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238f9ab0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+textarea { resize: vertical; min-height: 56px; }
+
+/* kartalar ichidagi sarlavhalar */
+#bQurilmalar h2, #bXotira h2 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+#bQurilmalar, #bXotira { padding: 24px; }
+button.kichik { padding: 6px 14px; font-size: 13px; border-radius: 9px; }
+.jadval td.amal { text-align: right; width: 1%; white-space: nowrap; }
+.jadval td b { font-weight: 600; }
+.belgi { padding: 3px 11px; }
+.belgi.kutmoqda { background: rgba(255, 255, 255, .06); color: var(--xira); }
+
+/* bo'sh holat */
+.bosh-holat { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 26px 12px; }
+.bosh-holat .belgi-b {
+  width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 26px; margin-bottom: 6px;
+  background: rgba(124, 147, 255, .12); border: 1px solid rgba(124, 147, 255, .25);
+}
+.bosh-holat b { font-size: 16px; color: var(--matn); }
+.bosh-holat span { color: var(--xira); font-size: 14px; max-width: 420px; }
+.bosh-holat button { margin-top: 12px; }
+.jadval tr.bosh-qator:hover td { background: none; }
+.jadval tr.bosh-qator td { border-bottom: 0; }
+
+/* xotira */
+.xotira-bolim { margin-top: 18px; }
+.xotira-bolim h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--xira); margin-bottom: 10px; font-weight: 700; }
+.xotira-bolim h3 small { margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: rgba(255, 255, 255, .07); font-size: 11px; letter-spacing: 0; }
+.xotira-royxat { display: flex; flex-wrap: wrap; gap: 8px; }
+.xotira-el {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; font-size: 14px;
+  background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .07); line-height: 1.45;
+}
+.xotira-el span { color: var(--xira); font-size: 12.5px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, .12); }
+
+/* tariflar modali */
+.tarif-qator { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: stretch; }
+.tarif { position: relative; min-width: 0; background: rgba(255, 255, 255, .03); border-radius: 16px; padding: 18px; }
+.tarif b { font-size: 15px; }
+.tarif .narx { font-size: 22px; letter-spacing: -.02em; margin: 4px 0 10px; }
+.tarif ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.tarif li { position: relative; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.tarif li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--yashil); font-weight: 800; font-size: 12px; }
+.tarif.asosiy { border-color: rgba(124, 147, 255, .6); background: linear-gradient(180deg, rgba(124, 147, 255, .13), rgba(124, 147, 255, .04)); box-shadow: 0 10px 40px rgba(124, 147, 255, .15); }
+.tarif .tavsiya {
+  position: absolute; top: -10px; right: 14px; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 99px;
+  background: var(--grad); color: #fff;
+}
+#tarifParda .modal { max-height: calc(100vh - 40px); overflow-y: auto; }
+
+/* telefon */
+@media (max-width: 640px) {
+  .ustki .qator { flex-wrap: nowrap; }
+  .kim-chip { padding: 3px; } .kim-chip .kim-ism { display: none; }
+  #yukla { display: none; }
+  button.plan-chip { padding: 5px 10px; font-size: 12px; }
+  .ustki button.ikkinchi { padding: 8px 14px; }
+  .tab.markaz { width: 100%; } .tab.markaz button { flex: 1; padding: 8px 10px; font-size: 13px; }
+  #bQurilmalar, #bXotira { padding: 18px 16px; }
+  .tarif-qator { grid-template-columns: 1fr; }
+  .modal { padding: 24px 18px; }
+
+  /* jadvallar → kartalar */
+  .jadval, .jadval tbody, .jadval tr, .jadval td { display: block; width: 100%; }
+  .jadval thead { display: none; }
+  .jadval tr { padding: 12px 14px; margin-bottom: 10px; border: 1px solid rgba(255, 255, 255, .07); border-radius: 14px; background: rgba(255, 255, 255, .025); }
+  .jadval td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 14px; text-align: right; }
+  .jadval td[data-l]::before { content: attr(data-l); color: var(--xira); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; text-align: left; flex: none; padding-top: 2px; }
+  .jadval td.amal { width: 100%; justify-content: flex-end; padding-top: 8px; }
+  .jadval td.amal:empty { display: none; }
+  .jadval tr.bosh-qator { padding: 0; border: 0; background: none; }
+  #qurilmaJadval td:first-child b { font-size: 15px; }
+}
+
+/* admin: tarif tanlovi */
+select.tarif-sel { width: auto; padding: 6px 32px 6px 12px; font-size: 13px; border-radius: 9px; }
+select.tarif-sel.saqlandi { border-color: var(--yashil); box-shadow: 0 0 0 3px rgba(62, 207, 142, .18); }
+.jadval tbody tr[style*="pointer"]:hover td { background: rgba(124, 147, 255, .06); }
+
+/* barcha tab tugmalarida global gradient soyasi bo'lmasin (admin ham) */
+.tab button, .tab button:hover, .tab button.faol { box-shadow: none !important; filter: none; }
+.tab button.faol { background: rgba(124, 147, 255, .2) !important; }
+@media (max-width: 640px) {
+  .orta [style*="justify-content:center"] > a, .orta [style*="justify-content:center"] > button { width: 100%; }
+  .orta [style*="justify-content:center"] button { width: 100%; }
 }

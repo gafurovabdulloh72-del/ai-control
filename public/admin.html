@@ -24,7 +24,7 @@
     <div class="karta">
       <h2>Foydalanuvchilar</h2>
       <table class="jadval" id="userlar"><thead>
-        <tr><th>Ism</th><th>Email</th><th>Qurilmalar</th><th>Faoliyat</th><th>Oxirgi</th></tr>
+        <tr><th>Ism</th><th>Email</th><th>Tarif</th><th>Qurilmalar</th><th>Faoliyat</th><th>Oxirgi</th></tr>
       </thead><tbody></tbody></table>
     </div>
 
@@ -45,6 +45,15 @@
   'use strict';
   const $ = s => document.querySelector(s);
   let tanlangan = null;
+  const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const OYLAR = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+  const vaqt = ts => { if (!ts) return '—'; const d = new Date(ts); return d.getDate() + '-' + OYLAR[d.getMonth()] + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const postApi = async (body) => {
+    const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin': sessionStorage.adminParol || '' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  };
 
   const api = async (q) => {
     const r = await fetch('/api/admin?' + q, { headers: { 'x-admin': sessionStorage.adminParol || '' } });
@@ -63,12 +72,22 @@
       const tr = document.createElement('tr');
       tr.style.cursor = 'pointer';
       const faol = u.devices.filter(d => d.active && d.platform !== 'web').length;
-      tr.innerHTML = `<td>${u.name || '—'}</td><td>${u.email}</td><td>${faol}/2</td>` +
-        `<td>${u.activityCount}</td><td class="xira">${u.lastActivity ? new Date(u.lastActivity).toLocaleString() : '—'}</td>`;
+      tr.innerHTML = `<td data-l="Ism"><b>${esc(u.name || '—')}</b></td><td data-l="Email">${esc(u.email)}</td>` +
+        `<td data-l="Tarif"><select class="tarif-sel" data-email="${esc(u.email)}"><option value="bepul"${u.plan === 'pro' ? '' : ' selected'}>Bepul</option><option value="pro"${u.plan === 'pro' ? ' selected' : ''}>Pro</option></select></td>` +
+        `<td data-l="Qurilmalar">${faol}/2</td><td data-l="Faoliyat">${u.activityCount}</td>` +
+        `<td data-l="Oxirgi" class="xira">${vaqt(u.lastActivity)}</td>`;
+      const sel = tr.querySelector('.tarif-sel');
+      sel.onclick = e => e.stopPropagation();
+      sel.onchange = async () => {
+        sel.disabled = true;
+        try { await postApi({ email: u.email, plan: sel.value }); sel.classList.add('saqlandi'); setTimeout(() => sel.classList.remove('saqlandi'), 1200); }
+        catch (e) { alert(e.message); sel.value = sel.value === 'pro' ? 'bepul' : 'pro'; }
+        sel.disabled = false;
+      };
       tr.onclick = () => { tanlangan = u.email; $('#bSarlavha').textContent = u.email; $('#batafsil').classList.remove('yashirin'); korsat('activity'); };
       tb.appendChild(tr);
     }
-    if (!tb.children.length) tb.innerHTML = '<tr><td colspan="5" class="xira">Hali foydalanuvchi yo‘q.</td></tr>';
+    if (!tb.children.length) tb.innerHTML = '<tr class="bosh-qator"><td colspan="6" class="xira">Hali foydalanuvchi yo‘q.</td></tr>';
   }
 
   async function korsat(what) {
@@ -78,19 +97,19 @@
       const j = await api(`what=${what}&email=${encodeURIComponent(tanlangan)}`);
       if (what === 'activity') {
         el.innerHTML = '<table class="jadval"><tbody>' + (j.activity.map(a =>
-          `<tr><td class="xira" style="white-space:nowrap">${new Date(a.at).toLocaleString()}</td>` +
-          `<td><span class="belgi">${a.kind}</span></td><td>${a.text}</td></tr>`).join('') ||
+          `<tr><td data-l="Vaqt" class="xira" style="white-space:nowrap">${vaqt(a.at)}</td>` +
+          `<td data-l="Turi"><span class="belgi">${esc(a.kind)}</span></td><td data-l="Matn">${esc(a.text)}</td></tr>`).join('') ||
           '<tr><td class="xira">Bo‘sh</td></tr>') + '</tbody></table>';
       } else if (what === 'cmds') {
         el.innerHTML = '<table class="jadval"><tbody>' + (j.cmds.map(c =>
-          `<tr><td>${c.text.slice(0, 80)}</td><td><span class="belgi ${c.status === 'xato' ? 'xatob' : c.status}">${c.status}</span></td>` +
-          `<td class="xira">${(c.natija || '').slice(0, 150)}</td></tr>`).join('') ||
+          `<tr><td data-l="Buyruq">${esc(c.text.slice(0, 80))}</td><td data-l="Holat"><span class="belgi ${c.status === 'xato' ? 'xatob' : esc(c.status)}">${esc(c.status)}</span></td>` +
+          `<td data-l="Natija" class="xira">${esc((c.natija || '').slice(0, 150))}</td></tr>`).join('') ||
           '<tr><td class="xira">Bo‘sh</td></tr>') + '</tbody></table>';
       } else {
         el.innerHTML = '<pre style="white-space:pre-wrap;font-size:13px" class="xira">' +
-          (j.memory ? JSON.stringify(j.memory.memory, null, 2).slice(0, 8000) : 'Xotira bo‘sh') + '</pre>';
+          esc(j.memory ? JSON.stringify(j.memory.memory || j.memory, null, 2).slice(0, 8000) : 'Xotira bo‘sh') + '</pre>';
       }
-    } catch (e) { el.innerHTML = '<p class="xato">' + e.message + '</p>'; }
+    } catch (e) { el.innerHTML = '<p class="xato">' + esc(e.message) + '</p>'; }
   }
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => korsat(b.dataset.w));
 
