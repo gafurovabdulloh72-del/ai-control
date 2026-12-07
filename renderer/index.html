@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://generativelanguage.googleapis.com https://generativelanguage.googleapis.com; media-src 'self' blob: data:; img-src 'self' data:; font-src 'self';">
+  <title>AI Suhbat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="titlebar">
+    <div class="title">AI Suhbat</div>
+    <div class="actions">
+      <button id="btnKeyboard" class="icon-btn" title="Yozib yuborish">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm2 3v2h2V9H5zm4 0v2h2V9H9zm4 0v2h2V9h-2zm4 0v2h2V9h-2zM5 13v2h2v-2H5zm4 0v2h6v-2H9zm8 0v2h2v-2h-2z"/></svg>
+      </button>
+      <button id="btnMemory" class="icon-btn" title="Xotira">
+        <svg viewBox="0 0 24 24"><path d="M12 3a5 5 0 0 0-5 5v1.2A4.5 4.5 0 0 0 5 17a4 4 0 0 0 7 2.6A4 4 0 0 0 19 17a4.5 4.5 0 0 0-2-7.8V8a5 5 0 0 0-5-5z"/></svg>
+      </button>
+      <button id="btnJarvis" class="icon-btn" title="Kompyuterim">
+        <svg viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3v2H7v-2h3v-2H5a2 2 0 0 1-2-2V5zm2 0v9h14V5H5zm3 2h8v2H8V7zm0 3h5v2H8v-2z"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" title="Sozlamalar">
+        <svg viewBox="0 0 24 24"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.5-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.5L6.6 11a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-2.9a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <main id="main">
+    <div id="orbWrap">
+      <div id="orb" class="idle">
+        <div class="ring r1"></div>
+        <div class="ring r2"></div>
+        <div class="ring r3"></div>
+        <div class="core"></div>
+      </div>
+    </div>
+    <div id="status">Boshlash uchun tugmani bosing.</div>
+    <div id="hint"></div>
+
+    <div id="captions"></div>
+
+    <div id="typeRow" class="type-row hidden">
+      <input id="typedInput" type="text" placeholder="Yozib yuboring… (Enter)" autocomplete="off" spellcheck="false">
+      <button id="typedSend" class="small">Yuborish</button>
+    </div>
+
+    <div id="controls">
+      <div id="liveBar" class="row hidden">
+        <button id="btnMute" class="small">Mikrofonni o‘chirish</button>
+      </div>
+      <button id="btnCall" class="big primary">Suhbatni boshlash</button>
+    </div>
+  </main>
+
+  <!-- End-of-session summary -->
+  <section id="summaryCard" class="sheet hidden">
+    <div class="sheet-inner">
+      <div class="sheet-head"><h2>Suhbat yakuni</h2></div>
+      <p id="sumText" class="sum-text"></p>
+      <div id="sumFactsWrap" class="sum-block hidden">
+        <h3>Esladim</h3>
+        <ul id="sumFacts" class="list small-list"></ul>
+      </div>
+      <div id="sumPeopleWrap" class="sum-block hidden">
+        <h3>Odamlar</h3>
+        <ul id="sumPeople" class="list small-list"></ul>
+      </div>
+      <div id="sumFollowWrap" class="sum-block hidden">
+        <h3>Keyingi safar so‘rayman</h3>
+        <ul id="sumFollow" class="list small-list"></ul>
+      </div>
+      <div class="help">Noto‘g‘ri eslab qolgan bo‘lsa ✕ bilan o‘chiring — u buni boshqa eslamaydi.</div>
+      <button id="sumClose" class="big primary">Yopish</button>
+    </div>
+  </section>
+
+  <!-- Jarvis panel — what the assistant knows about this Mac, and what it may do -->
+  <section id="jarvisPanel" class="panel hidden">
+    <div class="panel-head">
+      <h2>Kompyuterim</h2>
+      <button class="icon-btn close" data-close="jarvisPanel">✕</button>
+    </div>
+    <div class="panel-body">
+      <div id="jBanner" class="jarvis-banner"></div>
+
+      <div class="card">
+        <label class="switch-row">
+          <span class="switch-text">
+            <b>Jarvis rejimi</b>
+            <i>Fayllarni qidiradi, dasturlarni ochadi, aytgan ishingizni bajaradi. Indeks <b>faqat shu Mac’da</b> saqlanadi.</i>
+          </span>
+          <input id="jEnabled" type="checkbox" class="switch">
+        </label>
+        <div class="field">
+          <label>Mustaqillik darajasi</label>
+          <select id="jAutonomy">
+            <option value="full">Men aytdimmi — qilsin, so‘ramasin (tavsiya)</option>
+            <option value="safe">O‘zi qilsin, xavflisida so‘rasin</option>
+            <option value="ask">Har safar so‘rasin</option>
+            <option value="suggest">Hech narsa qilmasin, faqat aytsin</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Kompyuterni o‘rganish</h3>
+        <div id="jIndexStatus" class="help">—</div>
+        <div class="row wrap">
+          <button id="jScan" class="small primary">O‘rgan</button>
+          <button id="jCancelScan" class="small hidden">To‘xtat</button>
+          <button id="jAddRoot" class="small">Papka qo‘shish</button>
+          <button id="jSelfTest" class="small">Sinab ko‘rish</button>
+        </div>
+        <div id="jTest" class="help mono"></div>
+        <div id="jProgress" class="help mono"></div>
+        <div id="jProjects" class="help"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Ruxsatlar</h3>
+        <div class="help">macOS bu ruxsatlarni ilovaning imzosiga bog‘laydi. Yangilangandan keyin “Berilmagan” ko‘rinsa — <b>Qayta ishga tushirish</b>ni bosing.</div>
+        <div id="jPerms"></div>
+        <div class="row wrap">
+          <button id="jRecheck" class="small">Qayta tekshirish</button>
+          <button id="jRelaunch" class="small">Qayta ishga tushirish</button>
+        </div>
+        <div id="jSignature" class="help mono"></div>
+      </div>
+
+      <div class="card">
+        <label class="switch-row">
+          <span class="switch-text">
+            <b>O‘zi ishlaydigan rejim</b>
+            <i>So‘ramasdan ishlaydi: ertalab xulosa, kun davomida yozishmalarni kuzatadi, kechqurun yakun. Avval bildirishnoma yuboradi — bossangiz ovoz bilan aytadi.</i>
+          </span>
+          <input id="apEnabled" type="checkbox" class="switch">
+        </label>
+
+        <div id="apBody" class="ap-body">
+          <div class="ap-row">
+            <label class="ap-check"><input id="apMorning" type="checkbox"><span>Ertalabki xulosa</span></label>
+            <input id="apMorningAt" type="time" class="ap-time">
+          </div>
+          <div class="ap-row">
+            <label class="ap-check"><input id="apWatch" type="checkbox"><span>Yozishmalarni kuzatish</span></label>
+            <select id="apEvery" class="ap-time">
+              <option value="30">har 30 daq</option>
+              <option value="60">har 1 soat</option>
+              <option value="120">har 2 soat</option>
+              <option value="240">har 4 soat</option>
+            </select>
+          </div>
+          <div class="ap-row ap-sub">
+            <span class="ap-check">Faqat shu oraliqda</span>
+            <span class="ap-span"><input id="apFrom" type="time"><i>–</i><input id="apTo" type="time"></span>
+          </div>
+          <div class="ap-row">
+            <label class="ap-check"><input id="apEvening" type="checkbox"><span>Kechqurungi yakun</span></label>
+            <input id="apEveningAt" type="time" class="ap-time">
+          </div>
+        </div>
+
+        <div id="apNext" class="help"></div>
+        <div class="row wrap">
+          <button id="apRun" class="small">Hozir sinab ko‘rish</button>
+        </div>
+        <div id="apReports" class="ap-reports"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Nimalarni qila oladi</h3>
+        <div id="jTools" class="help"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Confirm card for a dangerous action -->
+  <div id="confirmCard" class="confirm-card hidden">
+    <div class="confirm-q" id="confirmQ"></div>
+    <div class="row">
+      <button id="confirmYes" class="small primary">Ha, qil</button>
+      <button id="confirmNo" class="small">Yo‘q</button>
+    </div>
+  </div>
+
+  <!-- Settings panel -->
+  <section id="settingsPanel" class="panel hidden">
+    <div class="panel-head">
+      <h2>Sozlamalar</h2>
+      <button class="icon-btn close" data-close="settingsPanel">✕</button>
+    </div>
+    <div class="panel-body">
+      <div class="card">
+        <h3 class="card-title">Kalitlar</h3>
+        <div class="field">
+          <label>Claude API kalit</label>
+          <div class="row">
+            <input id="sClaudeKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false">
+            <button id="sTestClaude" class="small">Tekshirish</button>
+          </div>
+          <div id="sClaudeStatus" class="help"></div>
+        </div>
+        <div class="field">
+          <label>Gemini API kalit</label>
+          <div class="row">
+            <input id="sApiKey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+            <button id="sTestKey" class="small">Tekshirish</button>
+          </div>
+          <div id="sKeyStatus" class="help"></div>
+        </div>
+        <details class="help"><summary>Kalitlarni qayerdan olaman?</summary>
+          Claude: <a href="#" id="linkClaude">platform.claude.com</a> → API keys.
+          Gemini: <a href="#" id="linkAiStudio">aistudio.google.com/apikey</a> → “Create API key”.
+          Kalitlar faqat shu Mac’da saqlanadi. Claude ovozni eshitmaydi — ovozli rejimda gapingizni Gemini matnga aylantiradi, fikrni Claude yuritadi.
+        </details>
+        <div class="grid2">
+          <div class="field">
+            <label>Claude modeli</label>
+            <select id="sClaudeModel"></select>
+          </div>
+          <div class="field">
+            <label>Ismingiz</label>
+            <input id="sUserName" type="text" placeholder="Abdulloh">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Rejim va ovoz</h3>
+        <div class="field">
+          <label>Rejim</label>
+          <select id="sEngine">
+            <option value="claude-voice" data-claude data-gemini>Claude ovozli — eshitadi, o‘ylaydi, o‘zbekcha gapiradi</option>
+            <option value="claude-text" data-claude>Claude yozma — yozaman, ovoz bilan javob beradi</option>
+            <option value="live" data-gemini>Gemini Live — real vaqt, o‘z ovozi (eng tez)</option>
+            <option value="hybrid" data-gemini>Gemini Live + o‘zbek ovozi (Sardor/Madina)</option>
+            <option value="backup" data-gemini>Gemini zaxira — limitisiz, sekinroq</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Til</label>
+          <select id="sLanguage">
+            <option value="auto">Avtomatik — men qaysi tilda gapirsam, o‘sha tilda</option>
+            <option value="uz">Faqat o‘zbekcha</option>
+            <option value="en">Faqat inglizcha</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Ovoz manbasi</label>
+          <select id="sTtsProvider">
+            <option value="auto">Avto — Edge, ishlamasa Mac ovozi (tavsiya)</option>
+            <option value="edge">Faqat Edge (o‘zbek Sardor/Madina)</option>
+            <option value="gemini">Gemini ovozi (o‘zbekchasi eng yaxshi)</option>
+            <option value="mac">Faqat Mac ovozi (internetsiz, doim ishlaydi)</option>
+          </select>
+          <div id="ttsActive" class="help"></div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label>O‘zbek ovozi (Edge)</label>
+            <select id="sEdgeUz"></select>
+          </div>
+          <div class="field">
+            <label>Ingliz ovozi (Edge)</label>
+            <select id="sEdgeEn"></select>
+          </div>
+        </div>
+        <div class="grid2" id="macVoiceRow">
+          <div class="field">
+            <label>Mac ovozi — o‘zbekcha</label>
+            <div class="row">
+              <select id="sMacVoiceUz"></select>
+              <button id="pvMacUz" class="small">▶</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Mac ovozi — inglizcha</label>
+            <div class="row">
+              <select id="sMacVoiceEn"></select>
+              <button id="pvMacEn" class="small">▶</button>
+            </div>
+          </div>
+        </div>
+        <div class="field" id="liveVoiceRow">
+          <label>Live ovozi (faqat Gemini Live rejimida)</label>
+          <select id="sLiveVoice"></select>
+        </div>
+        <div class="row wrap">
+          <button id="pvUz" class="small">▶ O‘zbek ovozi</button>
+          <button id="pvEn" class="small">▶ Ingliz ovozi</button>
+          <button id="pvLive" class="small">▶ Live ovozi</button>
+          <button id="pvCheck" class="small">Ovozni tekshirish</button>
+        </div>
+        <div id="ttsDiag" class="help mono"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Qurilmalar</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>Mikrofon</label>
+            <select id="sMic"></select>
+          </div>
+          <div class="field">
+            <label>Ovoz chiqishi</label>
+            <select id="sOut"></select>
+          </div>
+        </div>
+        <div class="row">
+          <button id="micTest" class="small">Mikrofonni sinash</button>
+          <button id="outTest" class="small">Ovozni sinash</button>
+          <div class="meter"><i id="micLevel"></i></div>
+        </div>
+        <div id="devNote" class="help"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Xulq</h3>
+        <div class="grid2">
+          <label class="check"><input id="sCaptions" type="checkbox"> Subtitrlarni ko‘rsatish</label>
+          <label class="check"><input id="sMemory" type="checkbox"> Xotira yoqilgan</label>
+          <label class="check"><input id="sFarewell" type="checkbox"> Xayrlashsam o‘zi yakunlasin</label>
+          <label class="check"><input id="sFallback" type="checkbox"> Live ishlamasa zaxiraga o‘tsin</label>
+          <label class="check"><input id="sTranscripts" type="checkbox"> Suhbatlarni saqlab borsin</label>
+        </div>
+        <div class="field">
+          <label>Qo‘shimcha ko‘rsatma</label>
+          <textarea id="sPersona2" rows="2" placeholder="Masalan: kechqurun qisqa gapir; montaj atamalarini inglizcha ayt..."></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title foldable" data-fold="1">Fon rejimi va eslatma</h3>
+        <div class="grid2">
+          <label class="check"><input id="sTray" type="checkbox"> Yopganda menyu panelida qolsin</label>
+          <label class="check"><input id="sLogin" type="checkbox"> Mac yoqilganda ishga tushsin</label>
+          <label class="check"><input id="sHotkey" type="checkbox"> Qisqa tugma: ⌃⌥H</label>
+          <label class="check"><input id="sReminder" type="checkbox"> Kunlik eslatma</label>
+        </div>
+        <div class="row end">
+          <div class="field grow">
+            <label>Eslatma vaqti</label>
+            <input id="sReminderTime" type="time" value="21:00">
+          </div>
+          <button id="sTestNotif" class="small">Sinab ko‘rish</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title foldable" data-fold="1">Qo‘shimcha</h3>
+        <div class="grid2">
+          <div class="field">
+            <label>Live model</label>
+            <input id="sLiveModel" type="text" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>Matn / xotira modeli</label>
+            <input id="sTextModel" type="text" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>Yengil model (transkripsiya)</label>
+            <input id="sLiteModel" type="text" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>Xotirani kim bajarsin</label>
+            <select id="sTextProvider">
+              <option value="auto">Avtomatik — qaysi kalit bo‘lsa</option>
+              <option value="gemini">Gemini</option>
+              <option value="claude">Claude (eng aniq xotira)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row wrap">
+          <button id="sListModels" class="small">Mavjud modellar</button>
+          <button id="sOpenData" class="small">Ma’lumotlar papkasi</button>
+          <button id="sOpenLog" class="small">Jurnal (log)</button>
+        </div>
+        <div id="sVersion" class="help"></div>
+        <div id="sModelsOut" class="help mono"></div>
+      </div>
+    </div>
+    <div class="panel-foot">
+      <button id="sSave" class="big primary">Saqlash</button>
+    </div>
+  </section>
+
+  <!-- Memory panel -->
+  <section id="memoryPanel" class="panel hidden">
+    <div class="panel-head">
+      <h2>Xotira</h2>
+      <button class="icon-btn close" data-close="memoryPanel">✕</button>
+    </div>
+    <div class="panel-body">
+      <div class="card">
+        <div id="mStats" class="help"></div>
+        <div id="mStreak" class="streak"></div>
+        <div class="row wrap">
+          <button id="mHistory" class="small">Suhbatlar tarixi</button>
+        </div>
+        <input id="mSearch" type="search" placeholder="Xotirada qidirish…">
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Ochiq masalalar — keyingi safar so‘raydi</h3>
+        <div class="row">
+          <input id="mNewFollow" type="text" placeholder="Masalan: ertaga Sanjar bilan montajni topshirish">
+          <button id="mAddFollow" class="small">Qo‘shish</button>
+        </div>
+        <ul id="mFollow" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Men haqimda eslab qolganlari</h3>
+        <div class="row">
+          <input id="mNewFact" type="text" placeholder="Qo‘lda fakt qo‘shish: masalan, Men Toshkentda yashayman">
+          <button id="mAddFact" class="small">Qo‘shish</button>
+        </div>
+        <ul id="mFacts" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Hayotimdagi odamlar</h3>
+        <ul id="mPeople" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Suhbatlar kundaligi</h3>
+        <ul id="mJournal" class="list journal"></ul>
+      </div>
+    </div>
+    <div class="panel-foot row">
+      <button id="mExport" class="small">Eksport (.json)</button>
+      <button id="mImport" class="small">Import</button>
+      <button id="mClear" class="small danger">Hammasini o‘chirish</button>
+    </div>
+  </section>
+
+  <!-- Conversation history -->
+  <section id="historyPanel" class="panel hidden">
+    <div class="panel-head">
+      <h2>Suhbatlar tarixi</h2>
+      <button class="icon-btn close" data-close="historyPanel">✕</button>
+    </div>
+    <div class="panel-body">
+      <div id="hStats" class="help"></div>
+      <ul id="hList" class="list journal"></ul>
+      <div id="hView" class="hidden">
+        <div class="card">
+          <div class="row wrap">
+            <button id="hBack" class="small">← Ro‘yxat</button>
+            <button id="hExport" class="small">Eksport (.txt)</button>
+            <button id="hRelearn" class="small">Xotiraga qayta o‘rgat</button>
+            <button id="hDelete" class="small danger">O‘chirish</button>
+          </div>
+          <div id="hMeta" class="help"></div>
+        </div>
+        <div id="hTranscript" class="transcript"></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+
+  <script src="speech.js"></script>
+  <script src="engines.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

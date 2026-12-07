@@ -1,0 +1,1193 @@
+/* AI Suhbat — renderer UI: audio capture/playback, session lifecycle, settings, memory, Jarvis panel. */
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const api = window.hamdard;
+  const { LiveSession, BackupSession, bufferFromB64, explainGemini } = window.HamdardEngines;
+  const { SpeechGate } = window.HamdardSpeech;
+  const APP_NAME = 'AI Suhbat';
+  const isClaude = (eng) => /^claude-/.test(eng || '');
+  const isTextOnly = (eng) => eng === 'claude-text';
+  const isBackupEngine = (eng) => eng === 'backup' || isClaude(eng);
+
+  // ---------- Static data ----------
+  const LIVE_VOICES = [
+    ['Sulafat', 'Sulafat — iliq (ayol)'], ['Achird', 'Achird — do‘stona (erkak)'], ['Aoede', 'Aoede — yengil (ayol)'],
+    ['Kore', 'Kore — qat’iy (ayol)'], ['Puck', 'Puck — quvnoq (erkak)'], ['Charon', 'Charon — ma’lumotli (erkak)'],
+    ['Leda', 'Leda — yosh (ayol)'], ['Orus', 'Orus — qat’iy (erkak)'], ['Zephyr', 'Zephyr — yorqin (ayol)'],
+    ['Fenrir', 'Fenrir — jo‘shqin (erkak)'], ['Callirrhoe', 'Callirrhoe — bemalol (ayol)'], ['Autonoe', 'Autonoe — yorqin (ayol)'],
+    ['Enceladus', 'Enceladus — yumshoq (erkak)'], ['Iapetus', 'Iapetus — tiniq (erkak)'], ['Umbriel', 'Umbriel — bemalol (erkak)'],
+    ['Algieba', 'Algieba — silliq (erkak)'], ['Despina', 'Despina — silliq (ayol)'], ['Erinome', 'Erinome — tiniq (ayol)'],
+    ['Algenib', 'Algenib — bo‘g‘iq (erkak)'], ['Rasalgethi', 'Rasalgethi — ma’lumotli (erkak)'], ['Laomedeia', 'Laomedeia — quvnoq (ayol)'],
+    ['Achernar', 'Achernar — mayin (ayol)'], ['Alnilam', 'Alnilam — qat’iy (erkak)'], ['Schedar', 'Schedar — tekis (erkak)'],
+    ['Gacrux', 'Gacrux — yetuk (ayol)'], ['Pulcherrima', 'Pulcherrima — dadil (ayol)'], ['Zubenelgenubi', 'Zubenelgenubi — oddiy (erkak)'],
+    ['Vindemiatrix', 'Vindemiatrix — mayin (ayol)'], ['Sadachbia', 'Sadachbia — jonli (erkak)'], ['Sadaltager', 'Sadaltager — bilimdon (erkak)'],
+  ];
+  const CLAUDE_MODELS = [
+    ['claude-sonnet-5-5', 'Sonnet 5.5 — muvozanatli (tavsiya)'],
+    ['claude-opus-5-5', 'Opus 5.5 — eng aqlli, sekinroq'],
+    ['claude-haiku-5-5', 'Haiku 5.5 — eng tez va arzon'],
+  ];
+  const EDGE_UZ = [['uz-UZ-SardorNeural', 'Sardor (erkak)'], ['uz-UZ-MadinaNeural', 'Madina (ayol)']];
+  const EDGE_EN = [
+    ['en-US-AndrewMultilingualNeural', 'Andrew (male, warm)'], ['en-US-AvaMultilingualNeural', 'Ava (female, friendly)'],
+    ['en-US-BrianMultilingualNeural', 'Brian (male, calm)'], ['en-US-EmmaMultilingualNeural', 'Emma (female, cheerful)'],
+    ['en-GB-RyanNeural', 'Ryan (British male)'], ['en-GB-SoniaNeural', 'Sonia (British female)'],
+  ];
+
+  // ---------- State ----------
+  let settings = null;
+  let session = null;          // LiveSession | BackupSession
+  let transcript = [];         // [{role:'user'|'ai', text}]
+  let sessionStartedAt = null;
+  let sessionEngine = 'live';
+  let farewellPending = false;
+  let fallbackUsed = false;
+  let typingOn = false;
+
+  // ---------- diagnostics ----------
+  const logR = (level, msg) => { try { api.log.write(level, msg); } catch (_) {} };
+  window.addEventListener('error', (e) => logR('error', `${e.message} @${e.filename}:${e.lineno}`));
+  window.addEventListener('unhandledrejection', (e) => logR('error', `unhandled: ${(e.reason && (e.reason.stack || e.reason.message)) || e.reason}`));
+  window.addEventListener('offline', () => { toast('Internet uzildi', 'err'); logR('warn', 'offline'); });
+  window.addEventListener('online', () => { toast('Internet qaytdi', 'ok'); });
+
+  // ---------- UI helpers ----------
+  let toastTimer = null;
+  function toast(msg, kind = '') {
+    const t = $('#toast'); t.textContent = msg; t.className = kind; t.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), kind === 'err' ? 6000 : 3500);
+  }
+  function setStatus(text, hint = '') { $('#status').textContent = text; $('#hint').textContent = hint || ''; }
+  function setOrb(state) { $('#orb').className = state; }
+  // Audio chunks arrive ~10x a second; paint on the screen's schedule, not the audio thread's.
+  let pulseRms = 0, pulseQueued = false;
+  function orbPulse(rms) {
+    pulseRms = rms;
+    if (pulseQueued) return;
+    pulseQueued = true;
+    requestAnimationFrame(() => {
+      pulseQueued = false;
+      const orb = $('#orb'); if (!orb) return;
+      const core = orb.querySelector('.core'); if (!core) return;
+      const cls = orb.className;
+      core.style.transform = (cls === 'listening' || cls === 'recording')
+        ? `scale(${1 + Math.min(0.35, pulseRms * 4)})` : '';
+    });
+  }
+
+  // ---------- Captions ----------
+  const captions = { userEl: null, aiEl: null };
+  function captionLine(role, text, partial) {
+    const box = $('#captions');
+    let el = role === 'user' ? captions.userEl : captions.aiEl;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = `line ${role}`;
+      box.appendChild(el);
+      if (role === 'user') captions.userEl = el; else captions.aiEl = el;
+    }
+    el.textContent = text;
+    el.classList.toggle('partial', !!partial);
+    if (!partial) { if (role === 'user') captions.userEl = null; else captions.aiEl = null; }
+    box.scrollTop = box.scrollHeight;
+    while (box.children.length > 80) {
+      const gone = box.firstChild;
+      box.removeChild(gone);
+      if (captions.userEl === gone) captions.userEl = null;
+      if (captions.aiEl === gone) captions.aiEl = null;
+    }
+  }
+  function captionSys(text) {
+    const box = $('#captions');
+    const el = document.createElement('div'); el.className = 'line sys'; el.textContent = text; box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- Audio: microphone ----------
+  /** Linear resample of mono 16-bit PCM. Good enough for speech, cheap enough per chunk. */
+  function resamplePcm16(buffer, from, to) {
+    if (!from || !to || from === to) return buffer;
+    const src = new Int16Array(buffer);
+    const n = Math.max(1, Math.round(src.length * to / from));
+    const out = new Int16Array(n);
+    const step = (src.length - 1) / Math.max(1, n - 1);
+    for (let i = 0; i < n; i++) {
+      const pos = i * step;
+      const j = Math.floor(pos);
+      const frac = pos - j;
+      const a = src[j] || 0;
+      const b = j + 1 < src.length ? src[j + 1] : a;
+      out[i] = (a + (b - a) * frac) | 0;
+    }
+    return out.buffer;
+  }
+
+  class Mic {
+    constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; }
+    async start(onChunk, deviceId, rate = 16000) {
+      this.onChunk = onChunk;
+      this.rate = rate;
+      this.gate = new SpeechGate();
+      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: rate };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      try { this.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+      catch (e) {
+        if (deviceId) { logR('warn', `mic ${deviceId} ochilmadi (${e.message}), standart mikrofon`); delete audio.deviceId; this.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+        else throw e;
+      }
+      const track = this.stream.getAudioTracks()[0];
+      this.actual = track ? { label: track.label, id: (track.getSettings() || {}).deviceId || '' } : null;
+      if (deviceId && this.actual && this.actual.id && this.actual.id !== deviceId) {
+        logR('warn', `tanlangan mikrofon ishlatilmadi, ochilgani: ${this.actual.label}`);
+      }
+      // A MediaStreamAudioDestinationNode renders the graph without touching output hardware,
+      // so capture never depends on which output device is selected.
+      try { this.ctx = new AudioContext({ sampleRate: rate }); }
+      catch (_) { this.ctx = new AudioContext(); }
+      await this.ctx.audioWorklet.addModule('pcm-worklet.js');
+      const src = this.ctx.createMediaStreamSource(this.stream);
+      this.node = new AudioWorkletNode(this.ctx, 'pcm-capture');
+      this.chunks = 0;
+      this.node.port.onmessage = (e) => {
+        this.chunks++;
+        if (this.muted) return;              // a disabled track still emits silent frames
+        if (!this.onChunk) return;
+        const d = e.data;
+        // getUserMedia's sampleRate is a request, not a promise: resample to what the engine was told.
+        if (this.rateUsed && this.rateUsed !== this.rate) d.pcm = resamplePcm16(d.pcm, this.rateUsed, this.rate);
+        // Is this him, or the room? The gate decides; every engine reads its verdict.
+        const g = this.gate.push({ rms: d.rms, band: d.band, zcr: d.zcr }, d.ms || 100);
+        this.onChunk({ pcm: d.pcm, rms: d.rms, speaking: g.speaking, started: g.started, ended: g.ended, voiced: g.voiced });
+      };
+      // Microphone → worklet → a destination that is not hardware. Both links matter.
+      src.connect(this.node);
+      this.node.connect(this.ctx.createMediaStreamDestination());
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      this.rateUsed = this.ctx.sampleRate;
+      if (this.rateUsed !== rate) logR('warn', `mikrofon ${this.rateUsed} Hz da ochildi (${rate} so‘ralgandi) — qayta namunalanadi`);
+    }
+    heard() { return (this.chunks || 0) > 0; }
+    setMuted(on) {
+      this.muted = !!on;
+      try { this.stream && this.stream.getAudioTracks().forEach(t => { t.enabled = !this.muted; }); } catch (_) {}
+      if (this.gate) this.gate.reset();
+      return this.muted;
+    }
+    stop() {
+      try { this.node && this.node.disconnect(); } catch (_) {}
+      try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      try { this.ctx && this.ctx.close(); } catch (_) {}
+      this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.gate = null;
+    }
+  }
+
+  // ---------- Audio: playback ----------
+  class Player {
+    constructor() { this.ctx = null; this.nextTime = 0; this.sources = new Set(); this.onIdle = null; this.onStart = null; this.sinkId = null; }
+    ensure() {
+      const want = (settings && settings.outputDeviceId) || '';
+      if (this.ctx && this.sinkId !== want) this.reset();
+      if (!this.ctx) {
+        this.ctx = new AudioContext();     // unpinned: a 48 kHz headset cannot honour 24000
+        this.sinkId = want;
+        this.applySink();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+        this.nextTime = Math.max(this.nextTime, this.ctx.currentTime + 0.08);
+      }
+      return this.ctx;
+    }
+    reset() {
+      try { this.sources.forEach(s => { try { s.stop(); } catch (_) {} }); } catch (_) {}
+      this.sources.clear();
+      try { this.ctx && this.ctx.close(); } catch (_) {}
+      this.ctx = null; this.nextTime = 0; this.sinkId = null;
+    }
+    async applySink() {
+      const want = (settings && settings.outputDeviceId) || '';
+      if (!this.ctx) return { ok: true };
+      if (typeof this.ctx.setSinkId !== 'function') {
+        if (!want) return { ok: true };
+        return { ok: false, error: 'Bu versiyada chiqish qurilmasini ilova ichidan tanlab bo‘lmaydi — macOS ovoz sozlamalaridan tanlang.' };
+      }
+      try { await this.ctx.setSinkId(want); this.sinkId = want; return { ok: true }; }
+      catch (e) { return { ok: false, error: e.message }; }
+    }
+    async testTone() {
+      this.reset();
+      const ctx = this.ensure();
+      const r = await this.applySink();
+      if (!r.ok) return r;
+      const dur = 0.5, rate = ctx.sampleRate;
+      const buf = ctx.createBuffer(1, Math.floor(dur * rate), rate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) {
+        const t = i / rate;
+        const env = Math.min(1, t / 0.03, (dur - t) / 0.05);
+        d[i] = Math.sin(2 * Math.PI * 440 * t) * 0.25 * Math.max(0, env);
+      }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+      src.start();
+      await new Promise(res => { const t = setTimeout(res, 1500); src.onended = () => { clearTimeout(t); res(); }; });
+      return { ok: true, rate: ctx.sampleRate };
+    }
+    get playing() { return this.sources.size > 0; }
+    _track(src) {
+      const wasIdle = this.sources.size === 0;
+      this.sources.add(src);
+      if (wasIdle && this.onStart) this.onStart();
+      src.onended = () => { this.sources.delete(src); if (this.sources.size === 0) { this.nextTime = 0; this.onIdle && this.onIdle(); } };
+    }
+    playPCM16(arrayBuffer, sampleRate = 24000) {
+      const ctx = this.ensure();
+      const i16 = new Int16Array(arrayBuffer.byteLength % 2 ? arrayBuffer.slice(0, arrayBuffer.byteLength - 1) : arrayBuffer);
+      if (!i16.length) return;
+      const buffer = ctx.createBuffer(1, i16.length, sampleRate);
+      const f32 = buffer.getChannelData(0);
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+      const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
+      const start = Math.max(ctx.currentTime + 0.03, this.nextTime || 0);
+      src.start(start);
+      this.nextTime = start + buffer.duration;
+      this._track(src);
+    }
+    async playMp3(arrayBuffer) {
+      const ctx = this.ensure();
+      const buffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      return new Promise((resolve) => {
+        const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
+        this._track(src);
+        const prev = src.onended; src.onended = (e) => { prev && prev(e); resolve(); };
+        src.start();
+      });
+    }
+    stop() {
+      for (const s of this.sources) { try { s.onended = null; s.stop(); } catch (_) {} }
+      const had = this.sources.size > 0;
+      this.sources.clear(); this.nextTime = 0;
+      if (had && this.onIdle) this.onIdle();
+    }
+  }
+
+  const mic = new Mic();
+  const player = new Player();
+
+  // Context handed to the engines
+  const engineCtx = {
+    player, api,
+    settings: () => settings,
+    pushTranscript: (role, text) => transcript.push({ role, text }),
+    caption: captionLine, captionSys, setStatus, setOrb, toast,
+    onFatal: () => endSession({ silent: true }),
+    checkKey: () => isClaude(settings.engine) ? api.claude.testKey(settings.claudeKey, settings.claudeModel) : api.gemini.testKey(settings.apiKey),
+    onFarewell: () => {
+      if (!session) return;
+      farewellPending = true;
+      const busy = player.playing || (session.speakingPending);
+      if (!busy) setTimeout(() => { if (farewellPending) endSession({ reason: 'farewell' }); }, 700);
+    },
+    onLiveUnavailable: (reason) => startBackupFallback(reason),
+    onAccountProblem: (why, raw) => accountProblem(why, raw),
+    onToolCall: (name, args) => handleToolCall(name, args),
+  };
+
+  // Which tools a Live session gets: the Mac tools when Jarvis is on.
+  let macToolCache = null;
+  async function liveTools() {
+    try {
+      const st = await api.jarvis.status();
+      if (!st.enabled || st.platform !== 'darwin' || st.autonomy === 'suggest') return [];
+      if (!macToolCache) {
+        const r = await api.jarvis.tools();
+        macToolCache = (r && r.ok ? r.tools : []) || [];
+      }
+      return macToolCache;
+    } catch (_) { return []; }
+  }
+
+  // No credit on the Gemini project, or a dead key: every engine on that key fails the same
+  // way, so end here with the cause where he will see it — the status line and the key's own
+  // status in Settings — instead of a six-second toast with the reason cut off.
+  async function accountProblem(why, raw) {
+    logR('error', `Gemini hisobi: ${raw || why.text}`);
+    await endSession({ silent: true });
+    const head = why.kind === 'billing' ? 'Gemini hisobida kredit yo‘q' : why.kind === 'key' ? 'Gemini kaliti ishlamayapti' : 'Gemini xatosi';
+    setStatus(head, why.text);
+    toast(why.text, 'err');
+    openPanel('settingsPanel');
+    showKeyStatus($('#sKeyStatus'), { ok: false, error: why.text });
+  }
+
+  // Live could not connect (quota / outage): continue this session on the backup engine
+  async function startBackupFallback(reason) {
+    logR('warn', `Live ishlamadi: ${reason}`);
+    const why = explainGemini(reason);
+    if (why && why.kind !== 'quota') return accountProblem(why, reason);
+    if (!settings || !settings.autoFallback || fallbackUsed || !session) { endSession({ silent: true }); toast('Live ulanmadi: ' + reason, 'err'); return; }
+    fallbackUsed = true;
+    session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell }, engineCtx);
+    sessionEngine = 'backup';
+    captionSys('Live ulanmadi — zaxira dvigatelda davom etamiz');
+    toast('Live ishlamadi (' + (reason || '').slice(0, 60) + ') — zaxira dvigatelga o‘tildi', 'err');
+    mic.onChunk = (d) => { orbPulse(d.rms); if (session instanceof BackupSession) session.onChunk(d); };
+    session.start();
+  }
+
+  // Main only needs to know a conversation is live so the autopilot stays quiet. Raised only
+  // once a session really exists, cleared on every way out.
+  function markSession(live) { try { api.app.sessionState(!!live); } catch (_) {} }
+
+  // ---------- Session lifecycle ----------
+  async function startSession() {
+    if (session) return;
+    settings = await api.settings.get();
+    const needClaude = isClaude(settings.engine);
+    if (needClaude) {
+      if (!settings.claudeKey) { openPanel('settingsPanel'); toast('Avval Claude API kalitini kiriting', 'err'); return; }
+      if (settings.engine === 'claude-voice' && !settings.apiKey) {
+        openPanel('settingsPanel');
+        toast('Ovozli rejim uchun Gemini kaliti kerak (quloq). Yoki “Claude — yozma” rejimini tanlang.', 'err');
+        return;
+      }
+    } else if (!settings.apiKey) {
+      const alt = settings.claudeKey ? 'claude-text' : null;
+      if (alt) {
+        settings = await api.settings.set({ engine: alt });
+        toast('Gemini kaliti yo‘q — Claude yozma rejimiga o‘tdim');
+      } else {
+        openPanel('settingsPanel');
+        toast('Avval API kalitini kiriting — Claude yoki Gemini', 'err');
+        return;
+      }
+    }
+    transcript = []; farewellPending = false; fallbackUsed = false;
+    sessionStartedAt = new Date().toISOString(); sessionEngine = settings.engine;
+    $('#captions').innerHTML = '';
+    $('#captions').classList.toggle('hidden', !settings.showCaptions);
+    setOrb('connecting'); setStatus('Ulanmoqda…');
+    player.onStart = () => { if (session) { setOrb('speaking'); setStatus('Gapiryapti…', 'Gapini bo‘lish uchun shunchaki gapiring'); } };
+    player.onIdle = () => {
+      if (!session) return;
+      if (farewellPending && !session.speakingPending) { setTimeout(() => { if (farewellPending) endSession({ reason: 'farewell' }); }, 500); return; }
+      if (!(session instanceof BackupSession && session.busy)) { setOrb('listening'); session.idleStatus(); }
+    };
+    player.applySink();
+    logR('info', `session start: engine=${settings.engine}`);
+
+    markSession(true);
+    try {
+      if (settings.engine === 'live' || settings.engine === 'hybrid') {
+        const hybrid = settings.engine === 'hybrid';
+        const systemPrompt = await api.gemini.liveSystemPrompt(hybrid ? 'hybrid' : 'live');
+        session = new LiveSession({
+          apiKey: settings.apiKey, model: settings.liveModel, fallbackModel: settings.liveModelFallback,
+          voice: settings.liveVoice, systemPrompt, textOut: hybrid,
+          language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
+          tools: await liveTools(),
+        }, engineCtx);
+        await mic.start((d) => {
+          orbPulse(d.rms);
+          if (!session) return;
+          if (session instanceof BackupSession) { session.onChunk(d); return; }
+          session.noteSpeech(d.speaking);
+          session.sendAudio(d.pcm, d.speaking);
+        }, settings.micDeviceId);
+        player.ensure();
+        session.connect();
+      } else {
+        const claudeBrain = isClaude(settings.engine) ? ((w, h, t) => api.claude.turn(w, h, t)) : null;
+        const textOnly = isTextOnly(settings.engine);
+        session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
+        if (!textOnly) await mic.start((d) => { orbPulse(d.rms); if (session instanceof BackupSession) session.onChunk(d); }, settings.micDeviceId);
+        player.ensure();
+        if (textOnly) {
+          typingOn = true;
+          session.idleStatus = () => setStatus('Yozing — javobini ovoz bilan aytadi.', 'Claude yozma rejim: mikrofon ishlatilmaydi');
+        }
+        session.start();
+      }
+    } catch (e) {
+      logR('error', 'start failed: ' + (e.stack || e.message));
+      toast('Mikrofon yoki ulanish xatosi: ' + e.message, 'err');
+      session = null; markSession(false); typingOn = false;
+      mic.stop(); setOrb('idle'); setStatus('Boshlash uchun tugmani bosing.');
+      $('#typeRow').classList.add('hidden');
+      return;
+    }
+    updateButtons(true);
+    $('#typeRow').classList.toggle('hidden', !typingOn);
+    if (typingOn) $('#typedInput').focus();
+  }
+
+  let endSeq = 0;
+  async function endSession({ silent, reason } = {}) {
+    if (!session) return;
+    const myEnd = ++endSeq;
+    const s = session; session = null; farewellPending = false;
+    markSession(false);
+    try { s.close(); } catch (_) {}
+    mic.stop(); player.stop();
+    logR('info', `session end: reason=${reason || 'user'} turns=${transcript.length}`);
+    if (reason === 'farewell') toast('Xayrlashdingiz — suhbat yakunlandi', 'ok');
+    updateButtons(false);
+    setOrb('idle');
+    $('#typeRow').classList.add('hidden');
+    typingOn = false;
+    const tr = transcript.filter(t => t.text && t.text.trim());
+    const userTurns = tr.filter(t => t.role === 'user').length;
+    if (settings && settings.memoryEnabled && userTurns >= 1 && tr.length >= 2) {
+      setStatus('Xotira yangilanmoqda…');
+      const r = await api.memory.learn(tr, 'call', { engine: sessionEngine, startedAt: sessionStartedAt });
+      if (r.ok) { setStatus('Suhbat yakunlandi.'); showSummary(r); }
+      else {
+        setStatus('Suhbat yakunlandi.');
+        if (!silent) toast('Xotira yangilanmadi: ' + r.error + (r.sessionId ? ' — Suhbatlar tarixidan qayta urinib ko‘ring' : ''), 'err');
+      }
+    } else if (settings && settings.saveTranscripts && tr.length) {
+      await api.memory.learn(tr, 'call', { engine: sessionEngine, startedAt: sessionStartedAt }).catch(() => {});
+      setStatus('Suhbat yakunlandi.');
+    } else {
+      setStatus('Suhbat yakunlandi.');
+    }
+    // A conversation may have started during the await; never wipe its turns.
+    if (myEnd === endSeq && !session) transcript = [];
+  }
+
+  let micMuted = false;
+  function applyMute() {
+    const btn = $('#btnMute');
+    btn.textContent = micMuted ? 'Mikrofonni yoqish' : 'Mikrofonni o‘chirish';
+    btn.classList.toggle('on', micMuted);
+    try { mic.setMuted(micMuted); } catch (_) {}
+    if (micMuted) setStatus('Mikrofon o‘chiq', 'Yoqish uchun tugmani bosing');
+    else if (session) { setOrb('listening'); session.idleStatus(); }
+  }
+  $('#btnMute').addEventListener('click', () => { micMuted = !micMuted; applyMute(); });
+
+  document.querySelectorAll('.card-title.foldable').forEach(h => {
+    h.closest('.card').classList.add('folded');
+    h.addEventListener('click', () => h.closest('.card').classList.toggle('folded'));
+  });
+
+  function updateButtons(active) {
+    $('#btnCall').textContent = active ? 'Suhbatni yakunlash' : 'Suhbatni boshlash';
+    $('#btnCall').className = 'big ' + (active ? 'danger' : 'primary');
+    $('#liveBar').classList.toggle('hidden', !active);
+    document.body.classList.toggle('in-session', !!active);
+    if (!active && micMuted) { micMuted = false; applyMute(); }
+  }
+
+  // ---------- Session summary card ----------
+  function fillList(ul, items, render, onRemove, removeLabel = '✕') {
+    ul.innerHTML = '';
+    for (const it of items) {
+      const li = document.createElement('li');
+      const span = document.createElement('span'); span.append(...render(it));
+      li.appendChild(span);
+      if (onRemove) {
+        const b = document.createElement('button'); b.className = removeLabel === '✓' ? 'done' : 'del'; b.textContent = removeLabel; b.title = removeLabel === '✓' ? 'Bajarildi' : 'O‘chirish';
+        b.addEventListener('click', async () => { await onRemove(it); li.remove(); });
+        li.appendChild(b);
+      }
+      ul.appendChild(li);
+    }
+  }
+  function showSummary(r) {
+    const a = r.added || { facts: [], people: [], followUps: [] };
+    // Nothing new learned: no card. A sheet that says "Suhbat yakunlandi" and nothing else is noise.
+    if (!a.facts.length && !a.people.length && !a.followUps.length) return;
+    $('#sumText').textContent = r.summary || '';
+    $('#sumFactsWrap').classList.toggle('hidden', !a.facts.length);
+    fillList($('#sumFacts'), a.facts, f => [document.createTextNode(f.text)], f => api.memory.deleteFact(f.id));
+    $('#sumPeopleWrap').classList.toggle('hidden', !a.people.length);
+    fillList($('#sumPeople'), a.people, p => [document.createTextNode(`${p.name}${p.relation ? ' — ' + p.relation : ''}${p.notes ? ': ' + p.notes : ''}`)], p => api.memory.deletePerson(p.id));
+    $('#sumFollowWrap').classList.toggle('hidden', !a.followUps.length);
+    fillList($('#sumFollow'), a.followUps, u => [document.createTextNode(u.text)], u => api.memory.doneFollowUp(u.id));
+    $('#summaryCard').classList.remove('hidden');
+  }
+  $('#sumClose').addEventListener('click', () => $('#summaryCard').classList.add('hidden'));
+  $('#summaryCard').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden'); });
+
+  $('#btnCall').addEventListener('click', () => session ? endSession() : startSession());
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+    if (e.code === 'Escape') {
+      if (!$('#summaryCard').classList.contains('hidden')) $('#summaryCard').classList.add('hidden');
+      else if (session) endSession();
+    }
+  });
+
+  // ---------- Tools (Live engines call these; Claude runs them in main) ----------
+  async function handleToolCall(name, args) {
+    setStatus('Bajarilmoqda…', TOOL_LABEL[name] || name);
+    const r = await api.jarvis.runTool(name, args);
+    if (!r.ok) { logR('warn', `tool ${name}: ${r.error}`); return { ok: false, error: r.error }; }
+    logR('info', `tool ${name} ok`);
+    if (r.result && r.result.image) {
+      // Live takes only text back from a tool: read the same window as text instead.
+      const t = await api.jarvis.runTool('read_window', { limit: 120 });
+      const tree = t.ok && t.result && t.result.tree ? t.result.tree : '';
+      const gotTree = !!(t.ok && t.result && t.result.elements > 0);
+      const x = gotTree ? null : await api.jarvis.runTool('read_text_on_screen', { limit: 150, force_ocr: true });
+      const text = x && x.ok && x.result && x.result.text ? x.result.text : '';
+      if (!tree && !text) return { ok: false, error: 'Bu rejimda rasmni ko‘ra olmayman va oyna ichi ham o‘qilmadi. Claude rejimiga o‘tilsa ekranni ko‘raman.' };
+      return {
+        ok: true,
+        screen: (r.result.screen ? `ekran ${r.result.screen.width}x${r.result.screen.height}\n` : '') + tree,
+        text: text.slice(0, 4000),
+        note: 'Bu rejimda rasmni ko‘rmayman, shuning uchun oyna matn ko‘rinishida berildi — koordinatalar bosish uchun yaroqli.',
+      };
+    }
+    return { ok: true, ...r.result };
+  }
+
+  // ---------- Typed input ----------
+  function sendTyped() {
+    const inp = $('#typedInput'); const t = inp.value.trim();
+    if (!t) return;
+    if (!session) { toast('Avval suhbatni boshlang'); return; }
+    const ok = session.sendTypedText(t);
+    if (ok) inp.value = '';
+  }
+  $('#typedSend').addEventListener('click', sendTyped);
+  $('#typedInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendTyped(); } });
+  $('#btnKeyboard').addEventListener('click', () => {
+    typingOn = !typingOn;
+    $('#btnKeyboard').classList.toggle('active', typingOn);
+    $('#typeRow').classList.toggle('hidden', !(session && typingOn));
+    if (typingOn && session) $('#typedInput').focus();
+  });
+
+  // ---------- Panels ----------
+  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') fillSettings(); if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
+  function closePanel(id) { $('#' + id).classList.add('hidden'); }
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
+  $('#btnSettings').addEventListener('click', () => openPanel('settingsPanel'));
+  $('#btnMemory').addEventListener('click', () => openPanel('memoryPanel'));
+
+  // ---------- Settings ----------
+  function fillSelect(sel, items, value) {
+    sel.innerHTML = '';
+    for (const [v, label] of items) { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.appendChild(o); }
+    sel.value = value;
+    if (sel.value !== value && items.length) sel.value = items[0][0];
+  }
+
+  async function fillSettings() {
+    settings = await api.settings.get();
+    $('#sApiKey').value = settings.apiKey || '';
+    $('#sClaudeKey').value = settings.claudeKey || '';
+    $('#sUserName').value = settings.userName || '';
+    fillSelect($('#sClaudeModel'), CLAUDE_MODELS, settings.claudeModel || 'claude-sonnet-5-5');
+    $('#sLanguage').value = settings.language || 'auto';
+    $('#sEngine').value = settings.engine || 'claude-voice';
+    fillSelect($('#sLiveVoice'), LIVE_VOICES, settings.liveVoice);
+    $('#sTextProvider').value = settings.textProvider || 'auto';
+    $('#sTtsProvider').value = settings.ttsProvider || 'auto';
+    await fillMacVoices(settings);
+    await showActiveVoice();
+    fillSelect($('#sEdgeUz'), EDGE_UZ, settings.edgeVoiceUz);
+    fillSelect($('#sEdgeEn'), EDGE_EN, settings.edgeVoiceEn);
+    updateEngineOptions();
+    $('#sCaptions').checked = !!settings.showCaptions;
+    $('#sMemory').checked = !!settings.memoryEnabled;
+    $('#sLiveModel').value = settings.liveModel || '';
+    $('#sTextModel').value = settings.textModel || '';
+    $('#sLiteModel').value = settings.liteModel || '';
+    $('#sPersona2').value = settings.personaExtra || '';
+    $('#sFarewell').checked = !!settings.autoEndOnFarewell;
+    $('#sFallback').checked = !!settings.autoFallback;
+    $('#sTranscripts').checked = !!settings.saveTranscripts;
+    $('#sTray').checked = !!settings.keepInTray;
+    $('#sLogin').checked = !!settings.launchAtLogin;
+    $('#sHotkey').checked = !!settings.globalHotkey;
+    $('#sReminder').checked = !!settings.reminderEnabled;
+    $('#sReminderTime').value = settings.reminderTime || '21:00';
+    $('#sKeyStatus').textContent = ''; $('#sKeyStatus').className = 'help';
+    $('#sClaudeStatus').textContent = ''; $('#sClaudeStatus').className = 'help';
+    $('#sModelsOut').textContent = '';
+    api.app.info().then(i => { $('#sVersion').textContent = `${APP_NAME} ${i.version} · ${i.arch}`; }).catch(() => {});
+    fillDevices();
+  }
+  async function fillDevices() {
+    const mic = $('#sMic'), out = $('#sOut');
+    const cur = { mic: settings.micDeviceId || '', out: settings.outputDeviceId || '' };
+    mic.innerHTML = '<option value="">Standart mikrofon</option>';
+    out.innerHTML = '<option value="">Standart chiqish</option>';
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      for (const d of devs) {
+        if (d.kind !== 'audioinput' && d.kind !== 'audiooutput') continue;
+        if (d.deviceId === 'default' || d.deviceId === 'communications') continue;
+        const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || (d.kind === 'audioinput' ? 'Mikrofon' : 'Chiqish') + ' ' + d.deviceId.slice(0, 6);
+        (d.kind === 'audioinput' ? mic : out).appendChild(o);
+      }
+    } catch (e) { logR('warn', 'enumerateDevices: ' + e.message); }
+    mic.value = cur.mic; if (mic.value !== cur.mic) mic.value = '';
+    out.value = cur.out; if (out.value !== cur.out) out.value = '';
+  }
+  $('#sSave').addEventListener('click', async () => {
+    const patch = {
+      apiKey: $('#sApiKey').value.trim(),
+      claudeKey: $('#sClaudeKey').value.trim(),
+      claudeModel: $('#sClaudeModel').value,
+      textProvider: $('#sTextProvider').value,
+      ttsProvider: $('#sTtsProvider').value,
+      macVoiceUz: $('#sMacVoiceUz').value,
+      macVoiceEn: $('#sMacVoiceEn').value,
+      userName: $('#sUserName').value.trim(),
+      language: $('#sLanguage').value,
+      engine: $('#sEngine').value,
+      liveVoice: $('#sLiveVoice').value,
+      edgeVoiceUz: $('#sEdgeUz').value,
+      edgeVoiceEn: $('#sEdgeEn').value,
+      showCaptions: $('#sCaptions').checked,
+      memoryEnabled: $('#sMemory').checked,
+      liveModel: $('#sLiveModel').value.trim() || 'gemini-3.1-flash-live-preview',
+      textModel: $('#sTextModel').value.trim() || 'gemini-3.8-flash',
+      liteModel: $('#sLiteModel').value.trim() || 'gemini-3.5-flash-lite',
+      personaExtra: $('#sPersona2').value,
+      micDeviceId: $('#sMic').value || '',
+      outputDeviceId: $('#sOut').value || '',
+      autoEndOnFarewell: $('#sFarewell').checked,
+      autoFallback: $('#sFallback').checked,
+      saveTranscripts: $('#sTranscripts').checked,
+      keepInTray: $('#sTray').checked,
+      launchAtLogin: $('#sLogin').checked,
+      globalHotkey: $('#sHotkey').checked,
+      reminderEnabled: $('#sReminder').checked,
+      reminderTime: /^\d\d:\d\d$/.test($('#sReminderTime').value) ? $('#sReminderTime').value : '21:00',
+    };
+    const before = settings || {};
+    settings = await api.settings.set(patch);
+    if (before.outputDeviceId !== settings.outputDeviceId) player.reset();
+    $('#captions').classList.toggle('hidden', !settings.showCaptions);
+    closePanel('settingsPanel');
+    toast('Saqlandi', 'ok');
+    if (!session) setStatus((settings.apiKey || settings.claudeKey) ? 'Boshlash uchun tugmani bosing.' : 'API kalit kiritilmagan.');
+  });
+  $('#sTestKey').addEventListener('click', async () => {
+    const key = $('#sApiKey').value.trim();
+    const st = $('#sKeyStatus');
+    if (!key) { st.textContent = 'Kalit bo‘sh'; st.className = 'help err'; return; }
+    st.textContent = 'Tekshirilmoqda…'; st.className = 'help';
+    const r = await api.gemini.testKey(key);
+    showKeyStatus(st, r);
+    updateEngineOptions();
+  });
+  // The key's verdict, with the billing page one click away when that is the problem.
+  function showKeyStatus(st, r) {
+    st.textContent = '';
+    st.className = 'help ' + (r.ok ? 'ok' : 'err');
+    if (r.ok) { st.textContent = `Ishlayapti (${r.count} ta model)`; return; }
+    st.appendChild(document.createTextNode(r.error || 'Xato'));
+    if (/kredit|hisob|billing|402/i.test(r.error || '')) {
+      st.appendChild(document.createTextNode(' — '));
+      const a = document.createElement('a'); a.href = '#'; a.textContent = 'hisobni ochish';
+      a.addEventListener('click', (e) => { e.preventDefault(); api.app.openExternal('https://ai.studio/projects'); });
+      st.appendChild(a);
+    }
+  }
+  $('#sListModels').addEventListener('click', async () => {
+    const out = $('#sModelsOut');
+    const typed = $('#sApiKey').value.trim();
+    if (typed && typed !== settings.apiKey) { settings = await api.settings.set({ apiKey: typed }); }
+    out.textContent = 'Yuklanmoqda…';
+    const r = await api.gemini.listModels();
+    if (!r.ok) { out.textContent = 'Xato: ' + r.error; return; }
+    const live = r.models.filter(m => m.methods.includes('bidiGenerateContent')).map(m => m.name);
+    const gen = r.models.filter(m => m.methods.includes('generateContent') && /flash/i.test(m.name) && !/tts|image|live|audio/i.test(m.name)).map(m => m.name);
+    out.textContent = `LIVE:\n${live.join('\n') || '—'}\n\nMATN:\n${gen.join('\n') || '—'}`;
+  });
+  function bestEngine() {
+    const gem = !!$('#sApiKey').value.trim();
+    const cla = !!$('#sClaudeKey').value.trim();
+    if (cla && gem) return 'claude-voice';
+    if (cla) return 'claude-text';
+    return 'live';
+  }
+  // Only the modes the keys on screen can actually run; never park him on one that cannot.
+  function updateEngineOptions() {
+    const gem = !!$('#sApiKey').value.trim();
+    const cla = !!$('#sClaudeKey').value.trim();
+    document.querySelectorAll('#sEngine option').forEach(o => {
+      const needGem = o.hasAttribute('data-gemini'), needCla = o.hasAttribute('data-claude');
+      const ok = (!needGem || gem) && (!needCla || cla);
+      o.disabled = !ok; o.hidden = !ok;
+    });
+    const cur = document.querySelector(`#sEngine option[value="${$('#sEngine').value}"]`);
+    if (!cur || cur.disabled) $('#sEngine').value = bestEngine();
+    $('#liveVoiceRow').classList.toggle('hidden', $('#sEngine').value !== 'live');
+  }
+  $('#sClaudeKey').addEventListener('input', updateEngineOptions);
+  $('#sApiKey').addEventListener('input', updateEngineOptions);
+  $('#sEngine').addEventListener('change', updateEngineOptions);
+  $('#sTestClaude').addEventListener('click', async () => {
+    const key = $('#sClaudeKey').value.trim();
+    const st = $('#sClaudeStatus');
+    if (!key) { st.textContent = 'Kalit bo‘sh'; st.className = 'help err'; return; }
+    st.textContent = 'Tekshirilmoqda…'; st.className = 'help';
+    const r = await api.claude.testKey(key, $('#sClaudeModel').value);
+    if (r.ok) { st.textContent = `Ishlayapti (${r.model})`; st.className = 'help ok'; }
+    else { st.textContent = 'Xato: ' + r.error; st.className = 'help err'; }
+    updateEngineOptions();
+  });
+  $('#linkClaude').addEventListener('click', (e) => { e.preventDefault(); api.app.openExternal('https://platform.claude.com/settings/keys'); });
+  $('#linkAiStudio').addEventListener('click', (e) => { e.preventDefault(); api.app.openExternal('https://aistudio.google.com/apikey'); });
+
+  // macOS voices, read from the actual machine
+  let macVoiceCache = null;
+  async function fillMacVoices(st) {
+    if (!macVoiceCache) {
+      try {
+        const r = api.tts.macVoices ? await api.tts.macVoices() : { ok: false };
+        macVoiceCache = (r && r.ok ? r.voices : []) || [];
+      } catch (_) { macVoiceCache = []; }
+    }
+    const tr = macVoiceCache.filter(v => v.lang.startsWith('tr'));
+    const en = macVoiceCache.filter(v => v.lang.startsWith('en'));
+    const label = (v) => `${v.name} (${v.lang})`;
+    const uzList = (tr.length ? tr : macVoiceCache).map(v => [v.name, label(v)]);
+    const enList = (en.length ? en : macVoiceCache).map(v => [v.name, label(v)]);
+    fillSelect($('#sMacVoiceUz'), [['', 'Avto — eng mos turkcha ovoz']].concat(uzList), st.macVoiceUz || '');
+    fillSelect($('#sMacVoiceEn'), [['', 'Avto']].concat(enList), st.macVoiceEn || '');
+  }
+  async function showActiveVoice() {
+    const el = $('#ttsActive'); if (!el) return;
+    let a; try { a = await api.tts.active(); } catch (_) { return; }
+    if (!a.turkishInstalled) {
+      el.className = 'help err';
+      el.innerHTML = `Bu Mac’da turkcha ovoz yo‘q — o‘zbekcha matnni <b>${a.macVoice || 'inglizcha ovoz'}</b> o‘qiyapti. `
+        + `<button id="openVoices" class="small">Ovoz yuklab olish</button> → <b>Turkish → Yelda</b>.`;
+      const b = $('#openVoices');
+      if (b) b.addEventListener('click', () => api.tts.openVoiceSettings());
+    } else {
+      el.className = 'help';
+      el.textContent = `Mac ovozi: ${a.macVoice} (${a.macLang})`;
+    }
+  }
+  async function previewMac(lang) {
+    const voice = lang === 'en' ? $('#sMacVoiceEn').value : $('#sMacVoiceUz').value;
+    const r = await api.tts.preview(voice, lang, 'mac');
+    if (!r.ok) { toast('Xato: ' + r.error, 'err'); return; }
+    player.ensure(); player.stop();
+    await player.playMp3(bufferFromB64(r.wavBase64 || r.mp3Base64));
+  }
+  $('#pvMacUz').addEventListener('click', () => previewMac('uz'));
+  $('#pvMacEn').addEventListener('click', () => previewMac('en'));
+  $('#pvCheck').addEventListener('click', async () => {
+    const out = $('#ttsDiag');
+    out.textContent = 'Ovoz serverlari tekshirilmoqda…';
+    const r = await api.tts.diagnose();
+    if (!r.ok) { out.textContent = 'Xato: ' + r.error; return; }
+    out.innerHTML = r.rows.map(x => x.ok ? `✅ ${x.endpoint} — ${x.ms} ms` : `⛔️ ${x.endpoint} — ${x.error}`).join('<br>')
+      + (r.rows.some(x => x.ok) ? '' : '<br><b>Hech biri ishlamadi</b> — Mac ovozi ishlatiladi.');
+  });
+  $('#sOpenData').addEventListener('click', () => api.app.openUserData());
+  $('#sOpenLog').addEventListener('click', () => api.log.open());
+  $('#sTestNotif').addEventListener('click', () => { api.app.testNotification(); toast('Bildirishnoma yuborildi'); });
+
+  async function previewEdge(voice, lang, btn) {
+    btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
+    try {
+      const r = await api.tts.preview(voice, lang);
+      if (!r.ok) { toast('Ovoz xatosi: ' + r.error, 'err'); return; }
+      player.stop();
+      if (r.pcmBase64) player.playPCM16(bufferFromB64(r.pcmBase64), r.sampleRate || 24000);
+      else await player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+    } finally { btn.disabled = false; btn.textContent = old; }
+  }
+  $('#pvUz').addEventListener('click', (e) => previewEdge($('#sEdgeUz').value, 'uz', e.currentTarget));
+  $('#pvEn').addEventListener('click', (e) => previewEdge($('#sEdgeEn').value, 'en', e.currentTarget));
+  $('#pvLive').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
+    try {
+      const typed = $('#sApiKey').value.trim();
+      if (typed && typed !== settings.apiKey) settings = await api.settings.set({ apiKey: typed });
+      const r = await api.gemini.ttsPreview($('#sLiveVoice').value);
+      if (!r.ok) { toast('Ovoz namunasi olinmadi: ' + r.error, 'err'); return; }
+      player.stop(); player.playPCM16(bufferFromB64(r.pcmBase64), r.sampleRate || 24000);
+    } finally { btn.disabled = false; btn.textContent = old; }
+  });
+
+  // mic test: level metering plus the gate's verdict, so he can see what counts as his voice
+  let micTest = null;
+  $('#micTest').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (micTest) { micTest.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash'; $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice'); return; }
+    if (session) { toast('Avval suhbatni yakunlang'); return; }
+    const m = new Mic();
+    try {
+      await m.start(({ rms, speaking }) => {
+        $('#micLevel').style.width = `${Math.min(100, rms * 400)}%`;
+        $('#micLevel').classList.toggle('voice', !!speaking);
+      }, $('#sMic').value || '');
+      micTest = m; btn.textContent = 'To‘xtatish';
+      const want = $('#sMic').value || '';
+      const got = m.actual || {};
+      $('#devNote').textContent = (want && got.id && got.id !== want)
+        ? `Diqqat: tanlangan mikrofon ochilmadi, “${got.label || 'standart'}” ishlatilyapti.`
+        : `“${got.label || 'standart mikrofon'}” ochildi — gapiring. Chiziq yashil bo‘lsa, ovozingizni tanidi; shovqinda kulrang qoladi.`;
+      setTimeout(() => {
+        if (micTest !== m) return;
+        if (!m.heard()) $('#devNote').textContent = `“${got.label || 'mikrofon'}” ochildi, lekin ovoz kelmayapti. Quloqchin simidagi o‘chirish tugmasini va macOS → Ovoz → Kirish bo‘limini tekshiring.`;
+      }, 2000);
+      setTimeout(() => { if (micTest === m) { m.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash'; $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice'); } }, 10000);
+    } catch (err) { toast('Mikrofon ochilmadi: ' + err.message, 'err'); }
+  });
+  $('#outTest').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (session) { toast('Avval suhbatni yakunlang'); return; }
+    const chosen = $('#sOut').value || '';
+    const name = $('#sOut').selectedOptions[0] ? $('#sOut').selectedOptions[0].textContent : 'standart';
+    const before = settings.outputDeviceId;
+    settings.outputDeviceId = chosen;
+    btn.disabled = true; btn.textContent = 'Chalinyapti…';
+    try {
+      const r = await player.testTone();
+      $('#devNote').textContent = r.ok ? `“${name}” ga ovoz yuborildi (${r.rate} Hz).` : `Ovoz yuborilmadi: ${r.error}`;
+      if (!r.ok) toast(r.error, 'err');
+    } catch (err) {
+      $('#devNote').textContent = 'Ovoz yuborilmadi: ' + err.message;
+      toast('Ovoz yuborilmadi: ' + err.message, 'err');
+    } finally {
+      settings.outputDeviceId = before;
+      player.reset();
+      btn.disabled = false; btn.textContent = 'Ovozni sinash';
+    }
+  });
+
+  // ---------- Memory panel ----------
+  function matches(q, ...fields) { if (!q) return true; const n = q.toLowerCase(); return fields.some(f => String(f || '').toLowerCase().includes(n)); }
+  async function renderMemory() {
+    const m = await api.memory.get();
+    const q = ($('#mSearch').value || '').trim();
+    $('#mStats').textContent = `${m.facts.length} ta fakt · ${m.people.length} ta odam · ${m.followUps.length} ta ochiq masala · ${m.stats.sessions || 0} ta suhbat`;
+    api.sessions.list().then(r => {
+      if (!r.ok) return;
+      const st = r.stats || {};
+      const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+      $('#mStreak').innerHTML = '';
+      if (!n(st.days) && !n(st.totalMinutes)) return;
+      const chips = [[`${n(st.streak)}`, ' kun ketma-ket'], [`${n(st.days)}`, ' kun gaplashgan'], [`${n(st.totalMinutes)}`, ' daqiqa jami']];
+      for (const [b, t] of chips) { const sp = document.createElement('span'); const bb = document.createElement('b'); bb.textContent = b; sp.appendChild(bb); sp.appendChild(document.createTextNode(t)); $('#mStreak').appendChild(sp); }
+    }).catch(() => {});
+    m.followUps = m.followUps.filter(u => matches(q, u.text));
+    m.facts = m.facts.filter(f => matches(q, f.text));
+    m.people = m.people.filter(p => matches(q, p.name, p.relation, p.notes));
+    m.journal = m.journal.filter(j => matches(q, j.summary, j.date));
+
+    const follow = $('#mFollow');
+    if (!m.followUps.length) { follow.innerHTML = '<li class="empty">Hozircha yo‘q</li>'; }
+    else fillList(follow, [...m.followUps].reverse(), u => { const d = document.createElement('div'); d.textContent = u.text; const s = document.createElement('div'); s.className = 'meta'; s.textContent = u.date; return [d, s]; }, async u => { await api.memory.doneFollowUp(u.id); renderMemory(); }, '✓');
+
+    const facts = $('#mFacts');
+    if (!m.facts.length) { facts.innerHTML = '<li class="empty">Hozircha bo‘sh — birinchi suhbatdan keyin to‘ladi</li>'; }
+    else fillList(facts, [...m.facts].reverse(), f => [document.createTextNode(f.text)], async f => { await api.memory.deleteFact(f.id); renderMemory(); });
+
+    const people = $('#mPeople');
+    if (!m.people.length) { people.innerHTML = '<li class="empty">Hozircha yo‘q</li>'; }
+    else fillList(people, [...m.people].reverse(), p => { const d = document.createElement('div'); d.textContent = `${p.name}${p.relation ? ' — ' + p.relation : ''}`; const s = document.createElement('div'); s.className = 'meta'; s.textContent = p.notes || ''; return [d, s]; }, async p => { await api.memory.deletePerson(p.id); renderMemory(); });
+
+    const j = $('#mJournal'); j.innerHTML = '';
+    if (!m.journal.length) { j.innerHTML = '<li class="empty">Hozircha bo‘sh</li>'; }
+    for (const e of [...m.journal].reverse()) {
+      const li = document.createElement('li');
+      const d = document.createElement('div'); d.className = 'date'; d.textContent = e.date;
+      const s = document.createElement('div'); s.textContent = e.summary;
+      li.appendChild(d); li.appendChild(s); j.appendChild(li);
+    }
+  }
+  $('#mSearch').addEventListener('input', () => renderMemory());
+  $('#mHistory').addEventListener('click', () => openPanel('historyPanel'));
+
+  // ---------- Conversation history panel ----------
+  let hCurrent = null;
+  async function renderHistory() {
+    $('#hView').classList.add('hidden'); $('#hList').classList.remove('hidden'); hCurrent = null;
+    const r = await api.sessions.list();
+    const ul = $('#hList'); ul.innerHTML = '';
+    if (!r.ok) { $('#hStats').textContent = r.error; return; }
+    const hs = r.stats || {};
+    const hn = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    $('#hStats').textContent = hn(hs.count) ? `${hn(hs.count)} ta suhbat · ${hn(hs.days)} kun · ${hn(hs.totalMinutes)} daqiqa · ${hn(hs.streak)} kun ketma-ket` : '';
+    if (!r.items.length) { ul.innerHTML = '<li class="empty">Hozircha saqlangan suhbat yo‘q</li>'; return; }
+    for (const it of r.items) {
+      const li = document.createElement('li'); li.className = 'clickable';
+      const d = document.createElement('div'); d.className = 'date';
+      d.textContent = `${it.id.slice(0, 10)} ${it.id.slice(11, 13)}:${it.id.slice(13, 15)} · ${Math.max(1, Math.round((it.durationSec || 0) / 60))} daq · ${it.engine}${it.learned === false ? ' · xotiraga tushmagan' : ''}`;
+      const t = document.createElement('div'); t.textContent = it.summary || it.preview || '(bo‘sh)';
+      li.appendChild(d); li.appendChild(t);
+      li.addEventListener('click', () => openHistoryItem(it.id));
+      ul.appendChild(li);
+    }
+  }
+  async function openHistoryItem(id) {
+    const r = await api.sessions.get(id);
+    if (!r.ok) { toast(r.error, 'err'); return; }
+    hCurrent = r.session;
+    $('#hList').classList.add('hidden'); $('#hView').classList.remove('hidden');
+    const sdt = new Date(hCurrent.startedAt);
+    $('#hMeta').textContent = `${sdt.toLocaleString('uz-UZ')} · ${hCurrent.engine} · ${Math.round(hCurrent.durationSec / 60)} daqiqa${hCurrent.summary ? '\n' + hCurrent.summary : ''}`;
+    const box = $('#hTranscript'); box.innerHTML = '';
+    for (const t of hCurrent.transcript) { const d = document.createElement('div'); d.className = 'line ' + t.role; d.textContent = t.text; box.appendChild(d); }
+  }
+  $('#hBack').addEventListener('click', () => renderHistory());
+  $('#hExport').addEventListener('click', async () => { if (!hCurrent) return; const r = await api.sessions.exportTxt(hCurrent.id); if (r.ok) toast('Saqlandi: ' + r.filePath, 'ok'); else if (r.error) toast(r.error, 'err'); });
+  $('#hDelete').addEventListener('click', async () => { if (!hCurrent) return; if (!confirm('Bu suhbat yozuvi o‘chirilsinmi?')) return; await api.sessions.remove(hCurrent.id); renderHistory(); });
+  $('#hRelearn').addEventListener('click', async (e) => {
+    if (!hCurrent) return; const btn = e.currentTarget; btn.disabled = true;
+    try { const r = await api.sessions.relearn(hCurrent.id); if (r.ok) { toast(`Xotira yangilandi: +${r.added.facts.length} fakt`, 'ok'); showSummary(r); } else toast(r.error || 'Xato', 'err'); }
+    finally { btn.disabled = false; }
+  });
+
+  $('#mAddFact').addEventListener('click', async () => {
+    const t = $('#mNewFact').value.trim(); if (!t) return;
+    await api.memory.addFact(t); $('#mNewFact').value = ''; renderMemory();
+  });
+  $('#mNewFact').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#mAddFact').click(); });
+  $('#mAddFollow').addEventListener('click', async () => {
+    const t = $('#mNewFollow').value.trim(); if (!t) return;
+    await api.memory.addFollowUp(t); $('#mNewFollow').value = ''; renderMemory();
+  });
+  $('#mNewFollow').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#mAddFollow').click(); });
+  $('#mExport').addEventListener('click', async () => { const r = await api.memory.exportFile(); if (r.ok) toast('Saqlandi: ' + r.filePath, 'ok'); else if (r.error) toast(r.error, 'err'); });
+  $('#mImport').addEventListener('click', async () => { const r = await api.memory.importFile(); if (r.ok) { toast('Xotira yuklandi', 'ok'); renderMemory(); } else if (r.error) toast(r.error, 'err'); });
+  $('#mClear').addEventListener('click', async () => {
+    if (!confirm('Butun xotira o‘chirilsinmi? Bu qaytarilmaydi.')) return;
+    await api.memory.clear(); renderMemory(); toast('Xotira tozalandi');
+  });
+
+  // ---------- Events from the menu bar / hotkey / reminder ----------
+  const closeAllPanels = () => ['settingsPanel', 'memoryPanel', 'historyPanel', 'jarvisPanel'].forEach(closePanel);
+  api.on('hamdard:start', () => { closeAllPanels(); if (!session) startSession(); });
+  api.on('hamdard:toggle', () => { closeAllPanels(); session ? endSession() : startSession(); });
+  api.on('hamdard:openSettings', () => openPanel('settingsPanel'));
+  api.on('hamdard:reminder', () => { closeAllPanels(); if (!session) setStatus('Bugun qalaysiz? Boshlash uchun tugmani bosing.'); });
+
+  // ---------- Jarvis: knowing this Mac and acting on it ----------
+  const PERM_MARK = { true: '✅', false: '⛔️' };
+
+  async function renderJarvis() {
+    const st = await api.jarvis.status();
+    $('#jEnabled').checked = !!st.enabled;
+    $('#jAutonomy').value = st.autonomy || 'full';
+    const banner = $('#jBanner');
+    if (banner) {
+      banner.className = 'jarvis-banner ' + (st.enabled ? 'on' : 'off');
+      banner.textContent = st.enabled ? 'Jarvis yoqilgan — kompyuteringizda ish bajara oladi.' : 'Jarvis o‘chiq — hozir faqat suhbatlashadi.';
+    }
+    if (st.platform !== 'darwin') {
+      $('#jIndexStatus').textContent = 'Bu imkoniyat faqat macOS’da ishlaydi.';
+    } else if (st.builtAt) {
+      const s = st.stats || {};
+      $('#jIndexStatus').innerHTML = `Oxirgi o‘rganish: <b>${st.builtAt.slice(0, 16).replace('T', ' ')}</b> — `
+        + `${(s.files || 0).toLocaleString()} fayl, ${(s.folders || 0).toLocaleString()} papka, `
+        + `<b>${s.projects || 0}</b> loyiha, ${st.apps} dastur.`;
+    } else {
+      $('#jIndexStatus').textContent = 'Hali o‘rganilmagan. “O‘rgan” tugmasini bosing — bir necha daqiqa oladi.';
+    }
+    $('#jProjects').innerHTML = (st.roots || []).map(r => `<div class="mono">· ${r}</div>`).join('');
+    $('#jTools').innerHTML = `<b>${st.toolCount}</b> ta vosita: fayllar, dasturlar, ekran, brauzer va Gmail, Telegram, `
+      + `Premiere Pro va After Effects, kalendar, eslatmalar, Notes, kontaktlar, xabarlar, klaviatura.`;
+    renderPerms();
+    renderAutopilot();
+  }
+
+  async function renderPerms({ force = false } = {}) {
+    const p = await api.jarvis.permissions({ force });
+    if (p.platform !== 'darwin') { $('#jPerms').innerHTML = `<div class="help">${p.note || ''}</div>`; return; }
+    $('#jPerms').innerHTML = p.items.map(it => {
+      const mark = it.granted === true ? PERM_MARK.true : it.granted === false ? PERM_MARK.false : '⚠️';
+      const state = it.granted === true ? 'Berilgan' : it.granted === false ? 'Berilmagan' : 'Aniqlanmadi';
+      return `<div class="perm-row">
+        <span class="perm-mark">${mark}</span>
+        <span class="perm-main"><b>${it.title}</b><br><span class="help">${it.why} — ${state}. ${it.detail || ''}</span></span>
+        ${it.id === 'screen' && it.granted !== true ? '<button class="small" data-ask="screen">Ruxsat so‘rash</button>' : ''}
+        <button class="small" data-pane="${it.id}">Ochish</button>
+      </div>`;
+    }).join('');
+    $('#jPerms').querySelectorAll('[data-pane]').forEach(b => b.addEventListener('click', () => api.jarvis.openPane(b.dataset.pane)));
+    $('#jPerms').querySelectorAll('[data-ask]').forEach(b =>
+      b.addEventListener('click', async () => {
+        b.disabled = true; b.textContent = 'So‘ralmoqda…';
+        const r = await api.jarvis.requestScreen();
+        toast(r.note || (r.ok ? 'Berildi' : 'Berilmadi'), r.ok ? 'ok' : '');
+        renderPerms({ force: true });
+      }));
+    const sig = await api.jarvis.signature();
+    $('#jSignature').textContent = `Imzo: ${sig.identifier || '—'} (${sig.authority})`;
+  }
+
+  // ---------- Autopilot ----------
+  const AP_FIELDS = {
+    apEnabled: 'enabled', apMorning: 'morning', apMorningAt: 'morningAt',
+    apWatch: 'watch', apEvery: 'watchEveryMin', apFrom: 'watchFrom', apTo: 'watchTo',
+    apEvening: 'evening', apEveningAt: 'eveningAt',
+  };
+  const apTime = (t) => {
+    const d = new Date(t), p2 = (n) => String(n).padStart(2, '0');
+    const today = new Date().toDateString() === d.toDateString();
+    return (today ? 'Bugun' : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}`) + ` ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  };
+  async function renderAutopilot() {
+    const st = await api.autopilot.status();
+    const c = st.cfg || {};
+    for (const [id, key] of Object.entries(AP_FIELDS)) {
+      const el = $('#' + id); if (!el) continue;
+      if (el.type === 'checkbox') el.checked = !!c[key]; else el.value = String(c[key] ?? '');
+    }
+    $('#apBody').hidden = !c.enabled;
+    $('#apNext').textContent = !c.enabled ? '' : st.ready ? 'Ishlaydi: ' + st.next : '⚠️ ' + (st.why || 'Hozir ishlay olmaydi');
+    const box = $('#apReports'); box.innerHTML = '';
+    for (const r of (st.reports || [])) {
+      const d = document.createElement('div'); d.className = 'ap-report';
+      const h = document.createElement('b'); h.textContent = `${r.title || ''} · ${apTime(r.at)}`;
+      d.append(h, document.createTextNode(r.text || ''));
+      box.appendChild(d);
+    }
+  }
+  async function apSave() {
+    const patch = {};
+    for (const [id, key] of Object.entries(AP_FIELDS)) {
+      const el = $('#' + id); if (!el) continue;
+      patch[key] = el.type === 'checkbox' ? el.checked : (id === 'apEvery' ? Number(el.value) : el.value);
+    }
+    await api.autopilot.set(patch);
+    renderAutopilot();
+  }
+  Object.keys(AP_FIELDS).forEach(id => { const el = $('#' + id); if (el) el.addEventListener('change', apSave); });
+  $('#apRun').addEventListener('click', async (e) => {
+    const b = e.currentTarget, old = b.textContent;
+    b.disabled = true; b.textContent = 'Qaraydi…';
+    try {
+      const r = await api.autopilot.runNow('watch');
+      if (!r.ok) toast(r.error || 'Bo‘lmadi', 'err');
+      else if (r.silent) toast('Qaradi — yangilik yo‘q', 'ok');
+      renderAutopilot();
+    } finally { b.disabled = false; b.textContent = old; }
+  });
+  api.on('hamdard:autopilot', async ({ text, speak }) => {
+    closeAllPanels();
+    setStatus(text);
+    renderAutopilot();
+    if (!speak || !text) return;
+    try {
+      const lang = window.HamdardEngines.detectLang(text, 'uz');
+      const r = await api.tts.speak(text, lang);
+      if (r.ok) await player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+    } catch (_) {}
+  });
+
+  $('#btnJarvis').addEventListener('click', () => openPanel('jarvisPanel'));
+  $('#jEnabled').addEventListener('change', async () => {
+    settings = await api.settings.set({ jarvis: $('#jEnabled').checked });
+    toast($('#jEnabled').checked ? 'Jarvis yoqildi' : 'Jarvis o‘chirildi');
+    renderJarvis();
+  });
+  $('#jAutonomy').addEventListener('change', async () => { settings = await api.settings.set({ jarvisAutonomy: $('#jAutonomy').value }); });
+  $('#jScan').addEventListener('click', async () => {
+    $('#jScan').disabled = true; $('#jCancelScan').classList.remove('hidden');
+    $('#jProgress').textContent = 'Skanerlanmoqda…';
+    const r = await api.jarvis.scan();
+    $('#jScan').disabled = false; $('#jCancelScan').classList.add('hidden');
+    $('#jProgress').textContent = '';
+    if (!r.ok) { toast(r.error, 'err'); return; }
+    toast(r.turnedOn ? `O‘rgandim: ${r.stats.files.toLocaleString()} fayl, ${r.stats.projects} loyiha — Jarvis yoqildi` : `O‘rgandim: ${r.stats.files.toLocaleString()} fayl, ${r.stats.projects} loyiha`);
+    renderJarvis();
+  });
+  $('#jCancelScan').addEventListener('click', () => api.jarvis.cancelScan());
+  $('#jAddRoot').addEventListener('click', async () => {
+    const r = await api.jarvis.pickFolder();
+    if (!r.ok || !r.folders.length) return;
+    const cur = (await api.settings.get()).indexRoots || [];
+    const next = [...new Set([...cur, ...r.folders])];
+    settings = await api.settings.set({ indexRoots: next, writeRoots: next });
+    toast(`Qo‘shildi: ${r.folders.length} papka. Endi “O‘rgan”ni bosing.`);
+    renderJarvis();
+  });
+  $('#jSelfTest').addEventListener('click', async () => {
+    const out = $('#jTest');
+    out.textContent = 'Sinalmoqda…';
+    const r = await api.jarvis.selfTest();
+    out.innerHTML = r.steps.map(s2 => `${s2.ok ? '✅' : '⛔️'} ${s2.name}${s2.detail ? ' — ' + s2.detail : ''}`).join('<br>')
+      + (r.ok ? '<br><b>Hammasi joyida.</b>' : '<br><b>⛔️ belgilangan qadam muammo.</b>');
+  });
+  $('#jRecheck').addEventListener('click', () => renderPerms({ force: true }));
+  $('#jRelaunch').addEventListener('click', () => api.jarvis.relaunch());
+
+  // live feedback while the agent works
+  api.on('hamdard:scanProgress', (p) => { $('#jProgress').textContent = `${p.scanned.toLocaleString()} fayl… ${p.folder}`; });
+  api.on('hamdard:toolStep', (s) => {
+    if (s.phase === 'call') setStatus(s.note || 'Bajarilmoqda…', TOOL_LABEL[s.name] || s.name);
+    else if (s.phase === 'result' && !s.ok) toast(`${s.name}: ${s.error || 'bajarilmadi'}`, 'err');
+  });
+  api.on('hamdard:progress', (p) => {
+    if (!session || !p || !p.text) return;
+    setStatus(p.text, 'ishlayapti…');
+    if (p.speak && typeof session.sayProgress === 'function') session.sayProgress(p.text);
+  });
+
+  const TOOL_LABEL = {
+    search_files: 'fayl qidiryapti', recent_files: 'oxirgi fayllarni ko‘ryapti', list_folder: 'papkani ochyapti',
+    read_text_file: 'faylni o‘qiyapti', list_projects: 'loyihalarni ko‘ryapti', list_apps: 'dasturlarni ko‘ryapti',
+    whats_open: 'nima ochiqligini qarayapti', front_document: 'oldingi oynani qarayapti',
+    calendar_events: 'kalendarni ko‘ryapti', reminders_list: 'eslatmalarni ko‘ryapti', notes_search: 'Notes’dan qidiryapti',
+    messages_search: 'xabarlardan qidiryapti', contacts_search: 'kontaktlardan qidiryapti',
+    take_screenshot: 'ekranga qarayapti', open_path: 'ochyapti', open_app: 'dasturni ochyapti',
+    adobe_status: 'Premiere/AE holatini qarayapti', adobe_commands: 'buyruqlarni qidiryapti',
+    adobe_open: 'montaj dasturini ochyapti', adobe_open_project: 'loyihani ochyapti',
+    adobe_do: 'montaj dasturida ishlayapti', adobe_script: 'montaj dasturida ishlayapti',
+    premiere_cut: 'timeline’ni kesyapti', premiere_clips: 'kliplarni sanayapti',
+    premiere_inspect: 'Premiere imkoniyatlarini tekshiryapti',
+    move_file: 'ko‘chiryapti', rename_file: 'nomini o‘zgartiryapti', trash_file: 'chiqindiga tashlayapti',
+    write_text_file: 'fayl yozyapti', reminder_add: 'eslatma qo‘shyapti', note_add: 'yozuv qo‘shyapti',
+    see_screen: 'ekranga qarayapti', read_window: 'oynani o‘qiyapti', read_text_on_screen: 'ekrandagi matnni o‘qiyapti',
+    click: 'bosyapti', press_keys: 'tugma bosyapti', scroll: 'varaqlayapti', menu_click: 'menyudan tanlayapti',
+    focus_app: 'dasturni ochyapti', list_windows: 'oynalarni qarayapti', wait: 'kutyapti',
+    find_on_screen: 'ekrandan qidiryapti', check_permissions: 'ruxsatlarni tekshiryapti',
+    open_permission_settings: 'sozlamalarni ochyapti', request_screen_permission: 'ruxsat so‘rayapti',
+    open_web: 'saytni ochyapti', list_tabs: 'varaqlarni qarayapti', focus_tab: 'varaqqa o‘tyapti',
+    read_web_page: 'sahifani o‘qiyapti', click_web: 'sahifada bosyapti', fill_web: 'maydonni to‘ldiryapti',
+    scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
+    browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',
+    run_web_js: 'sahifada skript bajaryapti', type_text: 'yozyapti', say_progress: 'xabar beryapti',
+  };
+
+  // confirm card for a dangerous action
+  let confirmId = null;
+  function answerConfirm(ok) {
+    if (confirmId == null) return;
+    api.jarvis.confirmReply(confirmId, ok);
+    confirmId = null;
+    $('#confirmCard').classList.add('hidden');
+  }
+  api.on('hamdard:confirmExpired', () => {
+    const card = $('#confirmCard');
+    if (card && !card.classList.contains('hidden')) { card.classList.add('hidden'); toast('Javob kelmadi — amal bajarilmadi', 'err'); }
+  });
+  api.on('hamdard:confirm', ({ id, question }) => {
+    confirmId = id;
+    $('#confirmQ').textContent = question;
+    $('#confirmCard').classList.remove('hidden');
+  });
+  $('#confirmYes').addEventListener('click', () => answerConfirm(true));
+  $('#confirmNo').addEventListener('click', () => answerConfirm(false));
+
+  // ---------- Boot ----------
+  (async () => {
+    settings = await api.settings.get();
+    $('#captions').classList.toggle('hidden', !settings.showCaptions);
+    if (!settings.apiKey && !settings.claudeKey) {
+      setStatus('Avval API kalitini kiriting — Claude yoki Gemini.');
+      openPanel('settingsPanel');
+      setTimeout(() => $('#sClaudeKey').focus(), 100);
+    } else {
+      setStatus('Boshlash uchun tugmani bosing.');
+    }
+  })();
+})();

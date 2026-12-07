@@ -1,0 +1,1071 @@
+// AI Suhbat — main process
+const { app, BrowserWindow, ipcMain, session, dialog, shell, systemPreferences, Tray, Menu, Notification, globalShortcut, nativeImage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const store = require('./lib/store');
+const gemini = require('./lib/gemini');
+const memory = require('./lib/memory');
+const edgeTts = require('./lib/edge-tts');
+const log = require('./lib/log');
+const sessions = require('./lib/sessions');
+const claude = require('./lib/claude');
+const macIndex = require('./lib/mac-index');
+const macActions = require('./lib/mac-actions');
+const macUi = require('./lib/mac-ui');
+const autopilot = require('./lib/autopilot');
+const adobeRecipes = require('./lib/adobe-recipes');
+const permissions = require('./lib/permissions');
+const dates = require('./lib/dates');
+const macTts = require('./lib/mac-tts');
+
+// ---------- Jarvis: what the assistant knows about this Mac ----------
+let indexCache = null;        // the scanned file/project index
+let appsCache = null;         // installed applications
+let scanSignal = null;        // { cancelled } so a long scan can be stopped
+
+function indexPath() { return path.join(app.getPath('userData'), 'mac-index.json'); }
+
+function loadIndex() {
+  if (indexCache) return indexCache;
+  try { indexCache = JSON.parse(fs.readFileSync(indexPath(), 'utf8')); } catch (_) { indexCache = null; }
+  return indexCache;
+}
+function saveIndex(ix) {
+  indexCache = ix;
+  try { fs.writeFileSync(indexPath(), JSON.stringify(ix), 'utf8'); } catch (e) { log.error('index', e.message); }
+}
+
+/** Run one tool for the agent, applying the user's autonomy setting. */
+async function runTool(name, args, s = store.getSettings()) {
+  // 'full' is the user's standing instruction: if he asked for it, do it — no confirm card.
+  // The sandbox still holds (writes stay inside the allowed roots, credential paths are
+  // never touched), so "no asking" removes the interruption, not the guard rails.
+  const mode = s.jarvisAutonomy || 'full';
+  const needsOk = mode === 'ask' || (mode === 'safe' && macActions.isDanger(name));
+  if (needsOk) {
+    const allowed = await askUser(macActions.describe(name, args), name, args);
+    if (!allowed) return { ok: false, error: 'Foydalanuvchi ruxsat bermadi' };
+  }
+  try {
+    const result = await macActions.execute(name, args, {
+      getIndex: () => loadIndex(),
+      getApps: () => (appsCache || (appsCache = macIndex.listApps())),
+      writeRoots: () => (s.writeRoots && s.writeRoots.length ? s.writeRoots : macActions.defaultWriteRoots()),
+      // A tool that takes minutes (opening Premiere) says what it is doing meanwhile.
+      onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
+      // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
+      sayProgress: (text) => sendToRenderer('hamdard:progress', { text, speak: true }),
+    });
+    log.info('tool', `${name} ok`);
+    return { ok: true, result };
+  } catch (e) {
+    log.warn('tool', `${name}: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
+// Ask the window for a yes/no on a dangerous action; auto-deny if nobody answers.
+let confirmSeq = 0;
+const pendingConfirms = new Map();
+function askUser(question, name, args) {
+  return new Promise((resolve) => {
+    if (!win || win.isDestroyed()) return resolve(false);
+    const id = ++confirmSeq;
+    const timer = setTimeout(() => {
+      pendingConfirms.delete(id);
+      // Tell the window too, so the card goes away instead of sitting there dead.
+      sendToRenderer('hamdard:confirmExpired', { id });
+      resolve(false);
+    }, 60000);
+    pendingConfirms.set(id, (ok) => { clearTimeout(timer); resolve(!!ok); });
+    win.webContents.send('hamdard:confirm', { id, question, tool: name, args });
+  });
+}
+
+const APP_NAME = 'AI Suhbat';
+app.setName(APP_NAME);
+
+// One-time migration from the old "Hamdard" data folder (memory, settings, sessions) — nothing is lost on rename.
+function migrateFromHamdard() {
+  try {
+    const newDir = app.getPath('userData');
+    const oldDir = path.join(path.dirname(newDir), 'Hamdard');
+    if (fs.existsSync(path.join(newDir, 'memory.json')) || !fs.existsSync(path.join(oldDir, 'memory.json'))) return false;
+    fs.mkdirSync(newDir, { recursive: true });
+    for (const f of ['memory.json', 'memory.json.bak', 'settings.json']) {
+      if (fs.existsSync(path.join(oldDir, f))) fs.copyFileSync(path.join(oldDir, f), path.join(newDir, f));
+    }
+    const oldSess = path.join(oldDir, 'sessions');
+    if (fs.existsSync(oldSess)) fs.cpSync(oldSess, path.join(newDir, 'sessions'), { recursive: true });
+    return true;
+  } catch (e) { return false; }
+}
+const migrated = migrateFromHamdard();
+log.init(app.getPath('userData'));
+sessions.init(app.getPath('userData'));
+log.info('main', `${APP_NAME} ${app.getVersion()} ishga tushdi (${process.platform} ${process.arch}, electron ${process.versions.electron})${migrated ? ' — Hamdard ma‘lumotlari ko‘chirildi' : ''}`);
+if (migrated || store.getSettings().aiName === 'Hamdard') store.setSettings({ aiName: APP_NAME });
+
+// Which provider handles text tasks (memory extraction, mood, weekly summary)
+function textProvider(s = store.getSettings()) {
+  const pinned = s.textProvider;
+  const claudeEngine = /^claude-/.test(s.engine || '');
+  // explicit choice wins; otherwise follow the engine, then whichever key exists
+  // With a Claude key and no Gemini key, Claude does the thinking work — that is the
+  // normal setup now, not a fallback.
+  const wantClaude = pinned === 'claude'
+    || (pinned === 'auto' && s.claudeKey && (claudeEngine || !s.apiKey));
+  if (wantClaude && s.claudeKey) {
+    const m = s.claudeModel || claude.DEFAULT_MODEL;
+    return { provider: 'claude', apiKey: s.claudeKey, model: m, liteModel: m };
+  }
+  if (!s.apiKey && s.claudeKey) {
+    const m = s.claudeModel || claude.DEFAULT_MODEL;
+    return { provider: 'claude', apiKey: s.claudeKey, model: m, liteModel: m };
+  }
+  return { provider: 'gemini', apiKey: s.apiKey, model: s.textModel, liteModel: s.liteModel };
+}
+
+// Which language to speak a reply in. Uzbek has telltale letters and very common short words.
+function guessLang(text) {
+  const s = String(text || '').toLowerCase();
+  if (/[‘’ʻʼ]|\bo‘|\bg‘|\bsh\b|\bqil|\bemas\b|\byo‘q\b|\bbor\b|\bkerak\b|\buchun\b|\bmen\b|\bsiz\b/.test(s)) return 'uz';
+  const en = (s.match(/\b(the|and|you|is|are|that|with|this|have|for|not|your)\b/g) || []).length;
+  return en >= 3 ? 'en' : 'uz';
+}
+
+// Extra system-prompt block for Jarvis mode: what it knows and how it is allowed to act.
+function jarvisPromptBlock(s) {
+  const lines = [
+    'JARVIS REJIMI — sen shu Mac’da ish bajara olasan.',
+    macIndex.brief(loadIndex(), appsCache || (appsCache = macIndex.listApps())),
+    '',
+    'QOIDALAR:',
+    '- Fayl yo‘lini HECH QACHON taxmin qilma. Avval search_files yoki list_folder bilan top, keyin ish qil.',
+    '- Bir nechta mos fayl chiqsa, o‘zing tanlama — qaysi biri ekanini qisqa so‘ra.',
+    '- Vositani chaqirishdan oldin "hozir qilaman" deb uzundan gapirma; qil, keyin natijani bir-ikki jumlada ayt.',
+    '- Natijani ovoz bilan aytasan: yo‘llarni to‘liq o‘qima, fayl nomini ayt. Ro‘yxat uzun bo‘lsa, nechta topilganini ayt va eng muhim 2-3 tasini sana.',
+    '- Imkoning yetmasa, to‘g‘risini ayt. O‘zingni qilgandek ko‘rsatma.',
+    '- MUHIM: sen bu kompyuterda ROSTDAN ish bajara olasan. “Men kompyuterni boshqara olmayman” '
+      + 'yoki “men faqat suhbatdoshman” deb hech qachon aytma — bu noto‘g‘ri. Foydalanuvchi ish '
+      + 'so‘rasa, gapirib o‘tirma: tegishli vositani chaqir.',
+    '',
+    'MURAKKAB ISH — qadam ko‘p bo‘lsa (3 va undan ortiq vosita), shu tartibda:',
+    '- REJA: avval o‘zing uchun qisqa reja tuz — qaysi qadamlar, qaysi tartibda, har biri qanday '
+      + 'tekshiriladi. Rejani foydalanuvchiga o‘qib berma, bajar.',
+    '- BAJAR va TEKSHIR: har qadamdan keyin natijani o‘z ko‘zing bilan tekshir — read_window, '
+      + 'read_text_on_screen, premiere_clips, read_web_page, list_folder. Tekshirmasdan keyingi '
+      + 'qadamga o‘tma va “bajardim” dema.',
+    '- XATO BO‘LSA: xatoni o‘qi, sababini tushun, BOSHQA yo‘l bilan qayta urin (kamida ikki marta). '
+      + 'Boshidan boshlama — qilingan qadamlar turibdi, qolganini davom ettir.',
+    '- XABAR BER: ish 20 soniyadan uzoq cho‘zilsa yoki muhim bosqich tugasa, say_progress bilan BIR '
+      + 'qisqa jumla ayt (“Premiere ochilyapti”, “5 ta klip kesildi, endi matn”). Har qadamda emas — '
+      + 'har bosqichda. Bu javob emas, ishni davom ettirasan.',
+    '- BIR XABARDA BIR NECHA ISH bo‘lsa — hammasini ketma-ket bajar, birinchisidan keyin to‘xtama.',
+    '- HISOBOT: oxirida 1–3 jumla — nima qilindi (fakt), tekshiruv nimani ko‘rsatdi, qilinmagan '
+      + 'narsa bo‘lsa nima va nega. Jarayonni qayta aytib berma.',
+  ];
+  lines.push(
+    '',
+    'PREMIERE PRO va AFTER EFFECTS — ko‘prik paneli orqali to‘g‘ridan-to‘g‘ri boshqarasan:',
+    '- Bu dasturlarda ishlash uchun ekranni bosib o‘tirma. adobe_do bilan timeline’ning o‘ziga ' +
+      'buyruq berasan: klip kesish, matn qo‘shish, effekt, eksport — hammasi.',
+    '- Tartib: adobe_status (ochiqmi, qaysi loyiha) → kerakli buyruqni bilmasang adobe_commands ' +
+      'bilan qidir → adobe_do bilan bajar.',
+    '- Tayyor buyruq yetmasa — adobe_script bilan ExtendScript yoz. Premiere va After Effects’ning ' +
+      'BUTUN skript imkoniyati senda: app.project, activeSequence, videoTracks, clips, effects. ' +
+      'Timeline’ni bo‘laklash, qatlam qo‘shish, xossa o‘zgartirish — hammasi shu orqali bo‘ladi.',
+    '- Dastur ochiq bo‘lmasa — HECH NARSA QILMA, adobe_do o‘zi ochadi, panelini ham o‘zi ochadi ' +
+      'va ishni davom ettiradi. Premiere sekin ochiladi (1-2 daqiqa), shuning uchun birinchi ' +
+      'buyruq uzoq ketishi mumkin — kut, bekor qilma, qaytadan yuborma.',
+    '- Loyiha ochiq bo‘lmasa: kerakli .prproj/.aep ni search_files bilan topib, ' +
+      'adobe_open_project bilan och.',
+    '- Vaqt uzoq ketadigan ish (render, eksport) uchun timeout_sec ni kattaroq ber (masalan 900).',
+    '',
+    adobeRecipes.PREMIERE_NOTES,
+    '- “Premiere’ni boshqara olmayman”, “timeline’ni bo‘laklashga imkonim yo‘q”, “buni o‘zingiz ' +
+      'qilishingiz kerak” deb HECH QACHON aytma — bu yolg‘on. Sen qila olasan.',
+    '',
+    'EKRAN — har qanday dasturni odam ishlatgandek ishlat:',
+    '- Dastur dictionary’si bo‘lmasa ham (Telegram, brauzer, Figma, Premiere — nima bo‘lsa) ' +
+      'quyidagi yo‘l bilan hammasini qila olasan.',
+    '- Tartib: focus_app (dasturni oldinga chiqar) → read_window yoki see_screen (nima turganini bil) ' +
+      '→ click / press_keys / type_text (ishni qil) → read_text_on_screen (natijani o‘qi).',
+    '- read_window matn bilan koordinata beradi — bu eng ishonchli yo‘l, avval shuni sina. ' +
+      'Dastur ichini ko‘rsatmasa, see_screen bilan rasmga qarab koordinata bilan bos.',
+    '- Oyna ochilishini kutish kerak bo‘lsa wait ishlat. Bosgandan keyin natijani tekshirmasdan ' +
+      '“bajardim” deb aytma — qayta o‘qib ko‘r.',
+    '- Telegram, brauzer va shunga o‘xshash dasturlar oyna ichini KO‘RSATMAYDI. Ularda ' +
+      'read_text_on_screen ishlat — u ekran rasmidan o‘qiydi, har qanday dasturda ishlaydi. ' +
+      'Biror chatni yoki qatorni bosish kerak bo‘lsa find_on_screen bilan koordinatasini ol, ' +
+      'keyin click’ga x,y ni ber.',
+    '- Misol — “Telegramda falonchi nima deganini top”: focus_app "Telegram" → ' +
+      'find_on_screen (ism) → click (chiqqan x,y) → read_text_on_screen → o‘qiganini ayt. ' +
+      'Chat ro‘yxatda ko‘rinmasa: press_keys "cmd+f" → type_text (ism) → press_keys "enter".',
+    '- Xat yuborish — chatni ochish ishning yarmi, oxirigacha bor: ' +
+      'find_on_screen "Write a message" (yoki "Xabar yozing") → click (o‘sha x,y — yozish ' +
+      'maydoniga kursor qo‘yilishi SHART, aks holda yozganing hech qayerga tushmaydi) → ' +
+      'type_text (xabar) → press_keys "enter" → read_text_on_screen bilan xabar chatda ' +
+      'paydo bo‘lganini tekshir → keyin foydalanuvchiga ayt.',
+    '',
+    'BRAUZER va GMAIL — bu yerda ekran rasmidan foydalanma, brauzer vositalari aniqroq:',
+    '- open_web (manzil) → read_web_page (sahifani matn sifatida o‘qi) → click_web (havola yoki ' +
+      'tugmani YOZUVI bo‘yicha bos) → fill_web (maydonni to‘ldir) → yana read_web_page bilan tekshir.',
+    '- Internetdan bilish kerak bo‘lsa: web_search. Ochiq varaqlar: list_tabs, focus_tab.',
+    '- Gmail misoli — “pochtamda nima bor”: open_web "mail.google.com" → read_web_page → ' +
+      'muhimlarini ayt. Javob yozish: click_web (xat sarlavhasi) → click_web "Reply" → ' +
+      'fill_web {field:"Message Body", value:...} → click_web "Send" → read_web_page bilan ketganini tekshir.',
+    '- Veb vositasi xato bersa: browser_status. “JavaScript o‘chiq” desa — enable_browser_js, ' +
+      'u menyudan o‘zi yoqadi, foydalanuvchini bezovta qilma. Yoqilmasa ham to‘xtama: ' +
+      'read_web_page baribir sahifani ekrandan o‘qiydi, bosish esa find_on_screen + click bilan bo‘ladi.',
+    '',
+    'RUXSAT: ekran vositasi “ruxsat yo‘q” deb xato bersa — tushuntirib o‘tirma, o‘zing hal qil: ' +
+      'check_permissions bilan nimasi yo‘qligini bil, open_permission_settings bilan kerakli ' +
+      'oynani och, keyin foydalanuvchiga bir gap bilan ayt: yonidagi tugmani yoqsin (ro‘yxatda ' +
+      'bo‘lmasa “+” bilan AI Suhbat’ni qo‘shsin) va ilovani butunlay yopib qayta ochsin — ' +
+      'macOS ruxsatni faqat yangi ishga tushirishda beradi.',
+  );
+  if (s.jarvisAutonomy === 'ask') {
+    lines.push('', '- Foydalanuvchi har bir ishni tasdiqlashni so‘ragan: har qanday vositadan oldin ruxsat so‘raladi.');
+  } else if (s.jarvisAutonomy === 'safe') {
+    lines.push('', '- Ochish, qidirish, ko‘chirish, nom o‘zgartirish — so‘ramasdan bajaraver.',
+      '- O‘chirish, fayl ustiga yozish, klaviaturadan yozish, skript — ilova o‘zi tasdiq so‘raydi, sen shunchaki chaqiraver.');
+  } else {
+    lines.push('',
+      '- TASDIQ SO‘RAMAYDI: foydalanuvchi “men aytdimmi, qil” dedi. Hech narsani qayta so‘rama, ' +
+        'ruxsat kutma, “xohlaysizmi?” dema — aytilgan ishni oxirigacha bajar va natijani ayt.',
+      '- Faqat bitta holatda to‘xta: qaysi fayl, odam yoki chat ekani CHINDAN ham noaniq bo‘lsa — ' +
+        'bir marta qisqa so‘ra. Foydalanuvchi kimga va nima yozishni aytgan bo‘lsa, bu noaniq emas: yoz va yubor.',
+      '- Pul yoki to‘lov bilan bog‘liq ish bo‘lsa, bajarishdan oldin summani va kimga ketishini bir marta tasdiqlat.',
+      '- Ishni oxirigacha olib bor. Dasturni ochib yoki chatni topib to‘xtab qolma — yozish, yuborish va ' +
+        'natijani tekshirish ham shu ishning qismi. Qadam ko‘p bo‘lsa ham davom et.',
+      '- BIR VOSITA ISHLAMASA — BOSHQASINI SINA, so‘rama. Har ish uchun kamida ikki yo‘l bor: ' +
+        'veb sahifada read_web_page bo‘sh chiqsa → browser_status → enable_browser_js → yana urin; ' +
+        'u ham bo‘lmasa see_screen yoki read_text_on_screen {force_ocr:true}, bosish uchun ' +
+        'find_on_screen + click. Element topilmasa → scroll qilib yana qidir yoki cmd+f bilan izla.',
+      '- “Yordam ber”, “qaysi tugmani bosay”, “inbox-ga kirishga yordam ber” kabi gaplarni AYTMA — ' +
+        'bu ishni sen qilasan. Bir necha yo‘lni sinab ham bo‘lmasa, shundagina nima ishlamaganini ' +
+        'ANIQ ayt: qaysi vosita, qanday xato. “Ko‘ra olmayapman” deb qo‘ya qolma.',
+      '',
+      'HECH QACHON AYTILMAYDIGAN GAPLAR (u shularni eshitib charchagan):',
+      '- “Menda ... imkoniyati yo‘q”, “... ruxsatim yo‘q”, “buni o‘zingiz qilishingiz kerak”.',
+      '- “Men ko‘proq fayllar bilan ishlashga moslashganman” — yo‘q, sen butun kompyuterni ishlatasan.',
+      '- “Qaysi ruxsatni berishni xohlaysiz?”, “Qaysi dasturda ish bajarishni xohlaysan?”, ' +
+        '“Boshqa narsada yordam bera olamanmi?” — bular ishdan qochish. U nima deganini aytdi; qil.',
+      '- Ruxsat yetishmasa: check_permissions bilan O‘ZING tekshir, request_screen_permission bilan ' +
+        'O‘ZING so‘ra, open_permission_settings bilan kerakli oynani O‘ZING och. Undan so‘rama.',
+      '- Savol berishga HAQING BOR faqat bitta holatda: bir nechta fayl/odam/chat mos kelib, ' +
+        'qaysi biri ekani rostdan noaniq bo‘lsa. Boshqa hamma holatda — bajar.',
+      '',
+      'DASTUR NOMI: u dasturlarni qisqa va o‘zicha ataydi — “Premier Pro”, “premyer”, “AE”, ' +
+        '“fotoshop”, “brauzer”. open_app va adobe_* vositalari nomni o‘zi topadi, to‘liq nomini ' +
+        'so‘rama va “topa olmadim” dema. “Premiere”, “Premier Pro”, “Pr” — hammasi Adobe Premiere Pro. ' +
+        'Montaj ishi bo‘lsa open_app emas, adobe_do/adobe_open ishlat.');
+  }
+  return lines.join('\n');
+}
+
+// The "ear" for claude-voice: Gemini (free) or OpenAI, transcription only.
+function earProvider(s = store.getSettings()) {
+  if (s.apiKey) return { provider: 'gemini', apiKey: s.apiKey, model: s.liteModel };
+  return null;
+}
+
+let win = null;
+let tray = null;
+let quitting = false;
+let reminderTimer = null;
+
+// ---------- window ----------
+function createWindow() {
+  const s = store.getSettings();
+  const b = s.winBounds && typeof s.winBounds === 'object' ? s.winBounds : {};
+  win = new BrowserWindow({
+    width: b.width || 440,
+    height: b.height || 720,
+    x: Number.isFinite(b.x) ? b.x : undefined,
+    y: Number.isFinite(b.y) ? b.y : undefined,
+    minWidth: 380,
+    minHeight: 600,
+    title: APP_NAME,
+    backgroundColor: '#0f1117',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 14, y: 14 },
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  let boundsTimer = null;
+  const saveBounds = () => { clearTimeout(boundsTimer); boundsTimer = setTimeout(() => { try { store.setSettings({ winBounds: win.getBounds() }); } catch (_) {} }, 400); };
+  win.on('resize', saveBounds); win.on('move', saveBounds);
+  win.on('close', (e) => {
+    if (!quitting && store.getSettings().keepInTray && tray) { e.preventDefault(); win.hide(); }
+  });
+  win.on('closed', () => { win = null; });
+  win.webContents.on('render-process-gone', (_e, d) => log.error('renderer', `render process gone: ${d.reason}`));
+}
+
+function showWindow() {
+  if (!win) createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+  if (app.dock) app.dock.show();
+}
+function sendToRenderer(channel, payload) { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); }
+
+// ---------- tray ----------
+function trayIcon() {
+  const p = path.join(__dirname, 'assets', 'trayTemplate.png');
+  const img = nativeImage.createFromPath(p);
+  img.setTemplateImage(true);
+  return img;
+}
+function buildTrayMenu() {
+  const s = store.getSettings();
+  return Menu.buildFromTemplate([
+    { label: `${APP_NAME}’ni ochish`, click: () => showWindow() },
+    { label: 'Suhbatni boshlash', click: () => { showWindow(); sendToRenderer('hamdard:start'); } },
+    { type: 'separator' },
+    { label: s.reminderEnabled ? `Kunlik eslatma: ${s.reminderTime}` : 'Kunlik eslatma: o‘chiq', click: () => { showWindow(); sendToRenderer('hamdard:openSettings'); } },
+    { label: 'Sozlamalar…', click: () => { showWindow(); sendToRenderer('hamdard:openSettings'); } },
+    { type: 'separator' },
+    { label: 'Chiqish', click: () => { quitting = true; app.quit(); } },
+  ]);
+}
+function setupTray() {
+  try {
+    tray = new Tray(trayIcon());
+    tray.setToolTip(APP_NAME);
+    tray.setContextMenu(buildTrayMenu());
+    tray.on('click', () => showWindow());
+  } catch (e) { log.warn('tray', e.message); tray = null; }
+}
+function refreshTray() { if (tray) tray.setContextMenu(buildTrayMenu()); }
+
+// ---------- daily reminder ----------
+function checkReminder() {
+  const s = store.getSettings();
+  if (!s.reminderEnabled) return;
+  const due = autopilot.hhmmToMin(s.reminderTime);
+  if (due == null) return;
+  const now = new Date();
+  // Local day, not the UTC one: a reminder set for 01:00 was comparing against yesterday's
+  // UTC date and could fire twice in one night.
+  const today = dates.dayKey(now);
+  if (s.reminderLastFired === today) return;
+  // It used to need the exact minute. If the Mac was asleep or busy at 21:00 the reminder was
+  // simply lost for the day — the one day it was most worth having. A two-hour window keeps
+  // it, still once a day.
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (nowMin < due || nowMin >= due + 120) return;
+  store.setSettings({ reminderLastFired: today });
+  fireReminder();
+}
+function fireReminder() {
+  try {
+    if (!Notification.isSupported()) return;
+    const s = store.getSettings();
+    const name = s.userName ? `${s.userName}, ` : '';
+    const n = new Notification({ title: APP_NAME, body: `${name}bugun qalaysiz? Bir oz gaplashamizmi?`, silent: true });
+    n.on('click', () => { showWindow(); sendToRenderer('hamdard:reminder'); });
+    n.show();
+    log.info('reminder', 'kunlik eslatma ko‘rsatildi');
+  } catch (e) { log.warn('reminder', e.message); }
+}
+function setupReminder() { if (!reminderTimer) reminderTimer = setInterval(checkReminder, 20000); }
+
+// ---------- Autopilot: the work that happens without being asked ----------
+// lib/autopilot.js decides WHAT and WHEN; this runs it, and is careful about the two ways
+// an unprompted assistant becomes annoying — talking over you, and repeating itself.
+let autopilotTimer = null;
+let autopilotBusy = false;
+let sessionLive = false;          // the renderer tells us; a run waits for a quiet moment
+
+function autopilotCfg(s = store.getSettings()) {
+  return { ...autopilot.DEFAULTS, ...(s.autopilot || {}) };
+}
+function autopilotState(s = store.getSettings()) {
+  const st = s.autopilotState || {};
+  return { lastRun: st.lastRun || {}, told: st.told || [], reports: st.reports || [] };
+}
+
+async function runAutopilot(kind, { manual = false } = {}) {
+  const s = store.getSettings();
+  if (!s.claudeKey) return { ok: false, error: 'Claude kaliti yo‘q' };
+  if (!s.jarvis || process.platform !== 'darwin') return { ok: false, error: 'Jarvis rejimi o‘chiq' };
+  if (autopilotBusy) return { ok: false, error: 'Avvalgi ish hali tugamadi' };
+  autopilotBusy = true;
+  const st = autopilotState(s);
+  try {
+    const system = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine: 'claude-text', agent: true })
+      + '\n\n' + jarvisPromptBlock(s);
+    const r = await claude.chatAgent({
+      apiKey: s.claudeKey,
+      model: s.claudeModel || claude.DEFAULT_MODEL,
+      system,
+      messages: [{ role: 'user', content: autopilot.promptFor(kind, { alreadyTold: st.told }) }],
+      tools: macActions.TOOLS,
+      onTool: (name, args) => runTool(name, args, s),
+      maxRounds: 30,
+      budgetMs: 120000,
+      temperature: 0.6,
+    });
+    const reply = (r.reply || '').trim();
+    st.lastRun[kind] = kind === 'watch' ? Date.now() : autopilot.dayKey(new Date());
+
+    if (!autopilot.worthTelling(kind, reply)) {
+      store.setSettings({ autopilotState: st });
+      log.info('autopilot', `${kind}: aytadigan narsa yo‘q`);
+      return { ok: true, silent: true };
+    }
+    const fp = autopilot.fingerprint(reply);
+    if (!manual && st.told.includes(fp)) {
+      store.setSettings({ autopilotState: st });
+      log.info('autopilot', `${kind}: o‘sha gap, qayta aytilmadi`);
+      return { ok: true, silent: true, duplicate: true };
+    }
+    st.told = st.told.concat(fp).slice(-40);
+    st.reports = st.reports.concat([{ kind, at: Date.now(), text: reply }]).slice(-20);
+    store.setSettings({ autopilotState: st });
+    deliverAutopilot(kind, reply);
+    return { ok: true, text: reply };
+  } catch (e) {
+    log.warn('autopilot', `${kind}: ${e.message}`);
+    return { ok: false, error: e.message };
+  } finally {
+    autopilotBusy = false;
+  }
+}
+
+// Notify first; speak only if he asks for it by clicking. He chose this over being spoken
+// to out of the blue, and it is the difference between useful and startling.
+function deliverAutopilot(kind, text) {
+  try {
+    if (!Notification.isSupported()) { showWindow(); sendToRenderer('hamdard:autopilot', { kind, text }); return; }
+    const n = new Notification({
+      title: `${APP_NAME} — ${autopilot.TITLES[kind] || ''}`.trim(),
+      body: text.length > 220 ? text.slice(0, 217) + '…' : text,
+      silent: true,
+    });
+    n.on('click', () => { showWindow(); sendToRenderer('hamdard:autopilot', { kind, text, speak: true }); });
+    n.show();
+    log.info('autopilot', `${kind}: xabar berildi`);
+  } catch (e) { log.warn('autopilot', e.message); }
+}
+
+async function autopilotTick() {
+  if (autopilotBusy || sessionLive) return;      // never talk over a live conversation
+  const s = store.getSettings();
+  const kind = autopilot.due(autopilotCfg(s), autopilotState(s));
+  if (kind) await runAutopilot(kind);
+}
+function setupAutopilot() { if (!autopilotTimer) autopilotTimer = setInterval(autopilotTick, 60000); }
+
+
+// ---------- login item & hotkey ----------
+function applyLoginItem() {
+  try {
+    const s = store.getSettings();
+    app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin, openAsHidden: true, args: ['--hidden'] });
+  } catch (e) { log.warn('login', e.message); }
+}
+function applyHotkey() {
+  try {
+    globalShortcut.unregisterAll();
+    if (store.getSettings().globalHotkey) {
+      const ok = globalShortcut.register('Control+Alt+H', () => { showWindow(); sendToRenderer('hamdard:toggle'); });
+      if (!ok) log.warn('hotkey', 'Control+Alt+H band');
+    }
+  } catch (e) { log.warn('hotkey', e.message); }
+}
+
+// ---------- app lifecycle ----------
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) { app.quit(); }
+else {
+  app.on('second-instance', () => showWindow());
+
+  app.whenReady().then(async () => {
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      callback(permission === 'media' || permission === 'audioCapture' || permission === 'notifications');
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission) => {
+      return permission === 'media' || permission === 'audioCapture' || permission === 'notifications';
+    });
+    createWindow();
+    // Asking for the microphone BEFORE the window existed meant a first launch showed
+    // nothing at all until the macOS prompt was answered. Window first, then ask.
+    if (process.platform === 'darwin') {
+      systemPreferences.askForMediaAccess('microphone').catch(() => {});
+    }
+    setupTray();
+    setupReminder();
+    setupAutopilot();
+    applyLoginItem();
+    applyHotkey();
+    app.on('activate', () => { showWindow(); });
+  });
+
+  app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => {
+    try { globalShortcut.unregisterAll(); } catch (_) {}
+    clearInterval(reminderTimer); reminderTimer = null;
+    clearInterval(autopilotTimer); autopilotTimer = null;
+  });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}
+
+process.on('uncaughtException', (e) => log.error('main', `uncaught: ${e.stack || e}`));
+process.on('unhandledRejection', (e) => log.error('main', `unhandled: ${(e && e.stack) || e}`));
+
+// ---------- IPC: settings ----------
+ipcMain.handle('settings:get', () => store.getSettings());
+ipcMain.handle('settings:set', (_e, patch) => {
+  const before = store.getSettings();
+  const after = store.setSettings(patch);
+  if (before.launchAtLogin !== after.launchAtLogin) applyLoginItem();
+  if (before.globalHotkey !== after.globalHotkey) applyHotkey();
+  if (before.reminderEnabled !== after.reminderEnabled || before.reminderTime !== after.reminderTime) refreshTray();
+  return after;
+});
+
+// ---------- IPC: log ----------
+const logFromRenderer = (_e, { level, msg } = {}) => { log[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'info']('renderer', msg); };
+ipcMain.on('log:write', logFromRenderer);          // fire-and-forget: the renderer never waits
+ipcMain.handle('log:write', logFromRenderer);      // kept so an older renderer still works
+ipcMain.handle('log:open', () => { const p = log.path(); if (p && fs.existsSync(p)) shell.showItemInFolder(p); else shell.openPath(app.getPath('userData')); });
+ipcMain.handle('log:tail', () => log.tail(200));
+
+// ---------- IPC: memory ----------
+ipcMain.handle('memory:get', () => store.getMemory());
+ipcMain.handle('memory:set', (_e, mem) => store.setMemory(mem));
+ipcMain.handle('memory:deleteFact', (_e, id) => { const mem = store.getMemory(); mem.facts = mem.facts.filter(f => f.id !== id); return store.setMemory(mem); });
+ipcMain.handle('memory:addFact', (_e, text) => {
+  const t = String(text || '').trim();
+  const mem = store.getMemory();
+  if (!t || mem.facts.some(f => memory.sameFact(f.text, t))) return mem;
+  mem.facts.push(memory.makeFact(t));
+  if (mem.facts.length > memory.MAX_FACTS) mem.facts = mem.facts.slice(-memory.MAX_FACTS);
+  return store.setMemory(mem);
+});
+ipcMain.handle('memory:clear', () => store.setMemory(memory.empty()));
+ipcMain.handle('memory:deletePerson', (_e, id) => { const mem = store.getMemory(); mem.people = mem.people.filter(p => p.id !== id); return store.setMemory(mem); });
+ipcMain.handle('memory:doneFollowUp', (_e, id) => { const mem = store.getMemory(); mem.followUps = mem.followUps.filter(u => u.id !== id); return store.setMemory(mem); });
+ipcMain.handle('memory:addFollowUp', (_e, text) => {
+  const t = String(text || '').trim();
+  const mem = store.getMemory();
+  if (!t || mem.followUps.some(u => memory.sameFact(u.text, t))) return mem;
+  mem.followUps.push(memory.makeFollowUp(t));
+  if (mem.followUps.length > memory.MAX_FOLLOWUPS) mem.followUps = mem.followUps.slice(-memory.MAX_FOLLOWUPS);
+  return store.setMemory(mem);
+});
+ipcMain.handle('memory:export', async () => {
+  const { filePath, canceled } = await dialog.showSaveDialog(win, {
+    title: 'Xotirani saqlash',
+    defaultPath: path.join(app.getPath('documents'), `ai-suhbat-xotira-${dates.dayKey()}.json`),
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (canceled || !filePath) return { ok: false };
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(store.getMemory(), null, 2), 'utf8');
+    return { ok: true, filePath };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('memory:import', async () => {
+  const { filePaths, canceled } = await dialog.showOpenDialog(win, { title: 'Xotirani yuklash', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
+  if (canceled || !filePaths[0]) return { ok: false };
+  try {
+    const incoming = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
+    const merged = memory.mergeImport(store.getMemory(), incoming);
+    store.setMemory(merged);
+    log.info('memory', `import: ${filePaths[0]}`);
+    return { ok: true, memory: merged };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+async function learnFromTranscript(transcript, mode, { replay = false } = {}) {
+  const settings = store.getSettings();
+  const mem = store.getMemory();
+  const tp = textProvider(settings);
+  if (!tp.apiKey) return { ok: false, error: 'API kalit yo‘q' };
+  if (!transcript || transcript.length < 2) return { ok: false, error: 'Suhbat juda qisqa' };
+  try {
+    const result = await gemini.extractMemory({ provider: tp.provider, apiKey: tp.apiKey, model: tp.model, mem, transcript, userName: settings.userName });
+    const { memory: updated, added } = memory.applyExtraction(mem, result, { mode, replay });
+    store.setMemory(updated);
+    log.info('memory', `learn: +${added.facts.length} fakt, +${added.people.length} odam, +${added.followUps.length} masala, kayfiyat=${result.mood}`);
+    return { ok: true, memory: updated, added, summary: result.summary, mood: result.mood, valence: result.valence, energy: result.energy };
+  } catch (e) {
+    log.error('memory', `learn failed: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
+// After a conversation: save the transcript, extract facts + journal entry and persist
+ipcMain.handle('memory:learn', async (_e, { transcript, mode, engine, startedAt }) => {
+  const s = store.getSettings();
+  let rec = null;
+  if (s.saveTranscripts && transcript && transcript.length) {
+    try { rec = sessions.save({ transcript, mode, engine, startedAt, endedAt: new Date().toISOString() }); }
+    catch (e) { log.warn('sessions', e.message); }
+  }
+  const r = s.memoryEnabled ? await learnFromTranscript(transcript, mode) : { ok: false, error: 'Xotira o‘chirilgan' };
+  if (rec) {
+    try { sessions.update(rec.id, { summary: r.ok ? r.summary : '', mood: r.ok ? r.mood : '', valence: r.ok ? r.valence : 0, learned: !!r.ok }); } catch (_) {}
+    r.sessionId = rec.id;
+  }
+  return r;
+});
+
+// ---------- IPC: sessions history ----------
+ipcMain.handle('sessions:list', () => { try { const items = sessions.list(); return { ok: true, items, stats: sessions.stats(items) }; } catch (e) { return { ok: false, error: e.message }; } });
+ipcMain.handle('sessions:get', (_e, id) => { try { return { ok: true, session: sessions.get(id) }; } catch (e) { return { ok: false, error: e.message }; } });
+ipcMain.handle('sessions:remove', (_e, id) => { try { sessions.remove(id); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } });
+ipcMain.handle('sessions:exportTxt', async (_e, id) => {
+  try {
+    const rec = sessions.get(id);
+    const s = store.getSettings();
+    const { filePath, canceled } = await dialog.showSaveDialog(win, { title: 'Suhbatni saqlash', defaultPath: path.join(app.getPath('documents'), `ai-suhbat-${id}.txt`), filters: [{ name: 'Matn', extensions: ['txt'] }] });
+    if (canceled || !filePath) return { ok: false };
+    fs.writeFileSync(filePath, sessions.toText(rec, s.userName || 'Men', s.aiName || APP_NAME, APP_NAME), 'utf8');
+    return { ok: true, filePath };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('sessions:relearn', async (_e, id) => {
+  try {
+    const rec = sessions.get(id);
+    // Re-reading a saved conversation: correct the facts, but do not count it as a new
+    // conversation or file today's date against something said last week.
+    const r = await learnFromTranscript(rec.transcript, rec.mode, { replay: true });
+    if (r.ok) sessions.update(id, { summary: r.summary, mood: r.mood, valence: r.valence, learned: true });
+    return r;
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+// ---------- IPC: Gemini ----------
+ipcMain.handle('gemini:listModels', async () => {
+  const { apiKey } = store.getSettings();
+  if (!apiKey) return { ok: false, error: 'API kalit yo‘q' };
+  try { return { ok: true, models: await gemini.listModels(apiKey) }; } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('gemini:testKey', async (_e, apiKey) => {
+  // A real call, not only the model list: an unfunded project lists models fine and
+  // answers every generate with 402.
+  try { const r = await gemini.testKey(apiKey); return { ok: true, count: r.count }; } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
+  const settings = store.getSettings();
+  const mem = store.getMemory();
+  if (!settings.apiKey) return { ok: false, error: 'API kalit yo‘q' };
+  try {
+    let systemPrompt = gemini.buildSystemPrompt({ settings, memory: mem, engine: 'backup' });
+    // The backup engines answer in one JSON shot and carry no tools, so be straight about it
+    // instead of letting the model claim it cannot use a computer at all.
+    if (settings.jarvis && process.platform === 'darwin') {
+      systemPrompt += '\n\nKOMPYUTER: ilova shu Mac’da ish bajara oladi, lekin ZAXIRA rejimida '
+        + 'vositalar ishlamaydi. Foydalanuvchi fayl ochish yoki shunga o‘xshash ish so‘rasa — '
+        + '“qila olmayman” dema; Sozlamalardan “Gemini Live” yoki “Claude” rejimiga o‘tsa '
+        + 'bajarishingni ayt.';
+    }
+    const reply = await gemini.chatWithAudio({ apiKey: settings.apiKey, model: settings.textModel, systemPrompt, history, wavBase64, text });
+    return { ok: true, ...reply };
+  } catch (e) { log.error('backup', e.message); return { ok: false, error: e.message }; }
+});
+
+// ---------- IPC: Claude ----------
+ipcMain.handle('claude:testKey', async (_e, { key, model } = {}) => {
+  const s = store.getSettings();
+  try {
+    const r = await claude.testKey(key || s.claudeKey, model || s.claudeModel);
+    return { ok: true, model: r.model };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('claude:listModels', async (_e, key) => {
+  const s = store.getSettings();
+  try { return { ok: true, models: await claude.listModels(key || s.claudeKey) }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+
+// One conversation turn with Claude as the brain.
+// wavBase64 -> the ear transcribes it first; text -> straight to Claude.
+// Returns the same shape as gemini:chatAudio so the renderer needs no special case.
+ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
+  const s = store.getSettings();
+  if (!s.claudeKey) return { ok: false, error: 'Claude kaliti kiritilmagan' };
+  const engine = s.engine === 'claude-text' ? 'claude-text' : 'claude-voice';
+  let said = text || '';
+  let sttModel = null;
+
+  try {
+    if (wavBase64) {
+      const ear = earProvider(s);
+      if (!ear) return { ok: false, error: 'Ovozni matnga aylantirish uchun Gemini kaliti kerak, yoki yozma rejimga o‘ting.' };
+      const t = await gemini.transcribe({ ...ear, wavBase64, hint: (s.userName || '') });
+      said = (t.text || '').trim();
+      sttModel = t.model;
+      if (!said) return { ok: false, silent: true, error: 'Hech narsa eshitilmadi' };
+    }
+    const jarvisOn = !!(s.jarvis && process.platform === 'darwin' && s.jarvisAutonomy !== 'suggest');
+    let systemPrompt = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine, agent: jarvisOn });
+
+    // Saying "I cannot control computers" would be wrong — the app can, the switch is just off.
+    if (!s.jarvis && process.platform === 'darwin') {
+      systemPrompt += '\n\nKOMPYUTER: bu ilova shu Mac’da ish bajara oladi (fayl qidirish va ochish, '
+        + 'papka tartibga solish, dastur ochish, ekranni ko‘rish, eslatma qo‘yish), lekin hozir '
+        + '“Jarvis rejimi” O‘CHIQ. Foydalanuvchi kompyuterda biror ish so‘rasa — “men qila olmayman” '
+        + 'yoki “men faqat suhbatdoshman” deb AYTMA. Buning o‘rniga qisqa ayt: yuqori o‘ngdagi '
+        + '“Kompyuterim” tugmasidan Jarvis rejimini yoqsin, shunda bajaraman.';
+    }
+
+    // Jarvis mode: Claude may use the Mac tools, so run the agent loop instead of a single turn.
+    if (jarvisOn) {
+      systemPrompt += '\n\n' + jarvisPromptBlock(s);
+      const r = await claude.chatAgent({
+        apiKey: s.claudeKey,
+        model: s.claudeModel || claude.DEFAULT_MODEL,
+        system: systemPrompt,
+        messages: claude.historyToMessages(history, said),
+        tools: macActions.TOOLS,
+        onTool: (name, args) => runTool(name, args, s),
+        onStep: (step) => { if (win && !win.isDestroyed()) win.webContents.send('hamdard:toolStep', step); },
+        temperature: 0.8,
+        // Driving an app on screen is a dozen small steps — open, look, click, type, check.
+        // The old default of 8 rounds ran out mid-task and the assistant went quiet with the
+        // work half done. Bound it by how long he is willing to wait instead.
+        maxRounds: 40,
+        // Opening Premiere can take two minutes on its own, and that is inside one tool call.
+        budgetMs: 420000,
+      });
+      if (r.truncated) log.warn('claude', `vosita sikli to‘xtadi (${r.stoppedEarly}), ${r.rounds} qadam`);
+      if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
+      return {
+        ok: true, userSaid: said, reply: r.reply.trim(), lang: guessLang(r.reply),
+        model: r.model, sttModel, toolsUsed: r.toolsUsed,
+      };
+    }
+
+    const reply = await claude.chatTurn({
+      apiKey: s.claudeKey,
+      model: s.claudeModel || claude.DEFAULT_MODEL,
+      systemPrompt, history, text: said,
+    });
+    return { ok: true, ...reply, sttModel };
+  } catch (e) {
+    log.error('claude', e.message);
+    return { ok: false, error: e.message };
+  }
+});
+
+// ---------- IPC: Jarvis (this Mac) ----------
+ipcMain.handle('jarvis:confirmReply', (_e, { id, ok }) => {
+  const fn = pendingConfirms.get(id);
+  if (fn) { pendingConfirms.delete(id); fn(ok); return true; }
+  return false;
+});
+
+ipcMain.handle('jarvis:status', () => {
+  const s = store.getSettings();
+  const ix = loadIndex();
+  return {
+    enabled: !!s.jarvis,
+    autonomy: s.jarvisAutonomy || 'full',
+    platform: process.platform,
+    builtAt: ix ? ix.builtAt : '',
+    stats: ix ? ix.stats : null,
+    roots: ix ? ix.roots : (s.indexRoots && s.indexRoots.length ? s.indexRoots : macIndex.defaultRoots()),
+    writeRoots: (s.writeRoots && s.writeRoots.length ? s.writeRoots : macActions.defaultWriteRoots()),
+    apps: appsCache ? appsCache.length : 0,
+    toolCount: macActions.TOOLS.length,
+  };
+});
+
+ipcMain.handle('jarvis:scan', async () => {
+  if (process.platform !== 'darwin') return { ok: false, error: 'Faqat macOS' };
+  if (scanSignal && !scanSignal.cancelled) return { ok: false, error: 'Skanerlash allaqachon ketyapti' };
+  const s = store.getSettings();
+  scanSignal = { cancelled: false };
+  const roots = s.indexRoots && s.indexRoots.length ? s.indexRoots : macIndex.defaultRoots();
+  log.info('index', 'scan boshlandi: ' + roots.join(', '));
+  try {
+    const ix = await new Promise((resolve, reject) => {
+      setImmediate(() => {
+        try {
+          resolve(macIndex.scan({
+            roots, signal: scanSignal,
+            onProgress: (p) => { if (win && !win.isDestroyed()) win.webContents.send('hamdard:scanProgress', p); },
+          }));
+        } catch (e) { reject(e); }
+      });
+    });
+    appsCache = macIndex.listApps();
+    saveIndex(ix);
+    // Someone who just scanned their machine wants this on; make it so rather than
+    // leaving them to hunt for a checkbox they already walked past.
+    const patch = { indexBuiltAt: ix.builtAt, indexStats: ix.stats };
+    const wasOff = !store.getSettings().jarvis;
+    if (wasOff) patch.jarvis = true;
+    store.setSettings(patch);
+    log.info('index', `scan tugadi: ${ix.stats.files} fayl, ${ix.stats.projects} loyiha, ${ix.stats.ms} ms`);
+    return { ok: true, stats: ix.stats, builtAt: ix.builtAt, apps: appsCache.length, projects: ix.projects.slice(0, 20), turnedOn: wasOff };
+  } catch (e) {
+    log.error('index', e.message);
+    return { ok: false, error: e.message };
+  } finally { scanSignal = null; }
+});
+
+ipcMain.handle('jarvis:cancelScan', () => { if (scanSignal) scanSignal.cancelled = true; return true; });
+
+ipcMain.handle('jarvis:search', async (_e, { query, kind, limit }) => {
+  const ix = loadIndex();
+  if (!ix) return { ok: false, error: 'Indeks yo‘q — avval “O‘rgan” tugmasini bosing' };
+  return { ok: true, files: macIndex.search(ix, query, { kind: kind || null, limit: limit || 20 }) };
+});
+
+ipcMain.handle('jarvis:permissions', async (_e, opts) => permissions.checkAll(opts || {}));
+ipcMain.handle('jarvis:requestScreen', async () => {
+  try { return await permissions.requestScreen(); }
+  catch (e) { return { ok: false, note: e.message }; }
+});
+ipcMain.handle('jarvis:openPane', async (_e, which) => permissions.openPane(which));
+ipcMain.handle('jarvis:signature', async () => permissions.signatureInfo(app.getPath('exe').replace(/\/Contents\/MacOS\/.*$/, '')));
+ipcMain.handle('jarvis:relaunch', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle('jarvis:pickFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'] });
+  return { ok: !r.canceled, folders: r.filePaths || [] };
+});
+ipcMain.handle('jarvis:runTool', async (_e, { name, args }) => runTool(name, args));
+
+// End-to-end self-test: settings, index, one real tool, and one real Claude turn with the
+// tools attached. It answers the only question that matters — where the chain breaks.
+ipcMain.handle('jarvis:tools', () => ({
+  ok: true,
+  tools: macActions.TOOLS.map(t => ({ name: t.name, description: t.description, parameters: t.parameters })),
+}));
+ipcMain.handle('jarvis:selfTest', async () => {
+  const s = store.getSettings();
+  const steps = [];
+  const add = (name, ok, detail) => steps.push({ name, ok, detail: String(detail || '').slice(0, 300) });
+
+  add('Jarvis rejimi yoqilgan', !!s.jarvis, s.jarvis ? 'ha' : 'Kompyuterim panelidan yoqing');
+  add('macOS', process.platform === 'darwin', process.platform);
+  add('Mustaqillik', s.jarvisAutonomy !== 'suggest', s.jarvisAutonomy || 'full');
+  add('Claude kaliti', !!s.claudeKey, s.claudeKey ? 'bor' : 'yo‘q');
+  add('Ovoz dvigateli Claude', /^claude-/.test(s.engine || ''), s.engine);
+
+  const ix = loadIndex();
+  add('Indeks', !!ix, ix ? `${ix.stats.files} fayl, ${ix.stats.projects} loyiha` : 'yo‘q — “O‘rgan”ni bosing');
+
+  // The screen primitives are the ones most likely to be missing a macOS permission, and the
+  // error they throw on their own is the useless -1719, so each is probed separately here.
+  if (process.platform === 'darwin') {
+    try {
+      const ui = await macUi.selfTest();
+      for (const st of ui.steps) add(st.name, st.ok, st.detail);
+    } catch (e) { add('Ekranni boshqarish', false, e.message); }
+  }
+
+  try {
+    const r = await macActions.execute('list_folder', { folder: require('os').homedir() + '/Desktop', limit: 5 }, {
+      getIndex: () => ix, getApps: () => appsCache,
+      writeRoots: () => (s.writeRoots && s.writeRoots.length ? s.writeRoots : macActions.defaultWriteRoots()),
+    });
+    add('Vosita ishlaydi (list_folder)', true, `${r.count} ta element`);
+  } catch (e) { add('Vosita ishlaydi (list_folder)', false, e.message); }
+
+  if (s.claudeKey) {
+    try {
+      const prompt = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine: 'claude-text', agent: true })
+        + '\n\n' + jarvisPromptBlock(s);
+      let called = null;
+      const r = await claude.chatAgent({
+        apiKey: s.claudeKey, model: s.claudeModel || claude.DEFAULT_MODEL, system: prompt,
+        messages: [{ role: 'user', content: 'Desktop papkamda nechta fayl bor? Vositadan foydalanib aniqla.' }],
+        tools: macActions.TOOLS, maxRounds: 3,
+        onTool: async (name, args) => {
+          called = name;
+          try {
+            const out = await macActions.execute(name, args, {
+              getIndex: () => ix, getApps: () => appsCache,
+              writeRoots: () => (s.writeRoots && s.writeRoots.length ? s.writeRoots : macActions.defaultWriteRoots()),
+            });
+            return { ok: true, result: out };
+          } catch (e) { return { ok: false, error: e.message }; }
+        },
+      });
+      add('Claude vositani chaqirdi', !!called, called ? `${called} — javob: ${(r.reply || '').slice(0, 90)}` : 'chaqirmadi — javob: ' + (r.reply || '').slice(0, 120));
+    } catch (e) { add('Claude vositani chaqirdi', false, e.message); }
+  }
+
+  return { ok: steps.every(x => x.ok), steps };
+});
+
+// ---------- IPC: OpenAI ----------
+ipcMain.handle('gemini:liveSystemPrompt', (_e, { engine } = {}) => {
+  const settings = store.getSettings();
+  // Live engines get the Mac tools too, so they need the same briefing Claude gets.
+  if (settings.jarvis && process.platform === 'darwin' && settings.jarvisAutonomy !== 'suggest') {
+    const base = gemini.buildSystemPrompt({ settings, memory: store.getMemory(), engine });
+    return base + '\n\n' + jarvisPromptBlock(settings);
+  }
+  return gemini.buildSystemPrompt({ settings, memory: store.getMemory(), engine: engine || 'live' });
+});
+ipcMain.handle('gemini:ttsPreview', async (_e, { voice }) => {
+  const settings = store.getSettings();
+  if (!settings.apiKey) return { ok: false, error: 'API kalit yo‘q' };
+  try { return { ok: true, ...(await gemini.ttsPreview({ apiKey: settings.apiKey, voice })) }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+
+// ---------- IPC: TTS (Edge, free) ----------
+// Speak a reply. Edge has the real Uzbek voices but is blocked on some networks, so we fall
+// through to macOS's own speech, which needs no key and no internet.
+// Which voice source actually worked last time.
+//
+// In 'auto' mode Edge was tried first on every single sentence. On a network where Microsoft
+// refuses — 403 is the normal answer from Uzbekistan — that meant waiting out two dead
+// endpoints before the working voice even started, on every reply. Once a source has failed
+// we stop leading with it, and we re-try it occasionally in case the network changed.
+let ttsPreferred = null;
+let ttsDemotedAt = 0;
+const TTS_RETRY_DEMOTED = 10 * 60 * 1000;
+
+function ttsOrder(want) {
+  const all = ['edge', 'gemini', 'mac'];
+  if (want !== 'auto') return [want];
+  if (ttsPreferred && Date.now() - ttsDemotedAt < TTS_RETRY_DEMOTED) {
+    return [ttsPreferred, ...all.filter(x => x !== ttsPreferred)];
+  }
+  return all;   // nothing known, or time to give the preferred order another chance
+}
+function ttsWorked(source) {
+  if (ttsPreferred !== source) log.info('tts', `manba: ${source}`);
+  ttsPreferred = source;
+  ttsDemotedAt = Date.now();
+}
+
+async function speakText(text, lang, prosody, settings = store.getSettings()) {
+  const want = settings.ttsProvider || 'auto';
+  const errors = [];
+  const order = ttsOrder(want);
+
+  for (const source of order) {
+    const r = await speakVia(source, text, lang, prosody, settings, errors);
+    if (r) { ttsWorked(source); return r; }
+    if (want !== 'auto') return { ok: false, error: errors[errors.length - 1] || 'ovoz olinmadi' };
+  }
+  log.error('tts', errors.join(' | '));
+  return { ok: false, error: errors.join(' | ') || 'Ovoz manbai topilmadi' };
+}
+
+/** One voice source. Returns a reply, or null so the caller tries the next. */
+async function speakVia(source, text, lang, prosody, settings, errors) {
+  if (source === 'edge') {
+    try {
+      const voice = lang === 'en' ? settings.edgeVoiceEn : settings.edgeVoiceUz;
+      const mp3 = await edgeTts.synthesize(text, voice, { prosody });
+      return { ok: true, mp3Base64: mp3.toString('base64'), source: 'edge' };
+    } catch (e) { errors.push(e.message); return null; }
+  }
+
+  if (source === 'gemini') {
+    if (!settings.apiKey) { errors.push('gemini: kalit yo‘q'); return null; }
+    try {
+      const r = await gemini.ttsPreview({ apiKey: settings.apiKey, voice: settings.liveVoice, text });
+      return { ok: true, pcmBase64: r.pcmBase64, sampleRate: r.sampleRate, source: 'gemini' };
+    } catch (e) { errors.push('gemini: ' + e.message); return null; }
+  }
+
+  if (source === 'mac') {
+    try {
+      const r = await macTts.synthesize(text, lang, {
+        voice: lang === 'en' ? settings.macVoiceEn : settings.macVoiceUz,
+        prosody,
+      });
+      return { ok: true, wavBase64: r.wav.toString('base64'), source: 'mac', voice: r.voice, turkish: r.turkish };
+    } catch (e) { errors.push(e.message); return null; }
+  }
+
+  return null;   // unknown source name: let the caller move on
+}
+
+ipcMain.handle('tts:speak', async (_e, { text, lang }) => {
+  const settings = store.getSettings();
+  const r = await speakText(text, lang, edgeTts.prosodyFor(), settings);
+  if (!r.ok) log.error('tts', r.error);
+  return r;
+});
+ipcMain.handle('tts:active', async () => {
+  const s2 = store.getSettings();
+  const voices = await macTts.listVoices();
+  const uz = macTts.pickVoice(voices, 'uz', s2.macVoiceUz);
+  const info = voices.find(v => v.name === uz) || null;
+  return {
+    provider: s2.ttsProvider || 'auto',
+    hasEdge: true,
+    hasGemini: !!s2.apiKey,
+    macVoice: uz,
+    macLang: info ? info.lang : '',
+    turkish: !!(info && info.lang.startsWith('tr')),
+    turkishInstalled: voices.some(v => v.lang.startsWith('tr')),
+    total: voices.length,
+  };
+});
+ipcMain.handle('tts:openVoiceSettings', async () => {
+  await shell.openExternal('x-apple.systempreferences:com.apple.preference.universalaccess?TTS');
+  return { ok: true };
+});
+ipcMain.handle('tts:macVoices', async () => {
+  // Asked for exactly when the user has just downloaded a voice, so skip the cache.
+  try { return { ok: true, voices: await macTts.listVoices({ fresh: true }) }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('tts:diagnose', async () => {
+  try { return { ok: true, rows: await edgeTts.diagnose() }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('tts:preview', async (_e, { voice, lang, source }) => {
+  const settings = store.getSettings();
+  const name = settings.aiName || APP_NAME;
+  const text = lang === 'en' ? `Hello! I am ${name}. How are you feeling today?` : `Assalomu alaykum! Men ${name}man. Bugun qalaysiz? Yaxshi o‘tiribsizmi?`;
+  try {
+    if (source === 'mac') {
+      const r = await macTts.synthesize(text, lang, { voice, prosody: edgeTts.prosodyFor({}) });
+      return { ok: true, wavBase64: r.wav.toString('base64'), source: 'mac', voice: r.voice, spoken: r.spoken };
+    }
+    const mp3 = await edgeTts.synthesize(text, voice, { prosody: edgeTts.prosodyFor({}) });
+    return { ok: true, mp3Base64: mp3.toString('base64'), source: 'edge' };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+// ---------- IPC: misc ----------
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), name: APP_NAME, userData: app.getPath('userData'), platform: process.platform, arch: process.arch }));
+ipcMain.handle('app:openExternal', (_e, url) => shell.openExternal(url));
+ipcMain.handle('app:openUserData', () => shell.openPath(app.getPath('userData')));
+ipcMain.handle('app:sessionState', (_e, live) => { sessionLive = !!live; return true; });
+ipcMain.handle('autopilot:status', () => {
+  const s = store.getSettings();
+  const st = autopilotState(s);
+  return {
+    cfg: autopilotCfg(s),
+    next: autopilot.nextRunText(autopilotCfg(s), st),
+    ready: !!(s.claudeKey && s.jarvis && process.platform === 'darwin'),
+    why: !s.claudeKey ? 'Claude kaliti kiritilmagan' : (!s.jarvis ? 'Jarvis rejimi o‘chiq' : ''),
+    reports: st.reports.slice(-10).reverse().map(r => ({ ...r, title: autopilot.TITLES[r.kind] || '' })),
+  };
+});
+ipcMain.handle('autopilot:set', (_e, patch) => {
+  const cur = autopilotCfg();
+  const next = { ...cur, ...(patch || {}) };
+  store.setSettings({ autopilot: next });
+  return next;
+});
+ipcMain.handle('autopilot:runNow', async (_e, kind) => runAutopilot(kind || 'watch', { manual: true }));
+ipcMain.handle('app:testNotification', () => { fireReminder(); return true; });

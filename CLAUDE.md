@@ -1,0 +1,443 @@
+# AI Suhbat — to‘liq qo‘llanma (1.12.1)
+
+Abdulloh G‘afurovning shaxsiy ovozli AI hamrohi va Mac uchun “Jarvis”i. Electron ilova, macOS,
+`.pkg` orqali o‘rnatiladi. Bu hujjat kod bilan ishlaydigan har kim (shu jumladan Claude Code)
+uchun: nima bor, qayerda, nega shunday qilingan, nimani buzmaslik kerak va keyin nima qilsa bo‘ladi.
+
+---
+
+## 1. Buzilmas qoidalar
+
+Bular egasining talablari. Har qanday o‘zgarish shularga mos bo‘lishi shart.
+
+1. **Hech qachon terminal talab qilinmaydi.** O‘rnatish, yangilash, ruxsat, tuzatish — hammasi
+   dastur ichidan yoki `.pkg` orqali, 1–3 bosishda.
+2. **Xotira va API kalitlar faqat shu Mac’da.** Hech narsa bulutga ketmaydi (API chaqiruvlaridan
+   tashqari). `~/Library/Application Support/AI Suhbat/` — hamma narsa shu yerda.
+3. **Eksport sifati pasaymaydi.** Montaj ishlarida sifatni tushiradigan hech qanday “tezlik” yo‘q.
+4. **`tccutil` taqiqlangan.** U butun tizim ruxsatini o‘chiradi; buning o‘rniga ilova o‘zi
+   `CGRequestScreenCaptureAccess` / System Settings panelini ochadi.
+5. **`node_modules` asar ichida qoladi.** 1.9.1/1.9.2 shu sababli ishga tushmagan. Har qadoqdan
+   oldin `build/verify_asar.py` yuguriladi.
+6. **Javob — faqat natija.** Kirish so‘zi yo‘q (“Albatta”, “Mayli”), jarayonni aytib berish yo‘q,
+   “yana nimadir kerakmi?” yo‘q. 1–2 jumla, fakt.
+7. **So‘ramaydi.** `jarvisAutonomy = 'full'`: aytilgan ishni oxirigacha qiladi. Faqat bir holatda
+   so‘raydi — bir nechta fayl/odam/chat rostdan mos kelsa. Pul bilan bog‘liq ishda summani bir
+   marta tasdiqlatadi.
+8. **AI birinchi gapirmaydi.** Suhbatni foydalanuvchi boshlaydi.
+9. **Dastur o‘zidan ovoz chiqarmaydi.** Chime yo‘q, bildirishnomalar `silent: true`.
+10. Yetkazish: `~/Desktop/AI-Suhbat-<versiya>.pkg` + `ai-suhbat-manba-<versiya>.zip`; eskisi
+    `~/Desktop/_eski-qadoqlar/` ga ko‘chadi.
+
+---
+
+## 2. Arxitektura
+
+```
+Electron
+├── main.js (1071)        asosiy jarayon: IPC, agent sikli, Jarvis, avtopilot, tray, hotkey
+├── preload.js (88)       window.hamdard.* — renderer uchun xavfsiz ko‘prik
+├── renderer/
+│   ├── index.html        bitta oyna: asosiy ekran + 4 panel (Sozlamalar, Xotira, Tarix, Kompyuterim)
+│   ├── app.js (1193)     UI, sessiya hayot sikli, Mic/Player, sozlamalar, panellar
+│   ├── engines.js (539)  LiveSession (Gemini Live/hybrid), BackupSession (claude-voice/text, backup)
+│   ├── speech.js (106)   SpeechGate — odam ovozi vs shovqin
+│   ├── pcm-worklet.js    mikrofon → 16-bit PCM + rms/band/zcr o‘lchovlari (~100 ms)
+│   └── style.css         dizayn tizimi (4 shkala: bo‘sh joy, radius, shrift, rang)
+└── lib/
+    ├── gemini.js (388)   Gemini REST: transkripsiya, matn, TTS preview, system prompt, xato izohi
+    ├── claude.js (439)   Claude Messages API: chatTurn, chatAgent (tool sikli), caching, fallback
+    ├── edge-tts.js       Microsoft Edge TTS (uz-UZ Sardor/Madina), yopishqoq manba tanlash
+    ├── mac-tts.js        macOS `say` zaxira ovozi (turkcha Yelda o‘zbek matni uchun)
+    ├── memory.js         uzoq muddatli xotira modeli (facts, people, followUps, journal)
+    ├── sessions.js       suhbat transkriptlari (sessions/*.json)
+    ├── store.js          settings.json + memory.json, migratsiyalar
+    ├── dates.js          mahalliy sana (UTC emas!) — dayKey/dayKeyOf/daysAgoKey
+    ├── log.js            ai-suhbat.log (aylanma)
+    ├── autopilot.js      o‘zi ishlaydigan rejim: ertalab/kuzatuv/kechqurun
+    ├── mac-index.js      Mac’ni o‘rganish: fayl/loyiha/dastur indeksi, resolveApp()
+    ├── mac-actions.js    66 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu
+    ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)
+    ├── mac-browser.js    Chrome scripting dictionary: open/read/click/fill/search
+    ├── mac-adobe.js      Premiere/AE ko‘prik paneli protokoli, auto-ochish
+    ├── adobe-recipes.js  sinalgan ExtendScript: razor (QE DOM), kliplar, inspect
+    └── permissions.js    TCC tekshiruvlari (Accessibility, Screen Recording, Automation), imzo
+├── test/                 15 ta test fayli (bo‘lim 10)
+└── build/                release.sh, mkpkg-update.py, verify_asar.py … (bo‘lim 9)
+```
+
+Bitta tashqi bog‘liqlik: `msedge-tts` (u `ws` ni olib keladi). Qolgani Node/Electron ichida.
+
+### Ma’lumotlar Mac’da
+
+`~/Library/Application Support/AI Suhbat/`
+- `settings.json` — barcha sozlamalar (kalitlar ham shu yerda, shifrlanmagan — faqat shu Mac)
+- `memory.json` — xotira
+- `sessions/<id>.json` — har suhbat transkripti
+- `mac-index.json` — kompyuter indeksi
+- `ai-suhbat.log` — diagnostika (Sozlamalar → “Jurnal (log)”)
+- `imzo.keychain-db` — o‘z-o‘zidan imzolangan sertifikat (bo‘lim 9)
+
+Ilova: `/Applications/AI Suhbat.app`, bundle id `uz.abdulloh.aisuhbat`. Yangilanish faqat
+`Contents/Resources/app.asar` ni almashtiradi — Electron qobig‘i birinchi to‘liq o‘rnatishdan qolgan.
+
+---
+
+## 3. Dvigatellar (rejimlar)
+
+| engine | Quloq | Miya | Og‘iz | Izoh |
+|---|---|---|---|---|
+| `claude-voice` (standart) | Gemini transkripsiya | Claude (agent sikli) | Edge → Mac | Ikkala kalit kerak. Jarvis to‘liq ishlaydi |
+| `claude-text` | — (yozma) | Claude | Edge → Mac | Faqat Claude kaliti. Gemini’siz ishlaydi |
+| `live` | Gemini Live (WebSocket) | Gemini Live | Gemini ovozi | Eng tez; tool calling bor |
+| `hybrid` | Gemini Live | Gemini Live (matn) | Edge o‘zbek ovozi | Live eshitadi, Sardor gapiradi |
+| `backup` | Gemini (audio) | Gemini | Edge → Mac | Live limitisiz, bir martalik so‘rovlar |
+
+Claude eshita olmaydi (Messages API audio qabul qilmaydi) — shuning uchun ovozli Claude rejimida
+quloq Gemini. `store.migrate()` eski `openai-*` rejimlarini shu beshtaga xaritalaydi.
+
+**Ovoz manbasi** (`ttsProvider`): `auto` — Edge, ishlamasa Mac; qaysi biri ishlagani eslab
+qolinadi va avval o‘sha sinaladi (10 daqiqada qayta tekshiriladi). Edge timeout 9 s.
+Javob bo‘laklarga bo‘linib (`speakChunks`, 140/320 belgi) birinchi bo‘lak o‘qilayotganda keyingisi
+sintez qilinadi.
+
+**Modellar** (`settings.json`): `liveModel: gemini-3.1-flash-live-preview`,
+`liveModelFallback: gemini-2.5-flash-native-audio-preview-12-2025`, `textModel: gemini-3.8-flash`,
+`liteModel: gemini-3.5-flash-lite` (transkripsiya), `claudeModel: claude-sonnet-5-5`
+(variantlar: opus-5-5, haiku-5-5). Gemini’da model topilmasa (404) `TEXT_FALLBACKS`/`LITE_FALLBACKS`
+ro‘yxati bo‘yicha keyingisi sinaladi.
+
+---
+
+## 4. Ovoz aniqlash (SpeechGate)
+
+`renderer/pcm-worklet.js` har ~100 ms kadr uchun yuboradi: `rms` (balandlik), `band`
+(energiyaning 250–3500 Hz ulushi, bir qutbli HP+LP), `zcr` (sekundiga nol kesishishlar,
+band-pass qilingan signalda — 16 va 48 kHz da bir xil ma’noda), `ms` (kadrning haqiqiy uzunligi,
+16 kHz da 104 ms).
+
+`renderer/speech.js` → `SpeechGate.push(frame, ms)`:
+- `looksVoiced`: `rms > max(0.012, noise*3)` **va** `band ≥ 0.45` **va** `300 ≤ zcr ≤ 6000`
+- shovqin tagi faqat ovoz bo‘lmagan kadrlardan o‘rganiladi: tez tushadi (0.8/0.2), sekin ko‘tariladi (0.97/0.03)
+- boshlanish: 2 ketma-ket ovozli kadr; tugash: 700 ms jimlik; maksimum 45 s
+- 45 s to‘xtamasdan “ovozga o‘xshash” tovush (ventilyator, trafik) — xona darajasi sifatida
+  o‘rganiladi, keyin u gate’ni ocha olmaydi; undan 3 barobar baland ovoz ochadi
+
+Ishlatilishi: `app.js` `Mic` klassi gate’ni chaqiradi, har kadr `{pcm, speaking, started, ended,
+voiced}` bilan dvigatelga boradi. `LiveSession.sendAudio(pcm, speaking)` — ovoz bo‘lmasa o‘sha
+uzunlikda nol bufer yuboradi (server VAD xonani eshitmaydi). `BackupSession.onChunk` — faqat
+`speaking` paytida yozadi, 400 ms dan qisqa yozuvni tashlaydi.
+
+Chegara: bu **odam ovozi vs shovqin**. Egasini boshqa odamdan ajratmaydi (bo‘lim 12, g‘oya 1).
+
+Sinov: `test/speech.test.js` — haqiqiy worklet kodi sintetik signallar bilan (ovoz 85/120/220 Hz,
+oq shovqin, shivir, 50 Hz g‘ing‘illash, shovqin ustidagi ovoz) 16 va 48 kHz da.
+
+---
+
+## 5. Xotira
+
+`memory.json`:
+```json
+{ "facts": [{id,text,date}], "people": [{id,name,relation,notes}],
+  "followUps": [{id,text,date,done}], "journal": [{date,text}],
+  "stats": { "sessions", "lastSeen", "firstSeen", "addressForm" } }
+```
+Suhbat tugaganda `memory:learn` → `gemini.extractMemory` (yoki Claude, `textProvider`) faktlarni
+ajratadi, jurnalga bir qator yozadi, sessiyani `sessions/` ga saqlaydi, yakun kartasini ko‘rsatadi.
+Tarix panelidan istalgan suhbatni qayta o‘rgatish (`sessions:relearn`), eksport (.txt), o‘chirish.
+Xotirani eksport/import (.json). Sana har doim `lib/dates.js` orqali — `toISOString().slice(0,10)`
+UTC beradi, egasi UTC+5 (tunda kecha sanasiga tushib ketardi).
+
+---
+
+## 6. Jarvis — kompyuterni boshqarish
+
+### 6.1 Agent sikli
+`claude:turn` (main.js) → `claude.chatAgent({ tools: macActions.TOOLS, maxRounds: 40,
+budgetMs: 420000, onTool: runTool })`. System prompt = `gemini.buildSystemPrompt()` +
+`jarvisPromptBlock(s)`. Prompt va oxirgi tool ta’rifi `cache_control: ephemeral` bilan
+(`NO_CACHE` fallback). Budjet tugasa javob qayerga yetganini aytadi (“Bajardim” taqiqlangan).
+
+Live dvigatel ham xuddi shu tool ro‘yxatini oladi (`gemini:liveSystemPrompt`, function calling),
+`jarvis:runTool` orqali bajaradi.
+
+### 6.2 Vositalar (66 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
+- **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,
+  new_folder, move_file, rename_file, write_text_file*, trash_file*, open_path, reveal_in_finder
+- **Dasturlar**: list_apps, whats_open, front_document, open_app, quit_app, focus_app, list_windows
+- **macOS**: calendar_events, calendar_add*, reminders_list, reminder_add, notes_search, note_add,
+  messages_search, contacts_search, clipboard_get/set, take_screenshot, run_applescript*, run_shell*
+- **Ekran**: see_screen, read_window, read_text_on_screen (accessibility → OCR), find_on_screen,
+  click, press_keys, scroll, menu_click, type_text*, wait
+- **Ruxsat**: check_permissions, request_screen_permission, open_permission_settings
+- **Brauzer (Chrome)**: open_web, list_tabs, focus_tab, read_web_page, click_web, fill_web,
+  scroll_web, web_search, browser_status, enable_browser_js, run_web_js*
+- **Adobe**: adobe_status, adobe_commands, adobe_do, adobe_open, adobe_open_project,
+  premiere_cut, premiere_clips, premiere_inspect, adobe_script*
+- **Jarayon**: say_progress — uzoq ish o‘rtasida bitta ovozli jumla (transkriptga tushmaydi)
+
+Yangi vosita qo‘shish: `TOOLS` ga ta’rif (Gemini-uslub schema, `claude.js` o‘zi JSON Schema’ga
+aylantiradi) + `impl` ga funksiya + `renderer/app.js` `TOOL_LABEL` ga holat yozuvi + test.
+`mac: true` — faqat macOS’da (Linux’dagi testlar uchun `mac: false` bo‘lsa ishlaydi).
+
+### 6.3 Sandbox
+`writeRoots` (standart: Desktop, Documents, Downloads, Movies, Music, Pictures, iCloud Drive) —
+tashqariga yozilmaydi; `realpathSync` bilan symlink tekshiriladi. Indeks denylist: `.ssh`,
+`.gnupg`, `Keychains`, `.aws`, `.env`, brauzer profillari. `jarvisAutonomy`: `full` (standart,
+so‘ramaydi) | `safe` (danger’da so‘raydi) | `ask` | `suggest` (hech narsa qilmaydi).
+
+### 6.4 Prompt bloklari (`main.js` → `jarvisPromptBlock`)
+QOIDALAR → **MURAKKAB ISH** (reja → bajar+tekshir → xato bo‘lsa boshqa yo‘l → say_progress →
+bir xabarda bir necha ish → 1–3 jumla hisobot) → PREMIERE/AE → EKRAN → BRAUZER/GMAIL → RUXSAT →
+rejimga bog‘liq qism → HECH QACHON AYTILMAYDIGAN GAPLAR (“imkonim yo‘q”, “o‘zingiz qiling”,
+“qaysi ruxsatni xohlaysiz?”) → DASTUR NOMI (“premier”, “AE”, “fotoshop” → resolveApp).
+
+### 6.5 Ekran va brauzer
+Tartib: `focus_app` → `read_window` (accessibility, koordinata bilan) → ko‘rsatmasa
+`read_text_on_screen` (OCR) → `click`/`type_text`/`press_keys` → qayta o‘qib tekshir.
+Telegram/Qt/Electron ilovalari accessibility daraxtini bermaydi — faqat OCR. Chrome’da
+“Allow JavaScript from Apple Events” o‘chiq bo‘lsa `enable_browser_js` menyudan o‘zi yoqadi;
+bo‘lmasa `read_web_page` OCR’ga tushadi.
+
+### 6.6 Premiere Pro / After Effects ko‘prigi (`lib/mac-adobe.js`)
+Egasining o‘z CEP panellari (`~/Desktop/mcp premier pro/`): `bridge-pr/`, `bridge-ae/`.
+Protokol: `cmd/<id>.json` (.tmp + rename) → panel faylni o‘chirib ishga oladi →
+`res/<id>.json`; `heartbeat.json` bir necha soniyada yangilanadi. `adobe_do` o‘zi dasturni
+ochadi (nomni `/Applications` dan topadi), jarayonni kutadi, panel ochilmasa Window → Extensions →
+“PR MCP Bridge” / “AE MCP Bridge” ni System Events bilan bosadi (Premiere ~1–2 daqiqa).
+AE AppleScript `DoScript` qabul qiladi — panel shart emas; Premiere’da **faqat panel**.
+
+Premiere kesish: public DOM’da kesish yo‘q, faqat QE: `app.enableQE();
+qe.project.getActiveSequence().getVideoTrackAt(i).razor("HH:MM:SS:FF")`. Ticks: 254016000000/s.
+`premiere_cut({parts | at_seconds})` sinalgan retsept; `adobe_script` xatosi
+“X is not a function” bo‘lsa premiere_cut/enableQE’ga yo‘naltiradi.
+
+---
+
+## 7. Avtopilot (`lib/autopilot.js`)
+`autopilot` sozlamasi: ertalabki xulosa (08:30), kun davomida Telegram/Gmail kuzatuvi
+(har 60 daq, 09:00–21:00), kechqurungi yakun (21:00). Suhbat paytida ishlamaydi
+(`app:sessionState`). Bildirishnoma sifatida keladi; bosilsa ovoz bilan aytadi. Aytilganlarning
+izi (`told`) saqlanadi — takrorlamaydi; hech narsa topmasa jim. Uxlab qolgan Mac uchun 180 daq
+kechikishgacha baribir ishga tushadi. Ilova yopiq bo‘lsa ishlamaydi (tray’da qolishi kerak).
+
+---
+
+## 8. API xatolari — foydalanuvchiga tushunarli
+`lib/gemini.js explainError()` va `renderer/engines.js explainGemini()` (ikki nusxa bir xil, test
+tekshiradi): 402/“prepayment credits are depleted” → “Gemini hisobida kredit yo‘q — ai.studio/projects …”;
+API key invalid/401/403 → kalit noto‘g‘ri; 429/quota → limit. Billing/kalit muammosi sessiyani
+sabab bilan yakunlaydi (qayta ulanmaydi, zaxiraga o‘tmaydi), Sozlamalarni ochib kalit tagida
+“hisobni ochish” havolasini ko‘rsatadi. `gemini.testKey()` modellar ro‘yxatidan keyin 5 tokenli
+haqiqiy so‘rov yuboradi (ro‘yxat pulsiz loyihada ham ishlaydi — shu tufayli 1.12.0 gacha
+“Tekshirish” yolg‘on “Ishlayapti” derdi).
+
+Google Prepay: 2026-mart dan yangi akkauntlar faqat Prepay; AI Studio hamyoni Google Cloud
+billing’dan alohida, sinxron yo‘q. Kredit `aistudio.google.com/billing` → Buy credits.
+
+---
+
+## 9. Qadoqlash va yetkazish
+
+Build skriptlari loyiha ichida, `build/`:
+- `release.sh` — **bitta buyruq**: `sh build/release.sh 1.13.0 "Sarlavha"` → versiya, barcha
+  testlar, staging, asar, tekshiruv, `.pkg`, manba zip → `dist/`. Testlardan biri yiqilsa qadoq
+  yig‘ilmaydi.
+- `mkpkg-update.py` — yangilanish `.pkg` (preinstall + postinstall, pastda)
+- `mkpkg_proven.py` — sof Python xar + BOM + cpio yozuvchi (Xcode/pkgbuild shart emas)
+- `verify_asar.py` — asar ichida har bare `require` va har `dependencies` yozuvi bor-yo‘qligi
+- `mkpkg.py`, `verify_pkg.py` — to‘liq o‘rnatuvchi (Electron qobig‘i bilan) uchun, kamdan-kam
+
+Kerakli: `node`, `python3`, `npm i` (msedge-tts), `npm i -D @electron/asar playwright`
+(ikkisi dev — qadoqqa kirmaydi). Qo‘lda qilinadigan yo‘l (release.sh shuni qiladi):
+```
+1. package.json versiyasini oshir
+2. staging nusxa: assets lib main.js node_modules package-lock.json package.json preload.js renderer
+   (test/ va build/ KIRMAYDI, .DS_Store yo‘q, node_modules KIRADI)
+3. @electron/asar createPackage(staging, app.asar)
+4. python3 build/verify_asar.py app.asar       # o‘tmasa — yetkazma
+5. python3 build/mkpkg-update.py app.asar AI-Suhbat-X.pkg X "AI Suhbat X — sarlavha"
+6. manba zip (node_modules’siz, test va build bilan) → Desktop; eskisi _eski-qadoqlar/ ga
+```
+Sog‘lom qadoq ~1.2 MB; ~150 KB bo‘lsa node_modules tushib qolgan.
+
+Skriptlar (`mkpkg-update.py` ichida):
+- **preinstall**: ilovani yopadi (osascript quit → pkill → pkill -9, helper jarayonlar) — payload
+  tushishidan OLDIN. Sabab: ishlab turgan jarayon ostida bundle o‘zgarsa macOS 26 TCC ruxsatlarni
+  bekor qiladi (“har yangilashda qayta yoqish” muammosi shu edi).
+- **postinstall**: `app.asar` o‘rnida, bundle `codesign --identifier uz.abdulloh.aisuhbat` bilan
+  o‘z sertifikati (“AI Suhbat Imzo”, `imzo.keychain-db`) orqali imzolanadi (ad-hoc fallback),
+  keyin `launchctl asuser … open -a` bilan foydalanuvchi nomidan qayta ochiladi.
+  Designated requirement har buildda bir xil: `identifier "uz.abdulloh.aisuhbat" and certificate
+  leaf = H"daf800ec…"` — shuning uchun Accessibility/Screen Recording ruxsatlari saqlanadi.
+  Log: `/tmp/ai-suhbat-update.log`.
+
+Ruxsatlar (macOS 26, System Settings → Privacy → “Device Control and Data Access”):
+Accessibility (bosish/yozish/oyna o‘qish), Screen Recording (ekranni ko‘rish), Automation
+(dasturlarni boshqarish), Mikrofon. “Kompyuterim” paneli tekshiradi va kerakli oynani ochadi.
+Screen Recording tekshiruvi — haqiqiy skrinshot + OCR (4+ qator = ishlaydi).
+
+---
+
+## 10. Testlar
+`test/*.test.js` — 15 fayl, 413 tekshiruv. Yugurish: `node test/<fayl>`; UI testlari uchun
+`PW=<playwright node_modules yo‘li> node test/ui-engine.test.js`. Hammasi:
+```
+for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; done
+```
+| fayl | nima |
+|---|---|
+| adobe | ko‘prik protokoli (soxta panel), auto-ochish, retseptlar (mock Premiere DOM) |
+| audio | Mic zanjiri source→worklet→destination, resampling, playback |
+| autopilot | jadval, kechikish, takrorlamaslik, jim qolish |
+| billing | 402/kalit/limit izohlari, soxta Gemini serveri bilan testKey |
+| browser | Chrome vositalari, JS o‘chiq holat, OCR fallback |
+| claude | Messages API, tool sikli, caching, fallback, budjet |
+| complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
+| design | CSS shkalalar, panel tuzilmasi |
+| fixes | 1.9.2 dagi 58 bug regressiyalari |
+| jarvis | indeks, sandbox, resolveApp, prompt bloklari |
+| mac-tts, tts | ovoz manbalari, bo‘laklash, yopishqoq tanlov |
+| mac-ui | ekran vositalari, OCR skripti, ruxsat tekshiruvlari |
+| speech | SpeechGate + haqiqiy worklet sintetik signallarda |
+| ui-engine | Chromium’da haqiqiy index.html, stub ko‘prik: rejim tanlovi, kalit holatlari |
+
+UI ishi uslubi: `index.html` ni Chromium’da stub `window.hamdard` bilan ochib har panelni
+skrinshot qilish (ui-engine testidagi stub namuna). Ko‘r dizayn qilinmaydi.
+
+---
+
+## 11. Saboqlar (qayta qadam bosmaslik uchun)
+
+- **JXA skripti oxirgi ifoda qiymatini qaytaradi** — `function main(){}` yozib chaqirmaslik
+  natijani yo‘qotadi; skript `JSON.stringify(out)` bilan tugasin.
+- **`getUserMedia({sampleRate})` so‘rov, va’da emas** — 48 kHz garnitura 48 kHz beradi; Mic har
+  bo‘lakni dvigatel kutgan tezlikka resample qiladi. Playback konteksti pin’siz (24000 emas).
+- **Capture grafi chiqish qurilmasiga bog‘lanmasin** — `MediaStreamAudioDestinationNode`
+  ishlatiladi, `ctx.destination` emas (Jabra tanlanganda mikrofon o‘lgan edi).
+- **`store.js` da standart qiymatni o‘zgartirish egasiga yetmaydi** — settings.json eski
+  qiymatni saqlab turadi; `migrate()` ga bir martalik migratsiya kerak.
+- **Testlar manba daraxtida yuguradi, qadoq esa boshqa narsa** — `verify_asar.py` shart.
+- **Bir xil scope’da ikkita `function run()`** — ikkinchisi birinchisini jimgina yeydi (test bor).
+- **Pipeline’ni qayta yozganda zanjirni test qil, uchlarini emas** (1.7.6: `src.connect(node)`
+  tushib qolgan, hamma mikrofon jim).
+- **Gemini Live’ni tekshirish** uchun model nomlari `preview` — o‘zgaradi; 404 fallback bor.
+- **Premiere API’ni model o‘ylab topadi** — retseptlar (`adobe-recipes.js`) + xato izohi.
+- **System Events oyna sarlavhasi Accessibility orqali o‘qiladi**, Screen Recording emas —
+  ruxsat tekshiruvi haqiqiy skrinshot bilan bo‘lsin.
+- **device_bash (Cowork) Linux VM** — codesign/security yo‘q; Mac holatini AE ko‘prigining
+  `ae_exec` orqali ko‘rish mumkin (python3 ruxsatsiz, qolgani panelda tasdiq).
+
+---
+
+## 12. Keyin nimalar qilsa bo‘ladi (g‘oyalar, foydasi bo‘yicha)
+
+### Ovoz va quloq
+1. **Faqat egasining ovozi.** Hozir gate odam ovozini shovqindan ajratadi, lekin kim gapirganini
+   bilmaydi. Yo‘l: 20–30 s “ovoz namunasi” yozib MFCC/embedding o‘rtachasini `settings.json` da
+   saqlash (lokal), har segmentni cosine o‘xshashlik bilan solishtirish; past bo‘lsa e’tiborsiz.
+   Oddiy MFCC Node/worklet’da yoziladi, tashqi kutubxona shart emas. Mac’dan tashqariga chiqmaydi.
+2. **Uyg‘otuvchi so‘z** (“Suhbat”, “Jarvis”) — ilova doimo tinglab tursin, faqat so‘zdan keyin
+   sessiya ochsin. Lokal keyword spotting (kichik model yoki transkripsiyasiz band-energiya
+   namunasi). Hotkey ⌃⌥H ga qo‘shimcha.
+3. **Lokal transkripsiya** (whisper.cpp / Apple Speech `SFSpeechRecognizer` JXA orqali) —
+   Claude rejimi Gemini’siz, internetsiz, 402’siz ishlaydi. Apple Speech o‘zbekchani qo‘llamaydi,
+   whisper qo‘llaydi (`small`/`medium`, Apple Silicon’da tez). Bu eng katta mustaqillik qadami.
+4. **Oqimli TTS** — Edge TTS chunk’larini audio kelishi bilan o‘ynash (hozir bo‘lak to‘liq
+   sintez bo‘lib keyin o‘ynaydi). Birinchi so‘zgacha kechikish yana ~40% kamayadi.
+5. **Gapini bo‘lish (barge-in) claude-voice’da** — hozir javob o‘qilayotganda gapirsa to‘xtaydi,
+   lekin yangi turn eski turn bilan parallel ketishi mumkin (`busy`); navbatga olish kerak.
+
+### Aql va murakkab ishlar
+6. **Nazorat nuqtalari** — uzun ish (10+ qadam) o‘rtasida ilova/Premiere qayta ochilsa davom etsin:
+   rejani va bajarilgan qadamlarni `sessions/<id>.plan.json` ga yozib borish.
+7. **Retseptlar kutubxonasi** — tez-tez so‘raladigan montaj ishlari uchun tayyor zanjirlar
+   (“reelsga moslab kes”, “subtitr qo‘y”, “lower third”), `adobe-recipes.js` kabi sinalgan;
+   modelga bitta vosita sifatida ko‘rinsin.
+8. **Skrinshot farqi bilan tekshirish** — ekran ishidan oldin/keyin `see_screen`, o‘zgarmagan
+   bo‘lsa “bajarilmadi” deb hisoblash (hozir faqat matn o‘qish bilan tekshiradi).
+9. **Sarf hisobi** — Sozlamalarda bugungi/oylik token va taxminiy $ (Claude usage maydonlari
+   qaytadi; Gemini’da `usageMetadata`). 402 ni oldindan ko‘rish uchun.
+10. **Loyiha xotirasi** — har `.prproj`/papka uchun alohida yozuvlar (qaysi sequence, qanday
+    uslub, oxirgi holat) — `memory.json` ichida `projects: []`.
+
+### Jarvis / Mac
+11. **Shortcuts.app** — `run_shortcut` vositasi (`shortcuts run "nomi" -i`): egasi o‘zi yaratgan
+    har qanday avtomatlashtirish ovoz bilan chaqiriladi, kod yozmasdan.
+12. **Fayl indeksini jonli yangilash** — FSEvents (`fs.watch` roots ustida) bilan yangi fayl
+    darhol topiladi; hozir “O‘rgan” tugmasi yoki avtopilot vaqtida.
+13. **Telegram/Gmail’ni sana bo‘yicha qidirish** (“kecha Sanjar nima dedi”) — OCR bilan chat
+    bo‘ylab varaqlab to‘plash; Gmail’da `read_web_page` + search so‘rovi (`after:`/`before:`).
+14. **Oynalarni joylash** (“Premiere’ni chapga, Chrome’ni o‘ngga”) — `set bounds` AppleScript.
+15. **Buferxona tarixi** — oxirgi 20 nusxa, “uchinchi nusxani qo‘y”.
+
+### Montaj
+16. **Xom footage → qoralama** — papkani berib, `pr_import` + `premiere_cut` + sahna aniqlash
+    (`pr_detect_silence`/`pr_detect_scene_edits` ko‘prikda bor) bilan rough cut; montaj
+    avtopiloti loyihasi bilan birlashtirish.
+17. **Subtitr** — transkripsiya (Gemini yoki whisper) → `pr_add_captions`; ko‘prikda bor.
+18. **Eksport nazorati** — `pr_export` dan keyin faylni `ffprobe` bilan tekshirish (davomiylik,
+    bitrate) va sifat pasaymaganini tasdiqlash (qoida 3).
+19. **Panelni o‘zi o‘rnatish** — bridge CEP paneli yo‘q Mac’da `.pkg` ichidan nusxa ko‘chirish.
+
+### Avtopilot
+20. Uchrashuvdan 10 daqiqa oldin brifing (Kalendar + oxirgi yozishmalar).
+21. Xotiradagi `followUps` muddati kelganda eslatish.
+22. Haftalik hisobot (nima qilindi, qancha suhbat, qancha montaj ishi) — bildirishnoma.
+23. Papka kuzatuvi: yangi footage tushsa “montaj qilaymi?” — bitta bosish bilan boshlash.
+
+### Dizayn / UX
+24. **Mini rejim** — menyu paneli ostida kichik oyna (shar + holat + kirish), asosiy oyna shart emas.
+25. **Birinchi ishga tushirish ro‘yxati** — kalitlar → ruxsatlar → ko‘prik panellari → mikrofon
+    sinovi, har biri yashil/qizil.
+26. **Jonli gate ko‘rsatkichi** — shar atrofida “ovoz/shovqin” halqasi (gate nima deyotganini
+    ko‘rish, sozlashda foydali).
+27. **Sozlamalarda qidiruv** va yorug‘ mavzu (`prefers-color-scheme`).
+28. **Klaviatura bilan to‘liq boshqaruv** (Esc panel yopadi, ⌘, sozlamalar, ⌘K yozish).
+
+### Texnik
+29. **Yangilanishni o‘zi topish** — Desktop’dagi yangi `.pkg` yoki belgilangan URL’ni tekshirib
+    “1.13.0 bor, o‘rnataymi?” — bitta bosish (`open` pkg).
+30. **Apple Developer ID bilan imzo + notarizatsiya** ($99/yil) — TCC bilan bog‘liq barcha
+    ishqalanish yo‘qoladi, Gatekeeper ogohlantirmaydi. Hozirgi o‘z sertifikati ishlaydi, lekin
+    “tasdiqlanmagan dasturchi” qoladi.
+31. **Electron qobig‘ini yangilash** — hozirgi bundle 1.0 dan qolgan; yangi `mkpkg.py` to‘liq
+    o‘rnatuvchi kerak bo‘ladi (Electron versiyasi, arm64+x64).
+32. **Crash hisobot** — `process.on('uncaughtException')` → log + keyingi ochilishda “oxirgi
+    safar xato bo‘ldi, jurnalni ko‘rasizmi?”.
+33. **`settings.json` dagi kalitlarni macOS Keychain’da saqlash** (`security add-generic-password`
+    JXA orqali) — fayl o‘qilsa ham kalit chiqmaydi. Terminal talab qilmaydi.
+
+---
+
+## 13. Claude Code bilan ishlash tartibi (tavsiya)
+
+1. Manba: `ai-suhbat-manba-<versiya>.zip` ni ochib, ichida `npm install` (faqat `msedge-tts`),
+   keyin `npm i -D @electron/asar playwright` (qadoq va UI testlari uchun). `PW` ko‘rsatilmasa
+   `release.sh` loyihaning `node_modules` ini oladi.
+2. O‘zgarishdan oldin tegishli testni yugur; o‘zgarishdan keyin hammasini
+   (`for t in test/*.test.js; do node "$t" | tail -1; done`).
+3. Yangi xatti-harakat = yangi test (`test/<mavzu>.test.js`, boshqalar namuna).
+4. `store.js` standartini o‘zgartirsang — `migrate()` ga bir martalik migratsiya.
+5. Prompt matnini o‘zgartirsang — `jarvisPromptBlock` testlari (`jarvis`, `mac-ui`, `complex`,
+   `adobe`, `browser`) kalit so‘zlarni tekshiradi; ularni ham yangila.
+6. Qadoq: `sh build/release.sh <versiya> "<sarlavha>"` (bo‘lim 9); `verify_asar.py` o‘tmasa yetkazma.
+7. Yetkazish: `dist/` dagi `.pkg` + manba zip → Desktop; eskisini `_eski-qadoqlar/` ga.
+   O‘rnatish: `.pkg` ni ikki marta bosish — ilova o‘zi yopiladi, yangilanadi, qayta ochiladi.
+8. Egasi bilan muloqot o‘zbek tilida; javob qisqa, natija birinchi.
+
+---
+
+## 14. Versiyalar (qisqa)
+
+1.0 Gemini Live · 1.1 kayfiyat/persona/chip (keyin olib tashlandi) · 1.2 tray, eslatma, tarix,
+qurilmalar · 1.3 AI Suhbat nomi, o‘yinlar (olib tashlandi) · 1.4 OpenAI (olib tashlandi) ·
+1.5 Claude dvigatellari · 1.6 Jarvis 1-bosqich (fayl/dastur/macOS, 30 vosita) · 1.7.x ekran
+boshqaruvi, OCR, ruxsat tekshiruvlari, audio qurilma tuzatishlari, dizayn · 1.8.x Chrome/Gmail,
+“boshqa yo‘lni sina” · 1.9.x soddalashtirilgan asosiy ekran, mute, avtopilot, 58 bug, verify_asar,
+kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, resolveApp, koreycha
+transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
+olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
+402/kalit izohi, haqiqiy kalit testi.

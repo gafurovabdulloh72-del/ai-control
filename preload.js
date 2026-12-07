@@ -1,0 +1,88 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('hamdard', {
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    set: (patch) => ipcRenderer.invoke('settings:set', patch),
+  },
+  log: {
+    // send, not invoke: writing a log line should never make the UI wait on the main process
+    write: (level, msg) => ipcRenderer.send('log:write', { level, msg }),
+    open: () => ipcRenderer.invoke('log:open'),
+    tail: () => ipcRenderer.invoke('log:tail'),
+  },
+  memory: {
+    get: () => ipcRenderer.invoke('memory:get'),
+    set: (mem) => ipcRenderer.invoke('memory:set', mem),
+    deleteFact: (id) => ipcRenderer.invoke('memory:deleteFact', id),
+    addFact: (text) => ipcRenderer.invoke('memory:addFact', text),
+    deletePerson: (id) => ipcRenderer.invoke('memory:deletePerson', id),
+    doneFollowUp: (id) => ipcRenderer.invoke('memory:doneFollowUp', id),
+    addFollowUp: (text) => ipcRenderer.invoke('memory:addFollowUp', text),
+    clear: () => ipcRenderer.invoke('memory:clear'),
+    exportFile: () => ipcRenderer.invoke('memory:export'),
+    importFile: () => ipcRenderer.invoke('memory:import'),
+    learn: (transcript, mode, extra) => ipcRenderer.invoke('memory:learn', { transcript, mode, ...(extra || {}) }),
+  },
+  sessions: {
+    list: () => ipcRenderer.invoke('sessions:list'),
+    get: (id) => ipcRenderer.invoke('sessions:get', id),
+    remove: (id) => ipcRenderer.invoke('sessions:remove', id),
+    exportTxt: (id) => ipcRenderer.invoke('sessions:exportTxt', id),
+    relearn: (id) => ipcRenderer.invoke('sessions:relearn', id),
+  },
+  gemini: {
+    listModels: () => ipcRenderer.invoke('gemini:listModels'),
+    testKey: (apiKey) => ipcRenderer.invoke('gemini:testKey', apiKey),
+    chatAudio: (wavBase64, history, text) => ipcRenderer.invoke('gemini:chatAudio', { wavBase64, history, text }),
+    liveSystemPrompt: (engine) => ipcRenderer.invoke('gemini:liveSystemPrompt', { engine }),
+    ttsPreview: (voice) => ipcRenderer.invoke('gemini:ttsPreview', { voice }),
+  },
+  claude: {
+    testKey: (key, model) => ipcRenderer.invoke('claude:testKey', { key, model }),
+    listModels: (key) => ipcRenderer.invoke('claude:listModels', key),
+    // same signature as gemini.chatAudio so the backup engine can call either
+    turn: (wavBase64, history, text) => ipcRenderer.invoke('claude:turn', { wavBase64, history, text }),
+  },
+  jarvis: {
+    status: () => ipcRenderer.invoke('jarvis:status'),
+    scan: () => ipcRenderer.invoke('jarvis:scan'),
+    cancelScan: () => ipcRenderer.invoke('jarvis:cancelScan'),
+    search: (query, kind, limit) => ipcRenderer.invoke('jarvis:search', { query, kind, limit }),
+    permissions: (opts) => ipcRenderer.invoke('jarvis:permissions', opts),
+    openPane: (which) => ipcRenderer.invoke('jarvis:openPane', which),
+    requestScreen: () => ipcRenderer.invoke('jarvis:requestScreen'),
+    signature: () => ipcRenderer.invoke('jarvis:signature'),
+    relaunch: () => ipcRenderer.invoke('jarvis:relaunch'),
+    pickFolder: () => ipcRenderer.invoke('jarvis:pickFolder'),
+    runTool: (name, args) => ipcRenderer.invoke('jarvis:runTool', { name, args }),
+    selfTest: () => ipcRenderer.invoke('jarvis:selfTest'),
+    tools: () => ipcRenderer.invoke('jarvis:tools'),
+    confirmReply: (id, ok) => ipcRenderer.invoke('jarvis:confirmReply', { id, ok }),
+  },
+  tts: {
+    speak: (text, lang) => ipcRenderer.invoke('tts:speak', { text, lang }),
+    preview: (voice, lang, source) => ipcRenderer.invoke('tts:preview', { voice, lang, source }),
+    macVoices: () => ipcRenderer.invoke('tts:macVoices'),
+    active: () => ipcRenderer.invoke('tts:active'),
+    openVoiceSettings: () => ipcRenderer.invoke('tts:openVoiceSettings'),
+    diagnose: () => ipcRenderer.invoke('tts:diagnose'),
+  },
+  app: {
+    info: () => ipcRenderer.invoke('app:info'),
+    openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+    openUserData: () => ipcRenderer.invoke('app:openUserData'),
+    testNotification: () => ipcRenderer.invoke('app:testNotification'),
+    sessionState: (live) => ipcRenderer.invoke('app:sessionState', live),
+  },
+  autopilot: {
+    status: () => ipcRenderer.invoke('autopilot:status'),
+    set: (patch) => ipcRenderer.invoke('autopilot:set', patch),
+    runNow: (kind) => ipcRenderer.invoke('autopilot:runNow', kind),
+  },
+  // main -> renderer events: 'hamdard:start' | 'hamdard:toggle' | 'hamdard:openSettings' | 'hamdard:reminder'
+  on: (channel, fn) => {
+    if (!/^hamdard:/.test(channel)) return;
+    ipcRenderer.on(channel, (_e, payload) => fn(payload));
+  },
+});

@@ -1,0 +1,539 @@
+/* AI Suhbat — conversation engines.
+   - LiveSession: Gemini Live over WebSocket. Audio-out mode (speech-to-speech) or text-out "hybrid"
+     mode (Live listens and thinks in real time, Edge TTS speaks with native Uzbek voices).
+   - BackupSession: recorded turns -> Gemini generateContent (or Claude via `brain`) -> Edge TTS.
+   UI-agnostic: everything (player, api, status callbacks) is injected via `ctx` so it can be unit-tested in Node. */
+(function (root) {
+  'use strict';
+
+  const LIVE_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+
+  // ---------- helpers ----------
+  function b64FromBuffer(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function bufferFromB64(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  function encodeWav(chunks, sampleRate) {
+    let total = 0; for (const c of chunks) total += c.byteLength;
+    const buf = new ArrayBuffer(44 + total);
+    const v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + total, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, total, true);
+    let o = 44; const u8 = new Uint8Array(buf);
+    for (const c of chunks) { u8.set(new Uint8Array(c), o); o += c.byteLength; }
+    return buf;
+  }
+
+  // Rough language detection for a sentence (uz vs en) so the right Edge voice is used.
+  const UZ_WORDS = /(^|[\s,.!?])(va|bilan|uchun|men|sen|siz|biz|bu|shu|ham|lekin|ammo|yaxshi|nima|qanday|qachon|nega|emas|deb|ha|yo‘q|yoq|juda|hozir|bugun|kecha|ertaga|bo‘ldi|boldi|bo‘lsa|qil\w*|kel\w*|ket\w*|ish\w*|kun|odam|gap\w*|ayt\w*|esh\w*|xo‘p|mayli|albatta|tushun\w*|kerak|mumkin)(?=$|[\s,.!?])/gi;
+  const EN_WORDS = /(^|[\s,.!?])(the|and|you|your|that|this|with|what|how|are|is|it|to|of|for|not|but|have|just|really|okay|ok|feel|about|i|i'm|it's|let's|we|can|will|would|there|here|good|sounds|like)(?=$|[\s,.!?])/gi;
+  function detectLang(text, fallback = 'uz') {
+    const t = String(text || '');
+    if (/[‘’ʻ']/.test(t) && /(o[‘’ʻ']|g[‘’ʻ'])/i.test(t)) return 'uz';
+    const uz = (t.match(UZ_WORDS) || []).length;
+    const en = (t.match(EN_WORDS) || []).length;
+    if (uz === 0 && en === 0) return fallback;
+    return en > uz ? 'en' : 'uz';
+  }
+
+  // Splits streamed text into speakable sentences. Returns { sentences, rest }.
+  function splitSentences(buffer) {
+    const sentences = [];
+    let rest = buffer;
+    const re = /[^.!?…]*[.!?…]+["’”)]?\s+/g;
+    let m, last = 0;
+    while ((m = re.exec(rest)) !== null) { sentences.push(m[0].trim()); last = re.lastIndex; }
+    rest = rest.slice(last);
+    if (rest.length > 180) { // long run without punctuation: cut at last comma/space to keep latency down
+      const cut = Math.max(rest.lastIndexOf(', '), rest.lastIndexOf(' '));
+      if (cut > 60) { sentences.push(rest.slice(0, cut + 1).trim()); rest = rest.slice(cut + 1); }
+    }
+    return { sentences: sentences.filter(Boolean), rest };
+  }
+
+  /**
+   * Break a finished reply into pieces worth synthesising separately.
+   * Short replies stay whole; longer ones get a small first piece (it decides how long he
+   * waits) and bigger later ones (fewer seams, and they synthesise while earlier audio plays).
+   */
+  /**
+   * Google's billing, key and quota errors in his own words. The Live socket only hands us a
+   * close reason, so the renderer needs its own copy of lib/gemini.js explainError().
+   * Returns { kind, text } or null.
+   */
+  function explainGemini(reason) {
+    const r = String(reason || '');
+    if (/\b402\b|prepayment|credits are depleted|billing/i.test(r)) {
+      return { kind: 'billing', text: 'Gemini hisobida kredit yo‘q — ai.studio/projects sahifasida AYNAN shu kalit tegishli loyihaga pul qo‘shing (to‘lov boshqa loyihaga tushgan bo‘lishi mumkin)' };
+    }
+    if (/api key not valid|api_key_invalid|unauthenticated|\b401\b|\b403\b|permission_denied|api key/i.test(r)) {
+      return { kind: 'key', text: 'Gemini kaliti noto‘g‘ri yoki o‘chirilgan — Sozlamalarda yangi kalit kiriting' };
+    }
+    if (/\b429\b|resource_exhausted|quota|rate limit/i.test(r)) {
+      return { kind: 'quota', text: 'Gemini limiti tugadi — bir oz kuting yoki hisobga pul qo‘shing' };
+    }
+    return null;
+  }
+
+  function speakChunks(text, { first = 140, later = 320 } = {}) {
+    const t = String(text || '').trim();
+    if (t.length <= first) return [t];
+    const { sentences, rest } = splitSentences(t + ' ');
+    const parts = rest.trim() ? sentences.concat(rest.trim()) : sentences;
+    if (parts.length < 2) return [t];
+    const out = [];
+    for (const p of parts) {
+      const limit = out.length <= 1 ? first : later;   // the limit belongs to the chunk being EXTENDED
+      const cur = out.length ? out[out.length - 1] : null;
+      if (cur !== null && cur.length + p.length + 1 <= limit) out[out.length - 1] = cur + ' ' + p;
+      else out.push(p);
+    }
+    return out;
+  }
+
+  // Did the user say goodbye? (conservative: only explicit farewells)
+  const FAREWELL = /(^|[\s,.!?])(xayr|hayr|ko[‘’ʻ']?rishguncha|yaxshi qol(ing)?|bugunga (bo[‘’ʻ']?ldi|shu|yetadi|yetarli)|bo[‘’ʻ']?ldi bugunga|shu bilan bo[‘’ʻ']?ldi|rahmat,? bo[‘’ʻ']?ldi|bye|goodbye|good ?night|see you|talk (to you )?later|gotta go|that[’']?s all for today)(?=$|[\s,.!?])/i;
+  function isFarewell(text) { return FAREWELL.test(String(text || '').replace(/[`´]/g, '‘')); }
+
+  // ---------- Gemini Live session ----------
+  // opts: { apiKey, model, fallbackModel, voice, systemPrompt, textOut, language, autoEnd, tools }
+  // ctx:  { player, api, settings(), pushTranscript(role,text), caption(role,text,partial), captionSys(text),
+  //         setStatus(text,hint), setOrb(state), toast(msg,kind), onFatal(), checkKey()?, onToolCall?, WebSocket? }
+  class LiveSession {
+    constructor(opts, ctx) {
+      this.o = opts; this.c = ctx;
+      this.ws = null; this.ready = false; this.active = true; this.closing = false;
+      this.handle = null; this.reconnects = 0; this.triedFallback = false;
+      this.pendingUser = ''; this.pendingAi = ''; this.aiStarted = false;
+      this.model = opts.model;
+      this.transcript = [];
+      // hybrid (text-out) state
+      this.textBuf = ''; this.ttsQueue = []; this.ttsBusy = false; this.ttsGen = 0;
+      // barge-in detection for hybrid mode
+      this.loudChunks = 0; this.lastBargeIn = 0;
+      this.everReady = false; this.farewell = false;
+      // Noise gate: what is not his voice goes to the server as silence (see sendAudio).
+      this.silence = null; this.sentFrames = 0;
+    }
+    buildSetup() {
+      const gen = { responseModalities: [this.o.textOut ? 'TEXT' : 'AUDIO'] };
+      if (!this.o.textOut) gen.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.o.voice } } };
+      const setup = {
+        model: `models/${this.model}`,
+        generationConfig: gen,
+        systemInstruction: { parts: [{ text: this.o.systemPrompt }] },
+        realtimeInputConfig: {
+          automaticActivityDetection: { disabled: false, silenceDurationMs: 700, prefixPaddingMs: 60 },
+        },
+        inputAudioTranscription: {},
+        contextWindowCompression: { slidingWindow: {} },
+        sessionResumption: this.handle ? { handle: this.handle } : {},
+      };
+      if (!this.o.textOut) setup.outputAudioTranscription = {};
+      if (Array.isArray(this.o.tools) && this.o.tools.length) setup.tools = [{ functionDeclarations: this.o.tools }];
+      return setup;
+    }
+    connect() {
+      this.ready = false;
+      const WS = this.c.WebSocket || root.WebSocket;
+      const ws = new WS(`${LIVE_URL}?key=${encodeURIComponent(this.o.apiKey)}`);
+      this.ws = ws;
+      ws.onopen = () => ws.send(JSON.stringify({ setup: this.buildSetup() }));
+      ws.onmessage = async (ev) => {
+        let text = ev.data;
+        if (typeof Blob !== 'undefined' && text instanceof Blob) text = await text.text();
+        else if (text instanceof ArrayBuffer) text = new TextDecoder().decode(text);
+        else if (typeof text !== 'string' && text && text.toString) text = text.toString();
+        let msg; try { msg = JSON.parse(text); } catch (_) { return; }
+        if (this.ws === ws) this.handleMessage(msg);
+      };
+      ws.onerror = () => {};
+      ws.onclose = (ev) => this.onClose(ws, ev || {});
+    }
+    async onClose(ws, ev) {
+      if (this.ws !== ws) return;
+      this.ws = null; this.ready = false;
+      if (!this.active || this.closing) return;
+      const reason = (ev.reason || '').toString();
+      if (!reason && this.reconnects === 0 && !this.triedFallback && this.c.checkKey) {
+        try {
+          const r = await this.c.checkKey();
+          if (!this.active) return;
+          if (r && r.ok === false) { this.c.toast('API kalit ishlamadi: ' + (r.error || ''), 'err'); this.c.onFatal(); return; }
+        } catch (_) {}
+      }
+      if (/not found|not supported|invalid argument|unsupported|does not exist/i.test(reason)
+          && !this.triedFallback && this.o.fallbackModel && this.o.fallbackModel !== this.model) {
+        this.triedFallback = true; this.model = this.o.fallbackModel; this.handle = null;
+        this.c.captionSys(`Model almashtirildi: ${this.model}`);
+        this.c.setStatus('Qayta ulanmoqda…'); this.c.setOrb('connecting');
+        setTimeout(() => this.active && this.connect(), 300);
+        return;
+      }
+      // No credit or a dead key: reconnecting and the backup engine would hit the same wall,
+      // so stop here with the cause, not after three retries and a second failure.
+      const why = explainGemini(reason);
+      if ((why && why.kind !== 'quota') || (ev.code === 1008 && /key/i.test(reason))) {
+        this.c.onAccountProblem ? this.c.onAccountProblem(why || { kind: 'key', text: `Aloqa yopildi: ${reason}` }, reason)
+          : (this.c.toast(why ? why.text : `Aloqa yopildi: ${reason}`, 'err'), this.c.onFatal());
+        return;
+      }
+      if (/quota|exceeded|resource_exhausted|rate limit|unavailable|overloaded/i.test(reason) && !this.everReady && this.c.onLiveUnavailable) {
+        this.active = false; this.closing = true;
+        this.c.onLiveUnavailable(reason);
+        return;
+      }
+      if (this.reconnects < 3) {
+        this.reconnects++;
+        this.c.setStatus('Aloqa uzildi, qayta ulanmoqda…'); this.c.setOrb('connecting');
+        setTimeout(() => this.active && this.connect(), 800 * this.reconnects);
+        return;
+      }
+      if (!this.everReady && this.c.onLiveUnavailable) {
+        this.active = false; this.closing = true;
+        this.c.onLiveUnavailable(reason || `kod ${ev.code}`);
+        return;
+      }
+      this.c.toast(reason ? `Aloqa yopildi: ${reason}` : `Aloqa yopildi (kod ${ev.code})`, 'err');
+      this.c.onFatal();
+    }
+    idleStatus() { this.c.setStatus('Tinglayapman…', 'Gapiravering — gapini bo‘lsangiz ham bo‘ladi'); }
+    async handleMessage(m) {
+      if (m.setupComplete) {
+        this.ready = true; this.everReady = true; this.reconnects = 0;
+        this.idleStatus(); this.c.setOrb('listening');
+        return;
+      }
+      if (m.sessionResumptionUpdate) {
+        const u = m.sessionResumptionUpdate;
+        if (u.resumable && u.newHandle) this.handle = u.newHandle;
+        return;
+      }
+      if (m.goAway) { this.c.captionSys('Server sessiyani yangilamoqda…'); return; }
+      if (m.toolCall && Array.isArray(m.toolCall.functionCalls)) {
+        const responses = [];
+        for (const fc of m.toolCall.functionCalls) {
+          let response;
+          try { response = this.c.onToolCall ? await this.c.onToolCall(fc.name, fc.args || {}) : { ok: false, error: 'no handler' }; }
+          catch (e) { response = { ok: false, error: e.message }; }
+          responses.push({ id: fc.id, name: fc.name, response: response || { ok: true } });
+        }
+        if (!this.active) return;
+        this.send({ toolResponse: { functionResponses: responses } });
+        return;
+      }
+      if (m.toolCallCancellation) return;
+      if (m.error) { this.c.toast('Server xatosi: ' + (m.error.message || JSON.stringify(m.error)), 'err'); return; }
+      const sc = m.serverContent;
+      if (!sc) return;
+      const showCaptions = !!this.c.settings().showCaptions;
+      if (sc.interrupted) {
+        this.farewell = false;
+        this.stopSpeaking();
+        if (this.pendingAi) this.pushAi(this.pendingAi + ' …');
+        this.pendingAi = ''; this.textBuf = ''; this.aiStarted = false;
+        this.c.setOrb('listening'); this.c.setStatus('Tinglayapman…');
+        return;
+      }
+      if (sc.inputTranscription && sc.inputTranscription.text) {
+        if (this.aiStarted && this.pendingAi) { this.pushAi(this.pendingAi); this.pendingAi = ''; this.textBuf = ''; this.aiStarted = false; }
+        if (this.o.textOut && this.c.player.playing && !this.pendingUser) this.bargeIn();
+        this.pendingUser += sc.inputTranscription.text;
+        if (showCaptions) this.c.caption('user', this.pendingUser, true);
+      }
+      if (sc.outputTranscription && sc.outputTranscription.text) {
+        this.flushUser();
+        this.pendingAi += sc.outputTranscription.text;
+        this.aiStarted = true;
+        if (showCaptions) this.c.caption('ai', this.pendingAi, true);
+      }
+      const parts = sc.modelTurn && sc.modelTurn.parts;
+      if (parts) {
+        this.flushUser();
+        this.aiStarted = true;
+        for (const p of parts) {
+          if (p.inlineData && p.inlineData.data) {
+            const rateM = /rate=(\d+)/.exec(p.inlineData.mimeType || '');
+            this.c.player.playPCM16(bufferFromB64(p.inlineData.data), rateM ? parseInt(rateM[1], 10) : 24000);
+          }
+          if (this.o.textOut && typeof p.text === 'string' && p.text) {
+            this.pendingAi += p.text;
+            this.textBuf += p.text;
+            if (showCaptions) this.c.caption('ai', this.pendingAi, true);
+            const { sentences, rest } = splitSentences(this.textBuf);
+            this.textBuf = rest;
+            for (const s of sentences) this.enqueueTts(s);
+          }
+        }
+      }
+      if (sc.turnComplete) {
+        if (this.o.textOut && this.textBuf.trim()) { this.enqueueTts(this.textBuf.trim()); this.textBuf = ''; }
+        if (this.pendingAi) this.pushAi(this.pendingAi);
+        this.pendingAi = ''; this.aiStarted = false;
+        if (this.farewell && this.c.onFarewell) { this.farewell = false; this.c.onFarewell(); }
+      }
+    }
+    // ---- transcript ----
+    flushUser() {
+      const t = this.pendingUser.trim();
+      if (t) {
+        this.transcript.push({ role: 'user', text: t });
+        this.c.pushTranscript('user', t);
+        if (this.c.settings().showCaptions) this.c.caption('user', t, false);
+        if (this.o.autoEnd && isFarewell(t)) this.farewell = true;
+      }
+      this.pendingUser = '';
+    }
+    pushAi(text) {
+      const t = text.trim();
+      if (!t) return;
+      this.transcript.push({ role: 'ai', text: t });
+      this.c.pushTranscript('ai', t);
+      if (this.c.settings().showCaptions) this.c.caption('ai', t, false);
+    }
+    // ---- hybrid: TTS queue ----
+    enqueueTts(sentence) {
+      if (!sentence) return;
+      this.ttsQueue.push({ text: sentence, gen: this.ttsGen });
+      this.pumpTts();
+    }
+    async pumpTts() {
+      if (this.ttsBusy) return;
+      this.ttsBusy = true;
+      try {
+        while (this.ttsQueue.length && this.active) {
+          const item = this.ttsQueue.shift();
+          if (item.gen !== this.ttsGen) continue;
+          const forced = this.o.language === 'uz' || this.o.language === 'en' ? this.o.language : null;
+          const lang = forced || detectLang(item.text, 'uz');
+          let r;
+          try { r = await this.c.api.tts.speak(item.text, lang); }
+          catch (e) { r = { ok: false, error: e.message }; }
+          if (item.gen !== this.ttsGen || !this.active) continue;
+          if (!r || !r.ok) { this.c.toast('Ovoz xatosi: ' + ((r && r.error) || ''), 'err'); continue; }
+          await this.c.player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+        }
+      } finally { this.ttsBusy = false; }
+    }
+    get speakingPending() { return this.ttsBusy || this.ttsQueue.length > 0; }
+    /** Agent's mid-task note: hybrid speaks it through the Edge queue; Live voice shows it only. */
+    sayProgress(text) {
+      const t = String(text || '').trim();
+      if (!t || !this.active) return;
+      if (this.c.settings().showCaptions) this.c.caption('ai', t, false);
+      if (this.o.textOut) this.enqueueTts(t);
+    }
+    stopSpeaking() {
+      this.ttsGen++; this.ttsQueue = [];
+      this.c.player.stop();
+    }
+    bargeIn() {
+      const now = Date.now();
+      if (now - this.lastBargeIn < 1500) return;
+      this.lastBargeIn = now;
+      this.stopSpeaking();
+      this.c.setOrb('listening'); this.c.setStatus('Tinglayapman…');
+    }
+    /** Hybrid barge-in: his voice (not the room) over Edge TTS playback. */
+    noteSpeech(speaking) {
+      if (!this.o.textOut) return;
+      if (this.c.player.playing && speaking) { if (++this.loudChunks >= 2) { this.loudChunks = 0; this.bargeIn(); } }
+      else this.loudChunks = 0;
+    }
+    // ---- outbound ----
+    send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
+    sendText(text) { this.send({ realtimeInput: { text } }); }
+    /**
+     * Audio to the server. Frames that are not his voice go as silence of the same length.
+     *
+     * The server runs its own voice detection on what it receives. Sending the room unfiltered
+     * meant a fan or a passing car counted as him starting to talk: the reply was cut off
+     * mid-sentence and the assistant "went quiet". The stream stays continuous — the server
+     * sees a normal, quiet microphone instead of a noisy one.
+     */
+    sendAudio(pcmBuffer, speaking = true) {
+      if (!this.ready) return;
+      let buf = pcmBuffer;
+      if (!speaking) {
+        if (!this.silence || this.silence.byteLength !== pcmBuffer.byteLength) this.silence = new ArrayBuffer(pcmBuffer.byteLength);
+        buf = this.silence;
+      }
+      this.sentFrames++;
+      this.send({ realtimeInput: { audio: { data: b64FromBuffer(buf), mimeType: 'audio/pcm;rate=16000' } } });
+    }
+    // typed message from the user
+    sendTypedText(text) {
+      const t = String(text || '').trim();
+      if (!t || !this.ready) return false;
+      this.stopSpeaking();
+      this.flushUser();
+      this.transcript.push({ role: 'user', text: t });
+      this.c.pushTranscript('user', t);
+      if (this.c.settings().showCaptions) this.c.caption('user', t, false);
+      if (this.o.autoEnd && isFarewell(t)) this.farewell = true;
+      this.sendText(t);
+      return true;
+    }
+    close() {
+      this.active = false; this.closing = true;
+      this.ttsGen++; this.ttsQueue = [];
+      this.flushUser();
+      if (this.pendingAi) this.pushAi(this.pendingAi);
+      this.pendingAi = ''; this.textBuf = '';
+      try { this.ws && this.ws.close(1000); } catch (_) {}
+      this.ws = null;
+    }
+  }
+
+  // ---------- Backup engine (recorded turn -> brain -> Edge TTS) ----------
+  // opts: { silenceMs, autoEnd, brain? }   brain(wavBase64, history, text) -> { ok, userSaid, lang, reply, ... }
+  class BackupSession {
+    constructor(opts, ctx) {
+      this.o = opts; this.c = ctx;
+      this.active = true; this.busy = false; this.recording = false;
+      this.rec = []; this.pre = []; this.recMs = 0; this.quietMs = 0; this.voicedMs = 0;
+      this.history = [];
+    }
+    idleStatus() { this.c.setStatus('Tinglayapman…', 'Gapiravering; jim bo‘lsangiz javob beradi'); }
+    brain(wavBase64, history, text) {
+      const f = this.o.brain || ((w, h, t) => this.c.api.gemini.chatAudio(w, h, t));
+      return f(wavBase64, history, text);
+    }
+    async start() {
+      // He speaks first; there is nothing to do until he does. `busy` must still end false —
+      // an early return from inside a try once left it stuck on and the engine could neither
+      // hear nor be typed to.
+      this.busy = false;
+      if (this.active) { this.c.setOrb('listening'); this.idleStatus(); }
+    }
+    /**
+     * One 100 ms frame with the gate's verdict. Recording follows `speaking`, which already
+     * carries the noise floor and the hysteresis, so the room cannot hold a turn open.
+     */
+    onChunk({ pcm, speaking, started, ended }) {
+      if (!this.active) return;
+      if (!this.recording) {
+        this.pre.push(pcm); if (this.pre.length > 3) this.pre.shift();
+        if (started || (speaking && !this.recording)) {
+          if (this.busy && !this.c.player.playing) return;   // still answering, and he is not talking over it
+          if (this.c.player.playing) this.c.player.stop();   // talking over the reply: let him
+          this.recording = true; this.rec = this.pre.slice(); this.pre = [];
+          this.recMs = this.rec.length * 100;
+          this.c.setOrb('recording'); this.c.setStatus('Eshityapman…');
+        }
+        return;
+      }
+      this.rec.push(pcm); this.recMs += 100;
+      if (ended || !speaking) {
+        this.recording = false;
+        const chunks = this.rec; this.rec = [];
+        if (this.recMs >= 400) this.process(chunks);
+        else { this.c.setOrb('listening'); this.idleStatus(); }
+      }
+    }
+    async process(chunks) {
+      if (!this.active) return;
+      this.busy = true;
+      this.c.setOrb('thinking'); this.c.setStatus('O‘ylayapti…');
+      try {
+        const wav = encodeWav(chunks, 16000);
+        const r = await this.brain(b64FromBuffer(wav), this.history, null);
+        if (!this.active) return;
+        if (!r.ok) { if (!r.silent) this.fail(r.error); return; }
+        if (r.userSaid) {
+          this.c.pushTranscript('user', r.userSaid);
+          this.history.push({ role: 'user', text: r.userSaid });
+          if (this.c.settings().showCaptions) this.c.caption('user', r.userSaid, false);
+        }
+        const bye = this.o.autoEnd && isFarewell(r.userSaid);
+        await this.speak(r.reply, r.lang);
+        if (bye && this.active && this.c.onFarewell) this.c.onFarewell();
+      } catch (e) {
+        this.c.toast(e.message, 'err');
+      } finally {
+        this.busy = false;
+        if (this.active) { this.c.setOrb('listening'); this.idleStatus(); }
+      }
+    }
+    /** A failed turn: a money or key problem ends the session with its cause; anything else is a toast. */
+    fail(error) {
+      const why = explainGemini(error);
+      if (why && why.kind !== 'quota' && this.c.onAccountProblem) { this.c.onAccountProblem(why, error); return; }
+      this.c.toast(error || 'Xatolik', 'err');
+    }
+    async sendTypedText(text) {
+      const t = String(text || '').trim();
+      if (!t || !this.active || this.busy) return false;
+      this.c.player.stop();
+      this.c.pushTranscript('user', t);
+      this.history.push({ role: 'user', text: t });
+      if (this.c.settings().showCaptions) this.c.caption('user', t, false);
+      this.busy = true; this.c.setOrb('thinking'); this.c.setStatus('O‘ylayapti…');
+      try {
+        const r = await this.brain(null, this.history.slice(0, -1), t);
+        if (!this.active) return true;
+        if (!r.ok) { this.fail(r.error); return true; }
+        const bye = this.o.autoEnd && isFarewell(t);
+        await this.speak(r.reply, r.lang);
+        if (bye && this.active && this.c.onFarewell) this.c.onFarewell();
+      } catch (e) { this.c.toast(e.message, 'err'); }
+      finally { this.busy = false; if (this.active) { this.c.setOrb('listening'); this.idleStatus(); } }
+      return true;
+    }
+    /**
+     * The agent's one-line note mid-task ("Premiere ochilyapti"). Spoken, captioned, but not
+     * part of the transcript or history — it is not a reply.
+     */
+    sayProgress(text) {
+      const t = String(text || '').trim();
+      if (!t || !this.active) return;
+      if (this.c.settings().showCaptions) this.c.caption('ai', t, false);
+      const lang = detectLang(t, 'uz');
+      this.note = (async () => {
+        try {
+          const r = await this.c.api.tts.speak(t, lang);
+          if (r && r.ok && this.active) await this.c.player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+        } catch (_) {}
+      })();
+    }
+    async speak(text, lang) {
+      if (!text) return;
+      this.c.pushTranscript('ai', text);
+      this.history.push({ role: 'model', text });
+      if (this.c.settings().showCaptions) this.c.caption('ai', text, false);
+      // Speak the first chunk as soon as it is ready and synthesise the next while it plays:
+      // the wait is one sentence, not the whole answer.
+      const chunks = speakChunks(text);
+      this.c.setStatus('Ovoz tayyorlanmoqda…');
+      const ask = (part) => this.c.api.tts.speak(part, lang).catch(e => ({ ok: false, error: e.message }));
+      let pending = ask(chunks[0]);
+      if (this.note) { await this.note; this.note = null; }   // let a progress note finish first
+      for (let i = 0; i < chunks.length; i++) {
+        const t = await pending;
+        if (!this.active) return;
+        pending = i + 1 < chunks.length ? ask(chunks[i + 1]) : null;
+        if (!t.ok) { if (i === 0) this.c.toast('Ovoz xatosi: ' + (t.error || ''), 'err'); continue; }
+        if (i === 0) { this.c.setOrb('speaking'); this.c.setStatus('Gapiryapti…'); }
+        await this.c.player.playMp3(bufferFromB64(t.mp3Base64 || t.wavBase64));
+        if (!this.active) return;
+      }
+    }
+    get speakingPending() { return false; }
+    close() { this.active = false; this.recording = false; this.busy = false; this.rec = []; this.pre = []; }
+  }
+
+  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, detectLang, splitSentences, speakChunks, isFarewell, explainGemini, LIVE_URL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+  else root.HamdardEngines = exported;
+})(typeof window !== 'undefined' ? window : globalThis);
