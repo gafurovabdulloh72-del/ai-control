@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.8",
-    "url": "/downloads/AI-Suhbat-1.13.8.pkg",
-    "notes": "AI Suhbat 1.13.8 — barge-in, tashqi mikrofon, kinodagidek aytib borish, kontekstli buyruq, 42 shablon"
+    "version": "1.13.9",
+    "url": "/downloads/AI-Suhbat-1.13.9.pkg",
+    "notes": "AI Suhbat 1.13.9 — tayyor buyruqlarni bosib ishga tushirish, 51 shablon"
   },
   "win": null
 }

@@ -166,6 +166,28 @@ let browser;
     await c.close();
   }
 
+  // --- bosh ekran: tayyor buyruq chiplari ko‘rinadi va bosiladi ---
+  {
+    const st = { ...JSON.parse(JSON.stringify(BASE)), claudeKey: '', apiKey: '', accountToken: 't', accountEmail: 'a@b.uz', accountName: 'Abdulloh', engine: 'claude-voice' };
+    const c = await browser.newContext();
+    await c.addInitScript(() => { window.__acct = { loggedIn: true, email: 'a@b.uz', name: 'Abdulloh', plan: 'bepul', sarf: { plan: 'bepul', bugun: 1, limit: 150, qoldi: 149 }, devices: [], serverUrl: 'x' }; });
+    await c.addInitScript(stub(st), st);
+    const pg = await c.newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto(UI); await pg.waitForTimeout(700);
+    console.log('\nBosh ekran: tayyor buyruq chiplari');
+    const chips = await pg.$$eval('#egChips .eg-chip', els => els.map(e => e.textContent.trim()));
+    check('oltita tayyor chip ko‘rinadi', chips.length === 6, 'soni=' + chips.length);
+    check('chiplar bo‘sh emas', chips.every(t => t.length > 3), JSON.stringify(chips));
+    check('misol matni bosiladigan (role=button)', (await pg.$eval('#greetEg', el => el.getAttribute('role'))) === 'button');
+    // "Boshqa misollar" bosilganda ro‘yxat yangilanadi (yana 6 ta chiqadi).
+    await pg.click('#egMore'); await pg.waitForTimeout(100);
+    const after = await pg.$$eval('#egChips .eg-chip', els => els.length);
+    check('boshqa misollar ham 6 ta chip beradi', after === 6, 'soni=' + after);
+    check('chip bosilsa dastur yiqilmaydi', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
   await browser.close();
   console.log(`\n${pass} ok, ${fail} fail`);
   process.exit(fail ? 1 : 0);

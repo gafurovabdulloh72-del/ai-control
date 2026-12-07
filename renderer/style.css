@@ -637,8 +637,23 @@ body.in-session {
 .greet { text-align: center; margin-top: var(--s5); max-width: 440px; }
 .greet-title { font-size: 28px; font-weight: 750; letter-spacing: -.025em; line-height: 1.15;
   background: linear-gradient(180deg, #fff 30%, #d9b985 130%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.greet-eg { margin-top: var(--s2); min-height: 20px; font-size: var(--t-base); color: var(--muted); opacity: 0; transform: translateY(4px); transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.greet-eg { margin-top: var(--s2); min-height: 20px; font-size: var(--t-base); color: var(--muted); opacity: 0; transform: translateY(4px); transition: opacity .35s var(--ease), transform .35s var(--ease); cursor: pointer; }
 .greet-eg.in { opacity: 1; transform: none; }
+.greet-eg:hover, .greet-eg:focus-visible { color: var(--accent); outline: none; }
+
+/* Tayyor buyruq chiplari — bosilsa o‘sha buyruq bajariladi (odam nima deyishni ko‘radi). */
+.eg-chips { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; margin-top: var(--s3); }
+.eg-chip {
+  font-size: var(--t-sm); color: var(--fg); background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 12px; cursor: pointer; line-height: 1.2;
+  transition: border-color .2s var(--ease), color .2s var(--ease), background .2s var(--ease);
+}
+.eg-chip:hover, .eg-chip:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.eg-more {
+  display: inline-block; margin-top: var(--s2); font-size: var(--t-sm); color: var(--muted);
+  background: none; border: none; cursor: pointer; padding: 4px 8px;
+}
+.eg-more:hover { color: var(--accent); }
 body.in-session .greet, body:has(#captions .line) .greet { display: none; }
 #status { margin-top: var(--s3); font-size: var(--t-md); font-weight: 500; color: var(--faint); }
 body.in-session #status { color: var(--text); font-size: var(--t-lg); margin-top: var(--s4); }

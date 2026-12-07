@@ -63,6 +63,19 @@
       'Bu xatni rasmiy uslubda qayta yoz',
       'Qisqa tabrik matni tayyorla',
     ]],
+    ['Ekran va rasm', [
+      'Ekrandan rasm olib saqlab qo‘y',
+      'Shu oynaning rasmini ol',
+      'Ekrandagi matnni o‘qib ber',
+      'Oxirgi skrinshotni topib och',
+      'Shu rasmni ko‘rib, nima ekanini ayt',
+    ]],
+    ['Qo‘ng‘iroq va kontakt', [
+      'Onamga qo‘ng‘iroq qil',
+      'Sanjarning raqamini top',
+      'FaceTime’da akamga ulan',
+      'Oxirgi qo‘ng‘iroqlarni ko‘rsat',
+    ]],
   ];
 
   function flat() {

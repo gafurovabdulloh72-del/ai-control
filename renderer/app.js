@@ -1129,17 +1129,48 @@
     const name = ((settings && (settings.userName || settings.accountName)) || (acct && acct.name) || '').trim().split(/\s+/)[0];
     $('#greetTitle').textContent = name ? `${greetWord()}, ${name}` : greetWord();
   }
-  let egTimer = null, egIdx = 0;
+  let egTimer = null, egIdx = 0, egCur = EXAMPLES[0];
   function startExamples() {
     const el = $('#greetEg');
     const show = () => {
       el.classList.remove('in');
-      setTimeout(() => { el.textContent = `Masalan: “${EXAMPLES[egIdx % EXAMPLES.length]}”`; el.classList.add('in'); egIdx++; }, 350);
+      setTimeout(() => { egCur = EXAMPLES[egIdx % EXAMPLES.length]; el.textContent = `Masalan: “${egCur}”`; el.classList.add('in'); egIdx++; }, 350);
     };
     show();
     clearInterval(egTimer);
     egTimer = setInterval(() => { if (!document.hidden && !session) show(); }, 4600);
+    fillEgChips();
   }
+
+  // Bosilsa o‘sha buyruqni bajaradigan tayyor chiplar — odam nimalar deyishi mumkinligini ko‘radi.
+  function fillEgChips() {
+    const box = $('#egChips'); if (!box) return;
+    const pool = (window.HamdardTemplates && window.HamdardTemplates.shuffled()) || EXAMPLES;
+    box.textContent = '';
+    for (const text of pool.slice(0, 6)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'eg-chip'; b.textContent = text;
+      b.addEventListener('click', () => runCommand(text));
+      box.appendChild(b);
+    }
+  }
+
+  // Buyruqni ishga tushir: suhbat ochiq bo‘lsa yuboradi, bo‘lmasa avval boshlaydi.
+  async function runCommand(text) {
+    const t = String(text || '').trim(); if (!t) return;
+    if (!session) { try { await startSession(); } catch (_) {} }
+    const send = () => { if (session && typeof session.sendTypedText === 'function') return session.sendTypedText(t); return false; };
+    if (!send()) setTimeout(send, 450);   // sessiya hali band bo‘lsa, bir oz kutib qayta urin
+  }
+  (function wireExamples() {
+    const eg = $('#greetEg');
+    if (eg) {
+      eg.addEventListener('click', () => runCommand(egCur));
+      eg.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runCommand(egCur); } });
+    }
+    const more = $('#egMore');
+    if (more) more.addEventListener('click', fillEgChips);
+  })();
 
   // ---------- Memory panel ----------
   function matches(q, ...fields) { if (!q) return true; const n = q.toLowerCase(); return fields.some(f => String(f || '').toLowerCase().includes(n)); }
