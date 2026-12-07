@@ -243,6 +243,11 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
   + belgi (20 s polling), Pro taklif tugmasi; admin.html: “Yozish”, shablon, sinov uzaytirish. Ilova: `pollInbox` (main.js, 20 s)
   → bildirishnoma + `hamdard:xabar`; Akkaunt kartasida `#ownerMsgs` chat va “Pro olmoqchiman”. Matn hamma joyda
   textContent/`esc()` bilan chiqadi (XSS yo‘q).
+- **Himoya (1.13.7):** `api/_lib/limit.js` — ro‘yxat IP bo‘yicha sutkada ≤ `REGISTER_PER_IP` (5) (sinovni yangi akkaunt bilan
+  aylanib o‘tmaslik uchun), kirishda 15 daqiqada ≤ 8 ta noto‘g‘ri parol (email+IP), mehmon IP bo‘yicha soatiga ≤ `MEHMON_IP_LIMIT`
+  (12). IP aniqlanmasa (test) cheklov yo‘q. **Uzilgan qurilma tokeni** (`users.tokenOk`) `/api/me|claude|gemini|ai|cmd poll|memory|activity`
+  da 401 `uzilgan` beradi; ilova buni ko‘rib o‘zini chiqaradi (`handleRevoked`). Xotira ≤ 900 KB, jurnal meta ≤ 2 KB, ism ≤ 80.
+  `intents.norm` matnni 1500 belgiga kesadi (juda uzun matnda regex 5 s qotardi).
 - **Ilova UI:** sarlavhada akkaunt chip (`#btnAccount`), “Suhbatni boshlash” tagida sarf qatori (`#usageLine`),
   birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
   Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
@@ -538,4 +543,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi.

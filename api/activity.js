@@ -10,6 +10,7 @@ module.exports = async (req, res) => {
   if (preflight(req, res)) return;
   const t = auth.fromReq(req);
   if (!t) return send(res, 401, { error: 'Kirish kerak' });
+  if (!users.tokenOk(await users.byId(t.u), t)) return send(res, 401, { error: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' });
 
   if (req.method === 'GET') {
     const list = (await kv.get('activity:' + t.u)) || [];
@@ -21,7 +22,7 @@ module.exports = async (req, res) => {
   await users.logActivity(t.u, {
     kind: String(kind || 'ish').slice(0, 20),
     text: String(text).slice(0, 1000),
-    meta: meta && typeof meta === 'object' ? meta : undefined,
+    meta: meta && typeof meta === 'object' && JSON.stringify(meta).length <= 2000 ? meta : undefined,
     device: t.d || undefined,
   });
   send(res, 200, { ok: true });

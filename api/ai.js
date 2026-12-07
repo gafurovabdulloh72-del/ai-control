@@ -11,6 +11,7 @@ const auth = require('./_lib/auth');
 const users = require('./_lib/users');
 const kv = require('./_lib/kv');
 const plan = require('./_lib/plan');
+const limit = require('./_lib/limit');
 
 const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
 const MEHMON_LIMIT = 3;
@@ -25,6 +26,12 @@ module.exports = async (req, res) => {
   if (!t) {
     const mid = String(req.headers['x-mehmon'] || '').replace(/[^\w-]/g, '').slice(0, 40);
     if (!mid) return send(res, 401, { error: 'Kirish kerak' });
+    // x-mehmon id'ni har safar yangilab limitni aylanib o'tishmasin: IP bo'yicha ham chek (soatiga ≤ 12).
+    const addr = limit.ip(req);
+    if (addr) {
+      const r = await limit.hit('rl:mehmon:' + addr, limit.num(process.env.MEHMON_IP_LIMIT, 12), MEHMON_OYNA);
+      if (!r.ok) return send(res, 402, { error: 'Bepul limit tugadi (soatiga 3 ta so‘rov).', code: 'mehmon_limit', resetAt: r.resetAt });
+    }
     const key = 'mehmon:' + mid;
     const m = (await kv.get(key)) || { count: 0, resetAt: 0 };
     if (Date.now() > m.resetAt) { m.count = 0; m.resetAt = Date.now() + MEHMON_OYNA; }
@@ -53,6 +60,7 @@ module.exports = async (req, res) => {
 
   const u = t ? await users.byId(t.u) : null;
   // Akkaunt bilan kirgan, lekin 24 soatlik sinovi tugagan (Pro emas) — sayt chati ham to'xtaydi.
+  if (t && !users.tokenOk(u, t)) return send(res, 401, { error: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' });
   if (u) {
     const sn = await plan.sinovHolati(u);
     if (sn && sn.tugadi) return send(res, 402, { error: plan.SINOV_XABAR, code: 'sinov_tugadi', holat: await plan.holat(u) });

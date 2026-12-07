@@ -738,6 +738,7 @@
   });
   $('#updateLater').addEventListener('click', () => $('#updateBar').classList.add('hidden'));
   api.on('hamdard:update', showUpdate);
+  api.on('hamdard:loggedOut', () => { toast('Bu qurilma akkauntdan uzildi — qayta kiring', 'err'); fillAccount(); });
 
   // ---------- Egasi bilan suhbat ----------
   function setUnread(n) {
@@ -1425,7 +1426,6 @@
     scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
     browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',
     run_web_js: 'sahifada skript bajaryapti', type_text: 'yozyapti', say_progress: 'xabar beryapti',
-    understand: 'tushunyapti',
   };
 
   // confirm card for a dangerous action

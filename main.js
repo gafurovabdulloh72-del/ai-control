@@ -1374,8 +1374,18 @@ async function pollSiteCmd() {
     cmdFails = 0;
     if (cmd) await runSiteCommand(s, cmd);
   } catch (e) {
+    if (e.code === 'uzilgan') return handleRevoked();
     if (++cmdFails === 3) log.warn('account', 'buyruq polling: ' + e.message);  // har xatoda emas
   } finally { cmdBusy = false; }
+}
+
+// Server bu qurilmani uzgan (boshqa joydan "Uzish" bosilgan) — tokenni tashlab, foydalanuvchiga aytamiz.
+function handleRevoked() {
+  const s = store.getSettings();
+  if (!s.accountToken) return;
+  store.setSettings({ accountToken: '', syncVersion: 0 });
+  log.warn('account', 'qurilma serverda uzilgan — chiqarildi');
+  sendToRenderer('hamdard:loggedOut', {});
 }
 
 // ---- Egasidan xabar: har 20 soniyada yangi xabar bormi (ilova yopiq tray'da ham ishlaydi) ----
@@ -1396,7 +1406,7 @@ async function pollInbox() {
     }
     lastUnread = n;
     sendToRenderer('hamdard:xabar', { unread: n, sarf: r.sarf || null, plan: r.user && r.user.plan });
-  } catch (_) { /* tarmoq yo'q — keyingi safar */ } finally { inboxBusy = false; }
+  } catch (e) { if (e.code === 'uzilgan') handleRevoked(); /* boshqa xato: tarmoq yo'q — keyingi safar */ } finally { inboxBusy = false; }
 }
 
 // ---- Yangilanish: sayt yangi versiya chiqarsa "Yangilash" tugmasi ----

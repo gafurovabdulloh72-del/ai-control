@@ -11,6 +11,7 @@ module.exports = async (req, res) => {
   const t = auth.fromReq(req);
   if (!t) return send(res, 401, { error: 'Kirish kerak' });
   const key = 'memory:' + t.u;
+  if (!users.tokenOk(await users.byId(t.u), t)) return send(res, 401, { error: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' });
 
   if (req.method === 'GET') {
     const m = await kv.get(key);
@@ -19,6 +20,7 @@ module.exports = async (req, res) => {
   if (req.method === 'PUT' || req.method === 'POST') {
     const { memory, version } = await body(req);
     if (!memory || typeof memory !== 'object') return send(res, 400, { error: 'memory obyekt bo‘lsin' });
+    if (JSON.stringify(memory).length > 900000) return send(res, 413, { error: 'Xotira juda katta (≤ 900 KB)' });
     const cur = await kv.get(key);
     const curV = cur ? cur.version : 0;
     const newV = Number(version) || 0;

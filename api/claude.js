@@ -18,6 +18,7 @@ module.exports = async (req, res) => {
 
   const u = await users.byId(t.u);
   if (!u) return send(res, 401, { error: { message: 'Akkaunt topilmadi' } });
+  if (!users.tokenOk(u, t)) return send(res, 401, { error: { message: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' } });
   const s = await plan.sarfla(u);
   if (!s.ok) { const [st, code, message] = plan.rad(s); return send(res, st, { error: { type: 'rate_limit_error', message, code }, holat: s.holat }); }
 

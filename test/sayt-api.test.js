@@ -332,6 +332,64 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
     assert.strictEqual(oxirgi.status, 429);
   });
 
+  await ok('himoya: IP bo‘yicha ro‘yxat limiti, noto‘g‘ri parol limiti, mehmon IP limiti', async () => {
+    process.env.REGISTER_PER_IP = '2';
+    const ipH = { 'x-forwarded-for': '203.0.113.7' };
+    const reg = (e) => soxta(register, { method: 'POST', headers: ipH, body: { name: 'X', email: e, parol: 'parol123' } });
+    assert.strictEqual((await reg('a1@misol.uz')).status, 200);
+    assert.strictEqual((await reg('a2@misol.uz')).status, 200);
+    const uchinchi = await reg('a3@misol.uz');
+    assert.strictEqual(uchinchi.status, 429); assert.strictEqual(uchinchi.json.code, 'royxat_limit');
+    // boshqa IP — ruxsat
+    assert.strictEqual((await soxta(register, { method: 'POST', headers: { 'x-forwarded-for': '198.51.100.9' }, body: { email: 'a4@misol.uz', parol: 'parol123' } })).status, 200);
+    delete process.env.REGISTER_PER_IP;
+    // parol terish: 8 ta xato, 9-chisi 429; to'g'ri parol ham shu oynada bloklanadi
+    const lh = { 'x-forwarded-for': '203.0.113.50' };
+    const kir = (parol) => soxta(login, { method: 'POST', headers: lh, body: { email: 'a1@misol.uz', parol, qurilma: { platform: 'web' } } });
+    for (let i = 0; i < 8; i++) assert.strictEqual((await kir('xato' + i)).status, 401);
+    const blok = await kir('parol123');
+    assert.strictEqual(blok.status, 429); assert.strictEqual(blok.json.code, 'kirish_limit');
+    // boshqa IP dan to'g'ri parol — kiradi va hisoblagich tozalanadi
+    const ok2 = await soxta(login, { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.51' }, body: { email: 'a1@misol.uz', parol: 'parol123', qurilma: { platform: 'web' } } });
+    assert.strictEqual(ok2.status, 200);
+    // mehmon: har safar yangi x-mehmon id bilan ham IP bo'yicha 12 tadan ortiq o'tmaydi
+    process.env.CLAUDE_KEY = ''; process.env.GEMINI_KEY = '';
+    const ai = require('../api/ai');
+    let oxirgi;
+    for (let i = 0; i < 13; i++) oxirgi = await soxta(ai, { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.99', 'x-mehmon': 'yangi' + i }, body: { text: 'salom' } });
+    assert.strictEqual(oxirgi.status, 402); assert.strictEqual(oxirgi.json.code, 'mehmon_limit');
+    delete process.env.CLAUDE_KEY; delete process.env.GEMINI_KEY;
+  });
+
+  await ok('uzilgan qurilma tokeni endi ishlamaydi; xotira/jurnal o‘lchami cheklangan', async () => {
+    const lg = await soxta(login, { method: 'POST', body: { email: 'a4@misol.uz', parol: 'parol123', qurilma: { name: 'Mac-1', platform: 'mac' } } });
+    assert.strictEqual(lg.status, 200, JSON.stringify(lg.json));
+    const tk = lg.json.token, did = lg.json.device.id;
+    assert.strictEqual((await soxta(me, { token: tk })).status, 200);
+    assert.strictEqual((await soxta(cmd, { method: 'POST', token: tk, body: { action: 'poll' } })).status, 200);
+    const uz = await soxta(me, { method: 'POST', token: tk, body: { action: 'uzish', device_id: did } });
+    assert.strictEqual(uz.status, 200);
+    for (const [h, o] of [[me, {}], [cmd, { method: 'POST', body: { action: 'poll' } }], [memoryApi, {}], [activity, {}]]) {
+      const r = await soxta(h, { token: tk, ...o });
+      assert.strictEqual(r.status, 401, h === me ? 'me' : 'boshqa');
+      assert.strictEqual(r.json.code, 'uzilgan');
+    }
+    process.env.GEMINI_KEY = 'x';
+    const gem = await soxta(require('../api/gemini'), { method: 'POST', token: tk, body: { model: 'm', body: { contents: [] } } });
+    delete process.env.GEMINI_KEY;
+    assert.strictEqual(gem.status, 401);
+    // veb tokeni (boshqa qurilma) ishlayveradi
+    const web = await soxta(login, { method: 'POST', body: { email: 'a4@misol.uz', parol: 'parol123', qurilma: { platform: 'web' } } });
+    assert.strictEqual((await soxta(me, { token: web.json.token })).status, 200);
+    // xotira 900 KB dan katta bo'lmaydi
+    const katta = await soxta(memoryApi, { method: 'PUT', token: web.json.token, body: { memory: { x: 'a'.repeat(950000) }, version: 0 } });
+    assert.strictEqual(katta.status, 413);
+    // jurnal meta'si katta bo'lsa tashlanadi
+    await soxta(activity, { method: 'POST', token: web.json.token, body: { text: 'sinov', meta: { x: 'b'.repeat(5000) } } });
+    const j = await soxta(activity, { token: web.json.token });
+    assert.strictEqual(j.json.activity[0].meta, undefined);
+  });
+
   await ok('/api/gemini va /api/claude: tokensiz 401, kalitsiz tushunarli 500', async () => {
     const gem = require('../api/gemini');
     const r = await soxta(gem, { method: 'POST', url: '/api/gemini', body: { model: 'x', body: {} } });

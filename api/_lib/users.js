@@ -59,6 +59,14 @@ function attachDevice(u, { name, platform }) {
   return { device: d };
 }
 
+/** Token qurilmasi hali ulanganmi? "Uzish" bosilgan qurilmaning tokeni (30 kun amal qiladi) endi o'tmaydi. */
+function tokenOk(u, t) {
+  if (!u) return false;
+  if (!t || !t.d) return true;                      // qurilmasiz eski token
+  const d = u.devices.find(x => x.id === t.d);
+  return !!(d && d.active);
+}
+
 function pub(d) { return { id: d.id, name: d.name, platform: d.platform, active: d.active, last: d.last }; }
 function pubUser(u) {
   return { id: u.id, email: u.email, name: u.name, created: u.created, plan: u.plan || 'bepul', trialEnd: u.trialEnd || null, devices: u.devices.map(pub) };
@@ -70,4 +78,4 @@ async function logActivity(uid, entry) {
   await kv.set('activity:' + uid, list.slice(-200));
 }
 
-module.exports = { byEmail, byId, save, create, attachDevice, pub, pubUser, logActivity, DEVICE_LIMIT };
+module.exports = { byEmail, byId, save, create, attachDevice, tokenOk, pub, pubUser, logActivity, DEVICE_LIMIT };

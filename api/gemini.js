@@ -16,6 +16,7 @@ module.exports = async (req, res) => {
 
   const u = await users.byId(t.u);
   if (!u) return send(res, 401, { error: { message: 'Akkaunt topilmadi' } });
+  if (!users.tokenOk(u, t)) return send(res, 401, { error: { message: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' } });
   const b = await body(req);
   const model = String(b.model || '').replace(/[^\w.\-]/g, '');
   if (!model || !b.body || typeof b.body !== 'object') return send(res, 400, { error: { message: 'model va body kerak' } });

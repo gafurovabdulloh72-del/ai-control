@@ -26,6 +26,7 @@ module.exports = async (req, res) => {
   if (b.action === 'poll') {
     if (!t.d) return send(res, 400, { error: 'Qurilma tokeni kerak' });
     const u = await users.byId(t.u);
+    if (!users.tokenOk(u, t)) return send(res, 401, { error: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' });
     if (u) {
       const d = u.devices.find(x => x.id === t.d);
       // "Oxirgi faollik"ni har pollda emas, 2 daqiqada bir yozamiz — har yozuv KV so'rovi,
@@ -66,7 +67,7 @@ module.exports = async (req, res) => {
   if (!text) return send(res, 400, { error: 'Buyruq matni bo‘sh' });
   const list = (await kv.get(key)) || [];
   const cmd = {
-    id: id('c'), text: text.slice(0, 2000), device_id: b.device_id || null,
+    id: id('c'), text: text.slice(0, 2000), device_id: b.device_id ? String(b.device_id).slice(0, 40) : null,
     status: 'yangi', created: new Date().toISOString(),
   };
   list.push(cmd);

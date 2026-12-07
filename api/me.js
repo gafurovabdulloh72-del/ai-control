@@ -13,6 +13,7 @@ module.exports = async (req, res) => {
   if (!t) return send(res, 401, { error: 'Kirish kerak' });
   const u = await users.byId(t.u);
   if (!u) return send(res, 401, { error: 'Akkaunt topilmadi' });
+  if (!users.tokenOk(u, t)) return send(res, 401, { error: 'Bu qurilma uzilgan — qayta kiring', code: 'uzilgan' });
 
   if (req.method === 'POST') {
     const { action, device_id } = await body(req);
