@@ -7,30 +7,10 @@
 <link rel="stylesheet" href="/uslub.css">
 </head>
 <body>
-
-<!-- Xush kelibsiz modali: saytga kirganda chiqadi, 7 soniyadan keyin yopish mumkin -->
-<div id="salomParda" class="parda yashirin">
-  <div class="modal">
-    <button id="salomYop" class="yop yashirin" title="Yopish">✕</button>
-    <div class="sharcha"></div>
-    <h2>Assalomu alaykum!</h2>
-    <p class="izoh">Men — <b style="color:var(--matn)">AI Suhbat</b>. Savolingizga javob beraman,
-    kompyuteringizda ishni o‘zim bajaraman. Sinab ko‘ring —
-    <b style="color:var(--matn)">soatiga 3 ta so‘rov bepul</b>:</p>
-    <div class="chiplar">
-      <button class="chip" data-savol="Men nima qila olaman?">💡 Men nima qila olaman?</button>
-      <button class="chip" data-savol="Sizga qanday yordam berishim mumkin?">🤝 Sizga qanday yordam berishim mumkin?</button>
-      <button class="chip" data-savol="Men nimaman?">✨ Men nimaman?</button>
-    </div>
-    <div id="salomKutish" class="kutish"></div>
-    <button id="salomOtkazish" class="ikkinchi yashirin" style="width:100%;margin-top:4px">O‘tkazib yuborish</button>
-  </div>
-</div>
-
 <div class="ustki">
-  <div class="logo">AI <span>Suhbat</span></div>
+  <a href="/" class="logo" style="color:var(--matn)">AI <span>Suhbat</span></a>
   <div class="qator">
-    <a href="/app"><button class="ikkinchi">Kirish</button></a>
+    <a href="/"><button class="ikkinchi">Suhbatga qaytish</button></a>
   </div>
 </div>
 
@@ -45,7 +25,7 @@
       qaysi qurilmadan kirsangiz ham sizni eslaydi.
     </p>
     <div class="qator" style="justify-content:center">
-      <a href="/app"><button>✨ Sinab ko‘rish — bepul, ro‘yxatsiz</button></a>
+      <a href="/"><button>✨ Sinab ko‘rish — bepul, ro‘yxatsiz</button></a>
       <a href="/downloads/AI-Suhbat-1.12.1.pkg"><button class="ikkinchi">&#63743; Mac uchun yuklab olish</button></a>
       <button class="ikkinchi" disabled title="Tez orada">&#8862; Windows — tayyorlanmoqda</button>
     </div>
@@ -75,7 +55,7 @@
   <div class="karta" style="margin-top:14px">
     <h2>Qanday boshlanadi</h2>
     <ol style="padding-left:20px" class="xira">
-      <li><a href="/app">Ro‘yxatdan o‘ting</a> — email va parol, 30 soniya.</li>
+      <li><a href="/">Ro‘yxatdan o‘ting</a> — email va parol, 30 soniya.</li>
       <li>Dasturni yuklab oling va o‘rnating (Mac: .pkg ni ikki marta bosish).</li>
       <li>Ilovada akkauntingiz bilan kiring — xotirangiz o‘zi ulanadi.</li>
       <li>Gapiring yoki yozing. Saytdagi paneldan ham buyruq bera olasiz.</li>
@@ -83,31 +63,5 @@
   </div>
 </div>
 
-<script>
-(() => {
-  const $ = s => document.querySelector(s);
-  // Akkaunt bilan kirgan odamga ko'rsatilmaydi
-  if (localStorage.token) return;
-  $('#salomParda').classList.remove('yashirin');
-  let qoldi = 7;
-  const el = $('#salomKutish');
-  const t = setInterval(() => {
-    qoldi--;
-    if (qoldi <= 0) {
-      clearInterval(t);
-      el.textContent = '';
-      $('#salomYop').classList.remove('yashirin');
-      $('#salomOtkazish').classList.remove('yashirin');
-    } else el.textContent = qoldi + ' soniya…';
-  }, 1000);
-  const yop = () => $('#salomParda').classList.add('yashirin');
-  $('#salomYop').onclick = yop;
-  $('#salomOtkazish').onclick = yop;
-  // Taklif savoli bosilsa — chat sahifasiga o'tib darhol yuboriladi (3 talik limitga kiradi)
-  document.querySelectorAll('#salomParda .chip').forEach(b => b.onclick = () => {
-    location.href = '/app?savol=' + encodeURIComponent(b.dataset.savol);
-  });
-})();
-</script>
 </body>
 </html>

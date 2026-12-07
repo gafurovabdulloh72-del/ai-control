@@ -12,6 +12,7 @@
   <div class="qator">
     <span id="mehmonHisob" class="mehmon-hisob"></span>
     <span id="kimman" class="xira"></span>
+    <a href="/haqida"><button class="ikkinchi">Yuklab olish</button></a>
     <button id="kirishOch" class="ikkinchi">Kirish</button>
     <button id="chiqish" class="ikkinchi yashirin">Chiqish</button>
   </div>
@@ -30,11 +31,21 @@
       <button data-tab="xotira">🧠 Xotira</button>
     </div>
 
-    <div id="bSuhbat" class="karta">
-      <div id="chat" class="chat"></div>
-      <div class="qator" style="margin-top:12px">
-        <input id="savol" placeholder="Yozing..." style="flex:1" autocomplete="off">
-        <button id="soraButton">Yuborish</button>
+    <div id="bSuhbat" class="karta bosh">
+      <div id="boshEkran" class="bosh-ekran">
+        <div class="sharcha katta"></div>
+        <h1 id="boshSarlavha">Bugun nima qilamiz?</h1>
+        <p id="boshIzoh" class="xira">Soatiga 3 ta so‘rov bepul — yozing yoki tanlang:</p>
+      </div>
+      <div id="chat" class="chat yashirin"></div>
+      <div class="sora-pill">
+        <input id="savol" placeholder="Xohlaganingizni so‘rang…" autocomplete="off">
+        <button id="soraButton" class="yuborish" title="Yuborish">↑</button>
+      </div>
+      <div id="boshChiplar" class="chiplar qatorli">
+        <button class="chip" data-savol="Men nima qila olaman?">💡 Men nima qila olaman?</button>
+        <button class="chip" data-savol="Sizga qanday yordam berishim mumkin?">🤝 Sizga qanday yordam berishim mumkin?</button>
+        <button class="chip" data-savol="Men nimaman?">✨ Men nimaman?</button>
       </div>
     </div>
 
@@ -203,7 +214,18 @@
   }
 
   // ---- chat ----
+  // GPT uslubidagi bosh ekrandan (o'rtadagi katta maydon) suhbat ko'rinishiga o'tish
+  function chatRejimi() {
+    const b = $('#bSuhbat');
+    if (!b.classList.contains('bosh')) return;
+    b.classList.remove('bosh');
+    $('#chat').classList.remove('yashirin');
+    $('#boshEkran').classList.add('yashirin');
+    $('#boshChiplar').classList.add('yashirin');
+    $('#savol').focus();
+  }
   const chatga = (matn, kls) => {
+    chatRejimi();
     const d = document.createElement('div');
     d.className = 'xabar ' + kls;
     d.textContent = matn;
@@ -287,6 +309,7 @@
   }
   $('#soraButton').onclick = () => sora();
   $('#savol').addEventListener('keydown', e => { if (e.key === 'Enter') sora(); });
+  document.querySelectorAll('#boshChiplar .chip').forEach(b => b.onclick = () => sora(b.dataset.savol));
 
   // ---- xush kelibsiz modali ----
   function salomKorsat() {
@@ -336,6 +359,8 @@
   async function kirdi(u) {
     user = u;
     $('#kimman').textContent = u.name || u.email;
+    $('#boshSarlavha').textContent = `Assalomu alaykum, ${(u.name || u.email).split(/[@\s]/)[0]}!`;
+    $('#boshIzoh').textContent = 'Bugun nima qilamiz?';
     $('#chiqish').classList.remove('yashirin');
     $('#kirishOch').classList.add('yashirin');
     $('#kirishParda').classList.add('yashirin');
