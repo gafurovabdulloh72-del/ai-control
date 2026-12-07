@@ -390,7 +390,10 @@
   document.querySelectorAll('#boshChiplar .chip').forEach(b => b.onclick = () => sora(b.dataset.savol));
 
   // ---- xush kelibsiz modali ----
+  // Faqat birinchi tashrifda: ko'rsatilgach brauzerda belgi qoladi, keyingi kirishlarda chiqmaydi.
   function salomKorsat() {
+    if (localStorage.salomKorildi === '1') return;
+    localStorage.salomKorildi = '1';
     $('#salomParda').classList.remove('yashirin');
     let qoldi = 7;
     const el = $('#salomKutish');
