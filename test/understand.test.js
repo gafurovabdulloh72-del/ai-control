@@ -186,6 +186,9 @@ t('renderForPrompt: “U SHUNDAY ATAYDI” bo‘limi', () => {
 t('vocabHint lug‘at va ismlarni o‘z ichiga oladi', () => {
   const h = u.vocabHint({ apps: APPS, people: [{ name: 'Sanjar' }], lexicon: [{ said: 'premyer', meant: 'Premiere' }], userName: 'Abdulloh' });
   assert.ok(/Sanjar/.test(h) && /Claude/.test(h) && /Abdulloh/.test(h));
+  // Lug‘atdan TO‘G‘RI shakl (meant) berilishi kerak — model nomni to‘g‘ri yozsin.
+  assert.ok(/Premiere/.test(h), 'to‘g‘ri shakl (meant) hint‘da yo‘q');
+  assert.ok(!/premyer/.test(h), 'xato shakl (said) hint‘ga tushib qolgan');
 });
 
 console.log('\nlib/mac-system.js — qurilma vositalari (sof qismlar)');
