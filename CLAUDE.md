@@ -199,6 +199,9 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
   Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
   `account:status` IPC → `{plan, sarf, devices, loggedIn, email, name, serverUrl, update}`.
+- **Bosh ekran (3.0 uslub):** iliq nafas oluvchi shar (`#orb.idle`), vaqtga mos salomlashuv (`#greetTitle`: Xayrli tong/kun/kech,
+  ism), aylanib turuvchi namuna iboralar (`EXAMPLES`, `#greetEg`), seansda ular yashiriladi; xotira paneli statistika
+  kartochkalari (`.stat-tiles`). Dizayn o‘zgartirilsa `test/ui-engine.test.js` + Playwright skrinshotlar bilan tekshiring.
 
 ### 6.2 Vositalar (78 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
 - **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,

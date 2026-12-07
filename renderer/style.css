@@ -601,3 +601,64 @@ input.ap-time, select.ap-time, .ap-span input[type=time] { flex: 0 0 auto; width
 .w-card .big { max-width: none; margin-top: var(--s1); }
 .w-card .perks { margin-top: var(--s1); padding-top: var(--s3); border-top: 1px solid var(--line); font-size: var(--t-sm); }
 .w-card .help { text-align: center; }
+
+/* =====================================================================
+   3.0 — jonli bosh ekran: shar, salomlashuv, namuna iboralar, statistika kartochkalari
+   ===================================================================== */
+body {
+  background:
+    radial-gradient(760px 420px at 50% 34%, rgba(240,178,101,.075), transparent 62%),
+    radial-gradient(520px 360px at 92% -6%, rgba(104,210,198,.06), transparent 60%),
+    radial-gradient(520px 360px at -4% 100%, rgba(240,178,101,.05), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+body.in-session {
+  background:
+    radial-gradient(760px 420px at 50% 28%, rgba(104,210,198,.07), transparent 62%),
+    radial-gradient(520px 360px at 92% -6%, rgba(104,210,198,.05), transparent 60%),
+    var(--bg);
+}
+
+/* Tinch holatdagi shar: o'chiq kulrang emas, ohista nafas oluvchi iliq shar */
+#orb.idle .core {
+  background: radial-gradient(circle at 34% 28%, #ffe6bf 0%, #f0b265 38%, #8a5420 78%, #4a2c0e 100%);
+  filter: saturate(.85) brightness(.62);
+  box-shadow: 0 0 0 1px rgba(255,214,160,.22) inset, 0 12px 34px rgba(0,0,0,.5), 0 0 64px rgba(240,178,101,.22);
+  animation: sokin 5.5s ease-in-out infinite;
+}
+#orb.idle .ring { border-color: rgba(240,178,101,.16); animation: ripple 5.5s ease-out infinite; }
+#orb.idle .ring.r2 { animation-delay: 1.8s; } #orb.idle .ring.r3 { animation-delay: 3.6s; }
+@keyframes sokin { 0%,100% { transform: scale(1); filter: saturate(.85) brightness(.58); } 50% { transform: scale(1.045); filter: saturate(.95) brightness(.74); } }
+#orb:hover.idle .core { filter: saturate(1) brightness(.85); }
+#orb::before { width: 480px; height: 480px; background: radial-gradient(circle, rgba(240,178,101,.14) 0%, rgba(240,178,101,0) 62%); }
+
+/* salomlashuv */
+.greet { text-align: center; margin-top: var(--s5); max-width: 440px; }
+.greet-title { font-size: 28px; font-weight: 750; letter-spacing: -.025em; line-height: 1.15;
+  background: linear-gradient(180deg, #fff 30%, #d9b985 130%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.greet-eg { margin-top: var(--s2); min-height: 20px; font-size: var(--t-base); color: var(--muted); opacity: 0; transform: translateY(4px); transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.greet-eg.in { opacity: 1; transform: none; }
+body.in-session .greet, body:has(#captions .line) .greet { display: none; }
+#status { margin-top: var(--s3); font-size: var(--t-md); font-weight: 500; color: var(--faint); }
+body.in-session #status { color: var(--text); font-size: var(--t-lg); margin-top: var(--s4); }
+
+/* asosiy tugma: yanada ishonchli */
+#btnCall.big.primary { height: 54px; font-size: 16px; font-weight: 650; letter-spacing: -.01em;
+  background: linear-gradient(180deg, #f6c27c 0%, #e8a24f 100%); box-shadow: 0 10px 30px rgba(240,178,101,.28), 0 1px 0 rgba(255,255,255,.35) inset; }
+#btnCall.big.primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+#btnCall.big.primary:active { transform: scale(.985); }
+.usage-line { font-size: var(--t-sm); }
+
+/* xotira: statistika kartochkalari */
+.stat-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
+.stat-tile { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s3) var(--s2); text-align: center; }
+.stat-tile b { display: block; font-size: 24px; font-weight: 750; letter-spacing: -.02em; color: var(--accent); line-height: 1.1; }
+.stat-tile span { font-size: var(--t-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+#mStats:empty { display: none; }
+
+/* kartochkalar: yengil shisha va nozik yuqori chiziq */
+.card { background: linear-gradient(180deg, rgba(255,255,255,.028), rgba(255,255,255,.01)), var(--surface); }
+.panel-head h2 { letter-spacing: -.01em; }
+
+@media (prefers-reduced-motion: reduce) { #orb.idle .core, #orb.idle .ring { animation: none !important; } }

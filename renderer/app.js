@@ -1027,12 +1027,41 @@
     }
   });
 
+  // ---------- Bosh ekran: salomlashuv va namuna iboralar ----------
+  const EXAMPLES = [
+    'Premiere’ni och va oxirgi loyihamni topib ber',
+    'Desktopdagi fayllarni tartibla',
+    'Bugungi uchrashuvlarimni ayt',
+    'Ovozni pasaytir',
+    'Gmail’da yangi xatlarni o‘qib ber',
+    'Ertaga soat 9 ga eslatma qo‘y',
+    'Claude Code bo‘limiga kir',
+    'Kompyuterim holatini ayt: batareya, xotira, Wi-Fi',
+  ];
+  function greetWord(h = new Date().getHours()) { return h < 5 ? 'Xayrli tun' : h < 11 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech'; }
+  function renderGreeting() {
+    const name = ((settings && (settings.userName || settings.accountName)) || (acct && acct.name) || '').trim().split(/\s+/)[0];
+    $('#greetTitle').textContent = name ? `${greetWord()}, ${name}` : greetWord();
+  }
+  let egTimer = null, egIdx = 0;
+  function startExamples() {
+    const el = $('#greetEg');
+    const show = () => {
+      el.classList.remove('in');
+      setTimeout(() => { el.textContent = `Masalan: “${EXAMPLES[egIdx % EXAMPLES.length]}”`; el.classList.add('in'); egIdx++; }, 350);
+    };
+    show();
+    clearInterval(egTimer);
+    egTimer = setInterval(() => { if (!document.hidden && !session) show(); }, 4600);
+  }
+
   // ---------- Memory panel ----------
   function matches(q, ...fields) { if (!q) return true; const n = q.toLowerCase(); return fields.some(f => String(f || '').toLowerCase().includes(n)); }
   async function renderMemory() {
     const m = await api.memory.get();
     const q = ($('#mSearch').value || '').trim();
-    $('#mStats').textContent = `${m.facts.length} ta fakt · ${m.people.length} ta odam · ${m.followUps.length} ta ochiq masala · ${m.stats.sessions || 0} ta suhbat`;
+    $('#mStats').innerHTML = [[m.facts.length, 'fakt'], [m.people.length, 'odam'], [m.followUps.length, 'ochiq masala'], [m.stats.sessions || 0, 'suhbat']]
+      .map(([n, l]) => `<div class="stat-tile"><b>${n}</b><span>${l}</span></div>`).join('');
     api.sessions.list().then(r => {
       if (!r.ok) return;
       const st = r.stats || {};
@@ -1361,6 +1390,9 @@
     } else {
       setStatus('Boshlash uchun tugmani bosing.');
     }
+    renderGreeting();
+    startExamples();
+    setInterval(renderGreeting, 5 * 60000);
     // Sarf ko‘rsatkichi yangilanib turadi (har daqiqada, oyna ochiq bo‘lsa).
     setInterval(() => { if (!document.hidden && acct.loggedIn) fillAccount(); }, 60000);
   })();
