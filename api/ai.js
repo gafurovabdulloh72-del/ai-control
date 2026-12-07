@@ -1,0 +1,69 @@
+// AI proxy — foydalanuvchi kalit kiritmaydi, kalitlar SERVERDA (Vercel env).
+// POST /api/ai {text, history:[{role,text}], mode:'maslahat'|'jarvis'}
+// mode 'maslahat' — shu yerda javob beradi (sayt paneli va kalitsiz ilova uchun).
+// mode 'jarvis'   — bu endpoint ishlatilmaydi: buyruq /api/cmd orqali qurilmaga boradi.
+const { body, send, preflight } = require('./_lib/util');
+const auth = require('./_lib/auth');
+const users = require('./_lib/users');
+
+const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
+
+module.exports = async (req, res) => {
+  if (preflight(req, res)) return;
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST kerak' });
+  const t = auth.fromReq(req);
+  if (!t) return send(res, 401, { error: 'Kirish kerak' });
+  const KEY = process.env.CLAUDE_KEY;
+  if (!KEY) return send(res, 500, { error: 'Serverda CLAUDE_KEY o‘rnatilmagan (Vercel → Settings → Environment Variables)' });
+
+  const { text, history, mode } = await body(req);
+  if (!String(text || '').trim()) return send(res, 400, { error: 'Matn bo‘sh' });
+
+  const u = await users.byId(t.u);
+  const messages = [];
+  for (const h of (Array.isArray(history) ? history : []).slice(-20)) {
+    if (!h || !h.text) continue;
+    const role = h.role === 'model' || h.role === 'assistant' ? 'assistant' : 'user';
+    if (messages.length && messages[messages.length - 1].role === role) {
+      messages[messages.length - 1].content += '\n' + h.text;
+    } else messages.push({ role, content: String(h.text).slice(0, 4000) });
+  }
+  if (messages.length && messages[messages.length - 1].role === 'user') {
+    messages[messages.length - 1].content += '\n' + text;
+  } else messages.push({ role: 'user', content: String(text).slice(0, 4000) });
+  if (messages[0].role !== 'user') messages.unshift({ role: 'user', content: '(suhbat boshlandi)' });
+
+  const system =
+    `Sen "AI Suhbat" yordamchisisan. Foydalanuvchi: ${u ? u.name || u.email : 'noma’lum'}. ` +
+    'O‘zbek tilida (foydalanuvchi inglizcha yozsa — inglizcha) qisqa, aniq, natija-birinchi javob ber. ' +
+    'Kirish so‘zlari yo‘q. ' +
+    (mode === 'jarvis'
+      ? 'Bu jarvis rejimi: kompyuterdagi ishlar ilova o‘rnatilgan qurilmada bajariladi — foydalanuvchiga saytdagi "Qurilmalar" bo‘limidan buyruq yuborishni ayt.'
+      : 'Bu maslahat rejimi: savollarga javob berasan, yo‘l ko‘rsatasan.');
+
+  let lastErr = 'Model javob bermadi';
+  for (const model of MODELS) {
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model, max_tokens: 1200, system, messages }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        lastErr = (data.error && data.error.message) || `HTTP ${r.status}`;
+        if (r.status === 404 || (r.status === 400 && /model/i.test(lastErr))) continue;
+        if (r.status === 429 || r.status >= 500) continue;
+        return send(res, r.status, { error: lastErr });
+      }
+      const reply = (data.content || []).filter(p => p.type === 'text').map(p => p.text).join('').trim();
+      const usage = data.usage || {};
+      await users.logActivity(t.u, {
+        kind: 'ai', text: `${mode || 'maslahat'}: ${String(text).slice(0, 80)}`,
+        meta: { in: usage.input_tokens, out: usage.output_tokens, model },
+      });
+      return send(res, 200, { reply, model, usage });
+    } catch (e) { lastErr = e.message; }
+  }
+  send(res, 502, { error: 'AI javob bermadi: ' + lastErr });
+};

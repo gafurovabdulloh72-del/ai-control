@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Suhbat — admin</title>
+<link rel="stylesheet" href="/uslub.css">
+</head>
+<body>
+<div class="ustki">
+  <a href="/" class="logo" style="color:var(--matn)">AI <span>Suhbat</span> · admin</a>
+  <button id="chiqish" class="ikkinchi yashirin">Chiqish</button>
+</div>
+
+<div class="orta">
+  <div id="kirish" class="karta" style="max-width:380px;margin:40px auto">
+    <h2>Admin kirishi</h2>
+    <div style="margin-bottom:12px"><input id="parol" type="password" placeholder="Admin paroli"></div>
+    <button id="kir" style="width:100%">Kirish</button>
+    <p id="xato" class="xato" style="margin-top:10px"></p>
+  </div>
+
+  <div id="panel" class="yashirin">
+    <div class="karta">
+      <h2>Foydalanuvchilar</h2>
+      <table class="jadval" id="userlar"><thead>
+        <tr><th>Ism</th><th>Email</th><th>Qurilmalar</th><th>Faoliyat</th><th>Oxirgi</th></tr>
+      </thead><tbody></tbody></table>
+    </div>
+
+    <div id="batafsil" class="karta yashirin" style="margin-top:14px">
+      <h2 id="bSarlavha"></h2>
+      <div class="tab">
+        <button data-w="activity" class="faol">Faoliyat</button>
+        <button data-w="cmds">Buyruqlar</button>
+        <button data-w="memory">Xotira</button>
+      </div>
+      <div id="bIchi"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  let tanlangan = null;
+
+  const api = async (q) => {
+    const r = await fetch('/api/admin?' + q, { headers: { 'x-admin': sessionStorage.adminParol || '' } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  };
+
+  async function ochPanel() {
+    const j = await api('what=users');
+    $('#kirish').classList.add('yashirin');
+    $('#panel').classList.remove('yashirin');
+    $('#chiqish').classList.remove('yashirin');
+    const tb = $('#userlar tbody'); tb.innerHTML = '';
+    for (const u of j.users) {
+      const tr = document.createElement('tr');
+      tr.style.cursor = 'pointer';
+      const faol = u.devices.filter(d => d.active && d.platform !== 'web').length;
+      tr.innerHTML = `<td>${u.name || '—'}</td><td>${u.email}</td><td>${faol}/2</td>` +
+        `<td>${u.activityCount}</td><td class="xira">${u.lastActivity ? new Date(u.lastActivity).toLocaleString() : '—'}</td>`;
+      tr.onclick = () => { tanlangan = u.email; $('#bSarlavha').textContent = u.email; $('#batafsil').classList.remove('yashirin'); korsat('activity'); };
+      tb.appendChild(tr);
+    }
+    if (!tb.children.length) tb.innerHTML = '<tr><td colspan="5" class="xira">Hali foydalanuvchi yo‘q.</td></tr>';
+  }
+
+  async function korsat(what) {
+    document.querySelectorAll('[data-w]').forEach(b => b.classList.toggle('faol', b.dataset.w === what));
+    const el = $('#bIchi'); el.innerHTML = '<p class="xira">Yuklanmoqda…</p>';
+    try {
+      const j = await api(`what=${what}&email=${encodeURIComponent(tanlangan)}`);
+      if (what === 'activity') {
+        el.innerHTML = '<table class="jadval"><tbody>' + (j.activity.map(a =>
+          `<tr><td class="xira" style="white-space:nowrap">${new Date(a.at).toLocaleString()}</td>` +
+          `<td><span class="belgi">${a.kind}</span></td><td>${a.text}</td></tr>`).join('') ||
+          '<tr><td class="xira">Bo‘sh</td></tr>') + '</tbody></table>';
+      } else if (what === 'cmds') {
+        el.innerHTML = '<table class="jadval"><tbody>' + (j.cmds.map(c =>
+          `<tr><td>${c.text.slice(0, 80)}</td><td><span class="belgi ${c.status === 'xato' ? 'xatob' : c.status}">${c.status}</span></td>` +
+          `<td class="xira">${(c.natija || '').slice(0, 150)}</td></tr>`).join('') ||
+          '<tr><td class="xira">Bo‘sh</td></tr>') + '</tbody></table>';
+      } else {
+        el.innerHTML = '<pre style="white-space:pre-wrap;font-size:13px" class="xira">' +
+          (j.memory ? JSON.stringify(j.memory.memory, null, 2).slice(0, 8000) : 'Xotira bo‘sh') + '</pre>';
+      }
+    } catch (e) { el.innerHTML = '<p class="xato">' + e.message + '</p>'; }
+  }
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => korsat(b.dataset.w));
+
+  $('#kir').onclick = async () => {
+    sessionStorage.adminParol = $('#parol').value;
+    $('#xato').textContent = '';
+    try { await ochPanel(); } catch (e) { $('#xato').textContent = e.message; }
+  };
+  $('#parol').addEventListener('keydown', e => { if (e.key === 'Enter') $('#kir').click(); });
+  $('#chiqish').onclick = () => { sessionStorage.removeItem('adminParol'); location.reload(); };
+  if (sessionStorage.adminParol) ochPanel().catch(() => {});
+})();
+</script>
+</body>
+</html>

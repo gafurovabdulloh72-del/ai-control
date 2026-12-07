@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Suhbat — panel</title>
+<link rel="stylesheet" href="/uslub.css">
+</head>
+<body>
+<div class="ustki">
+  <a href="/" class="logo" style="color:var(--matn)">AI <span>Suhbat</span></a>
+  <div class="qator">
+    <span id="kimman" class="xira"></span>
+    <button id="chiqish" class="ikkinchi yashirin">Chiqish</button>
+  </div>
+</div>
+
+<div class="orta">
+  <div id="demoOgoh" class="ogoh yashirin" style="margin-bottom:14px">
+    Demo rejim: serverga ma’lumotlar bazasi hali ulanmagan (Vercel → Storage → Upstash Redis).
+    Ro‘yxat va xotira vaqtincha saqlanadi.
+  </div>
+
+  <!-- KIRISH / RO'YXAT -->
+  <div id="kirishBolimi" class="karta" style="max-width:420px;margin:30px auto">
+    <div class="tab">
+      <button id="tabKirish" class="faol">Kirish</button>
+      <button id="tabRoyxat">Ro‘yxatdan o‘tish</button>
+    </div>
+    <div id="nomQator" class="yashirin" style="margin-bottom:10px">
+      <input id="nom" placeholder="Ismingiz">
+    </div>
+    <div style="margin-bottom:10px"><input id="email" type="email" placeholder="Email"></div>
+    <div style="margin-bottom:14px"><input id="parol" type="password" placeholder="Parol (kamida 6 belgi)"></div>
+    <button id="yubor" style="width:100%">Kirish</button>
+    <p id="kirishXato" class="xato" style="margin-top:10px"></p>
+  </div>
+
+  <!-- PANEL -->
+  <div id="panel" class="yashirin">
+    <div class="tab">
+      <button data-tab="suhbat" class="faol">💬 Suhbat</button>
+      <button data-tab="qurilmalar">🖥 Qurilmalar va buyruq</button>
+      <button data-tab="xotira">🧠 Xotira</button>
+    </div>
+
+    <div id="bSuhbat" class="karta">
+      <div id="chat" class="chat"><div class="xabar ai">Assalomu alaykum! Savolingizni yozing — maslahat beraman.
+Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.</div></div>
+      <div class="qator" style="margin-top:12px">
+        <input id="savol" placeholder="Yozing..." style="flex:1" autocomplete="off">
+        <button id="soraButton">Yuborish</button>
+      </div>
+    </div>
+
+    <div id="bQurilmalar" class="karta yashirin">
+      <h2>Qurilmalarim</h2>
+      <table class="jadval" id="qurilmaJadval"><thead>
+        <tr><th>Nomi</th><th>Platforma</th><th>Oxirgi faollik</th><th>Holat</th><th></th></tr>
+      </thead><tbody></tbody></table>
+      <p class="xira" style="margin:8px 0 18px;font-size:13px">
+        Bitta akkauntga ko‘pi bilan 2 ta kompyuter ulanadi. Ilovani yuklab olib, shu akkaunt
+        bilan kirsangiz — qurilma shu yerda chiqadi.
+      </p>
+      <h2>Qurilmaga buyruq</h2>
+      <div class="qator" style="margin-bottom:10px">
+        <select id="buyruqQurilma" style="flex:1"><option value="">Istalgan ulangan qurilma</option></select>
+      </div>
+      <div class="qator">
+        <textarea id="buyruqMatn" rows="2" placeholder="Masalan: Desktop'dagi 'loyiha' papkasini tartibla" style="flex:1"></textarea>
+        <button id="buyruqYubor">Yuborish</button>
+      </div>
+      <p id="buyruqXato" class="xato"></p>
+      <h2 style="margin-top:18px">Buyruqlar tarixi</h2>
+      <table class="jadval" id="cmdJadval"><thead>
+        <tr><th>Buyruq</th><th>Holat</th><th>Natija</th></tr>
+      </thead><tbody></tbody></table>
+    </div>
+
+    <div id="bXotira" class="karta yashirin">
+      <h2>Akkauntimdagi xotira</h2>
+      <p class="xira" style="margin-bottom:12px">Ilova suhbatlardan o‘rgangan narsalar — qaysi
+      qurilmadan kirsangiz ham shular bilan davom etadi.</p>
+      <div id="xotiraIchi" class="xira">Yuklanmoqda…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const api = async (yol, opts = {}) => {
+    const r = await fetch('/api/' + yol, {
+      ...opts,
+      headers: {
+        'content-type': 'application/json',
+        ...(localStorage.token ? { authorization: 'Bearer ' + localStorage.token } : {}),
+        ...(opts.headers || {}),
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.demo) $('#demoOgoh').classList.remove('yashirin');
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  };
+
+  let user = null;
+  let royxatRejimi = false;
+  const tarix = [];
+
+  // ---- kirish/ro'yxat ----
+  const rejim = (r) => {
+    royxatRejimi = r;
+    $('#tabKirish').classList.toggle('faol', !r);
+    $('#tabRoyxat').classList.toggle('faol', r);
+    $('#nomQator').classList.toggle('yashirin', !r);
+    $('#yubor').textContent = r ? 'Ro‘yxatdan o‘tish' : 'Kirish';
+    $('#kirishXato').textContent = '';
+  };
+  $('#tabKirish').onclick = () => rejim(false);
+  $('#tabRoyxat').onclick = () => rejim(true);
+
+  async function kirdi(u) {
+    user = u;
+    $('#kimman').textContent = u.name || u.email;
+    $('#chiqish').classList.remove('yashirin');
+    $('#kirishBolimi').classList.add('yashirin');
+    $('#panel').classList.remove('yashirin');
+    yangilaQurilmalar(u);
+    yangilaCmdlar();
+    yangilaXotira();
+  }
+
+  $('#yubor').onclick = async () => {
+    const email = $('#email').value.trim(), parol = $('#parol').value;
+    $('#kirishXato').textContent = '';
+    try {
+      let j;
+      if (royxatRejimi) {
+        j = await api('register', { method: 'POST', body: { name: $('#nom').value.trim(), email, parol } });
+      } else {
+        j = await api('login', { method: 'POST', body: { email, parol, qurilma: { name: 'Sayt', platform: 'web' } } });
+      }
+      localStorage.token = j.token;
+      kirdi(j.user);
+    } catch (e) { $('#kirishXato').textContent = e.message; }
+  };
+  $('#parol').addEventListener('keydown', e => { if (e.key === 'Enter') $('#yubor').click(); });
+  $('#chiqish').onclick = () => { localStorage.removeItem('token'); location.reload(); };
+
+  // ---- tablar ----
+  document.querySelectorAll('.tab [data-tab]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tab [data-tab]').forEach(x => x.classList.toggle('faol', x === b));
+    ['Suhbat', 'Qurilmalar', 'Xotira'].forEach(n =>
+      $('#b' + n).classList.toggle('yashirin', b.dataset.tab !== n.toLowerCase()));
+  });
+
+  // ---- suhbat ----
+  const chatga = (matn, kls) => {
+    const d = document.createElement('div');
+    d.className = 'xabar ' + kls;
+    d.textContent = matn;
+    $('#chat').appendChild(d);
+    $('#chat').scrollTop = 1e9;
+    return d;
+  };
+  async function sora() {
+    const matn = $('#savol').value.trim();
+    if (!matn) return;
+    $('#savol').value = '';
+    chatga(matn, 'men');
+    tarix.push({ role: 'user', text: matn });
+    const kutish = chatga('…', 'ai');
+    try {
+      const j = await api('ai', { method: 'POST', body: { text: matn, history: tarix.slice(0, -1), mode: 'maslahat' } });
+      kutish.textContent = j.reply;
+      tarix.push({ role: 'assistant', text: j.reply });
+    } catch (e) { kutish.textContent = 'Xato: ' + e.message; kutish.classList.add('xato'); }
+  }
+  $('#soraButton').onclick = sora;
+  $('#savol').addEventListener('keydown', e => { if (e.key === 'Enter') sora(); });
+
+  // ---- qurilmalar ----
+  function yangilaQurilmalar(u) {
+    const tb = $('#qurilmaJadval tbody'); tb.innerHTML = '';
+    const sel = $('#buyruqQurilma'); sel.innerHTML = '<option value="">Istalgan ulangan qurilma</option>';
+    for (const d of u.devices) {
+      if (d.platform === 'web') continue;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${d.name}</td><td>${d.platform}</td>` +
+        `<td class="xira">${d.last ? new Date(d.last).toLocaleString() : ''}</td>` +
+        `<td>${d.active ? '<span class="ok">ulangan</span>' : '<span class="xira">uzilgan</span>'}</td><td></td>`;
+      if (d.active) {
+        const b = document.createElement('button');
+        b.className = 'ikkinchi'; b.textContent = 'Uzish';
+        b.onclick = async () => {
+          const j = await api('me', { method: 'POST', body: { action: 'uzish', device_id: d.id } });
+          yangilaQurilmalar(j.user);
+        };
+        tr.lastElementChild.appendChild(b);
+        sel.appendChild(Object.assign(document.createElement('option'), { value: d.id, textContent: `${d.name} (${d.platform})` }));
+      }
+      tb.appendChild(tr);
+    }
+    if (!tb.children.length) tb.innerHTML = '<tr><td colspan="5" class="xira">Hali ilova o‘rnatilgan qurilma yo‘q — bosh sahifadan yuklab oling.</td></tr>';
+  }
+
+  $('#buyruqYubor').onclick = async () => {
+    const text = $('#buyruqMatn').value.trim();
+    $('#buyruqXato').textContent = '';
+    if (!text) return;
+    try {
+      await api('cmd', { method: 'POST', body: { text, device_id: $('#buyruqQurilma').value || null } });
+      $('#buyruqMatn').value = '';
+      yangilaCmdlar();
+    } catch (e) { $('#buyruqXato').textContent = e.message; }
+  };
+
+  async function yangilaCmdlar() {
+    if (!user) return;
+    try {
+      const j = await api('cmd');
+      const tb = $('#cmdJadval tbody'); tb.innerHTML = '';
+      for (const c of j.cmds) {
+        const tr = document.createElement('tr');
+        const kls = c.status === 'xato' ? 'xatob' : c.status;
+        tr.innerHTML = `<td>${c.text.slice(0, 60)}</td><td><span class="belgi ${kls}">${c.status}</span></td>` +
+          `<td class="xira">${(c.natija || '').slice(0, 120)}</td>`;
+        tb.appendChild(tr);
+      }
+      if (!tb.children.length) tb.innerHTML = '<tr><td colspan="3" class="xira">Hali buyruq yo‘q.</td></tr>';
+    } catch (_) {}
+  }
+  setInterval(yangilaCmdlar, 4000);
+
+  // ---- xotira ----
+  async function yangilaXotira() {
+    try {
+      const j = await api('memory');
+      const el = $('#xotiraIchi');
+      if (!j.memory) { el.textContent = 'Xotira hali bo‘sh — ilovada suhbat qilganingizdan keyin shu yerda ko‘rinadi.'; return; }
+      const m = j.memory;
+      let html = '';
+      if (m.facts && m.facts.length) html += '<h2 style="margin-top:10px">Faktlar</h2>' +
+        m.facts.slice(-30).map(f => `<div>• ${f.text}</div>`).join('');
+      if (m.people && m.people.length) html += '<h2 style="margin-top:14px">Odamlar</h2>' +
+        m.people.map(p => `<div>• ${p.name}${p.relation ? ' — ' + p.relation : ''}</div>`).join('');
+      if (m.followUps && m.followUps.length) html += '<h2 style="margin-top:14px">Ochiq masalalar</h2>' +
+        m.followUps.map(f => `<div>• ${f.text}</div>`).join('');
+      el.innerHTML = html || 'Xotira bo‘sh.';
+      el.classList.remove('xira');
+    } catch (e) { $('#xotiraIchi').textContent = 'Xato: ' + e.message; }
+  }
+
+  // ---- boshlanish ----
+  if (localStorage.token) {
+    api('me').then(j => kirdi(j.user)).catch(() => localStorage.removeItem('token'));
+  }
+})();
+</script>
+</body>
+</html>
