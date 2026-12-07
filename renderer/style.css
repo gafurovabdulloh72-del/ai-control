@@ -662,3 +662,38 @@ body.in-session #status { color: var(--text); font-size: var(--t-lg); margin-top
 .panel-head h2 { letter-spacing: -.01em; }
 
 @media (prefers-reduced-motion: reduce) { #orb.idle .core, #orb.idle .ring { animation: none !important; } }
+
+/* ---------- Suhbat paytidagi ko'rinish: subtitrlar va boshqaruv ---------- */
+#captions {
+  font-size: 14px; line-height: 1.55; gap: 10px; padding: var(--s2) 2px var(--s3);
+  mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 14px), transparent);
+  scroll-behavior: smooth;
+}
+#captions .line {
+  padding: 9px 14px; max-width: 86%; border-radius: 16px;
+  border: 1px solid transparent; animation: satrKir .28s var(--ease) both;
+}
+@keyframes satrKir { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#captions .line.user {
+  background: linear-gradient(180deg, rgba(104,210,198,.16), rgba(104,210,198,.09));
+  border-color: rgba(104,210,198,.18); border-bottom-right-radius: 5px;
+}
+#captions .line.ai {
+  background: linear-gradient(180deg, rgba(240,178,101,.13), rgba(240,178,101,.07));
+  border-color: rgba(240,178,101,.16); border-bottom-left-radius: 5px;
+}
+#captions .line.sys { border: 0; animation: none; }
+
+/* "Suhbatni yakunlash": katta to'q qizil emas, yumshoq — asosiy ishdek ko'rinmasin */
+#btnCall.big.danger {
+  height: 50px; background: rgba(229,100,108,.13); color: #ffb9bd; font-weight: 600;
+  border: 1px solid rgba(229,100,108,.4); box-shadow: none;
+}
+#btnCall.big.danger:hover { background: rgba(229,100,108,.22); border-color: rgba(229,100,108,.7); }
+#liveBar .small { background: transparent; border-color: var(--line); color: var(--muted); }
+#liveBar .small:hover:not(:disabled) { color: var(--text); }
+.type-row input { background: rgba(255,255,255,.04); }
+.type-row .small { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.type-row .small:hover:not(:disabled) { background: #f6c27c; border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { #captions .line { animation: none !important; } }
