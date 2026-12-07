@@ -138,11 +138,12 @@ const server = http.createServer((req, res) => {
     assert.strictEqual(account.newerVersion('2.0.0', '1.99.99'), false);
   });
 
-  await ok('yangilanish tekshiruvi (releases.json: mac 1.12.1)', async () => {
+  await ok('yangilanish tekshiruvi (releases.json dagi eng yangi mac versiyasi)', async () => {
+    const eng = require('../api/_lib/releases.json').mac.version;   // release.sh o‘zi yangilaydi
     const yangi = await account.checkUpdate(s, '1.0.0', 'darwin');
-    assert.ok(yangi && yangi.version === '1.12.1');
+    assert.ok(yangi && yangi.version === eng, JSON.stringify(yangi));
     assert.ok(yangi.url.startsWith(s.serverUrl), 'nisbiy url to‘liqqa aylanmadi: ' + yangi.url);
-    const yoq = await account.checkUpdate(s, '1.12.1', 'darwin');
+    const yoq = await account.checkUpdate(s, eng, 'darwin');
     assert.strictEqual(yoq, null);
   });
 

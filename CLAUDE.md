@@ -282,9 +282,11 @@ billing’dan alohida, sinxron yo‘q. Kredit `aistudio.google.com/billing` → 
 ## 9. Qadoqlash va yetkazish
 
 Build skriptlari loyiha ichida, `build/`:
-- `release.sh` — **bitta buyruq**: `sh build/release.sh 1.13.0 "Sarlavha"` → versiya, barcha
-  testlar, staging, asar, tekshiruv, `.pkg`, manba zip → `dist/`. Testlardan biri yiqilsa qadoq
-  yig‘ilmaydi.
+- `release.sh` — **bitta buyruq**: `sh build/release.sh "Sarlavha"` → versiya o‘zi oshadi (1.13.1 → 1.13.2 …;
+  aniq versiya: `sh build/release.sh 1.14.0 "Sarlavha"`), barcha testlar, staging, asar, tekshiruv, `.pkg`, manba zip →
+  `dist/`. Testlardan biri yiqilsa qadoq yig‘ilmaydi va versiya raqami sarflanmaydi. Har qadoq o‘ziga xos nom oladi
+  (`AI-Suhbat-<versiya>.pkg`, brauzer “(1)” qo‘shmaydi). Qadoq saytga ham qo‘yiladi: `public/downloads/` (oxirgi 3 ta)
+  + `api/_lib/releases.json`; sayt havolalari `/yuklash` (→ `api/yuklash.js`) orqali eng yangisiga yo‘naladi.
 - `mkpkg-update.py` — yangilanish `.pkg` (preinstall + postinstall, pastda)
 - `mkpkg_proven.py` — sof Python xar + BOM + cpio yozuvchi (Xcode/pkgbuild shart emas)
 - `verify_asar.py` — asar ichida har bare `require` va har `dependencies` yozuvi bor-yo‘qligi

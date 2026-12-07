@@ -149,10 +149,22 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
 
   await ok('versiya endpointi', async () => {
     const r = await soxta(version, { url: '/api/version?platform=mac' });
-    assert.strictEqual(r.json.version, '1.13.0');
+    assert.strictEqual(r.json.version, require('../api/_lib/releases.json').mac.version);
     assert.ok(r.json.url.endsWith('.pkg'));
     const w = await soxta(version, { url: '/api/version?platform=win' });
     assert.strictEqual(w.status, 404);
+  });
+
+  await ok('/yuklash: eng yangi qadoqqa yo‘naltiradi, win uchun 404', async () => {
+    const yuk = require('../api/yuklash');
+    const javob = (url) => new Promise((resolve) => {
+      const h = {};
+      yuk({ method: 'GET', url, headers: {} }, { statusCode: 200, setHeader(k, v) { h[k] = v; }, end(t) { resolve({ status: this.statusCode, h, t }); } });
+    });
+    const r = await javob('/api/yuklash?platform=mac');
+    assert.strictEqual(r.status, 302);
+    assert.ok(/^\/downloads\/AI-Suhbat-\d+\.\d+\.\d+\.pkg$/.test(r.h.location), r.h.location);
+    assert.strictEqual((await javob('/api/yuklash?platform=win')).status, 404);
   });
 
   await ok('admin: parolsiz yopiq, parol bilan ochiq', async () => {

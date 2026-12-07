@@ -4,6 +4,7 @@
     { "source": "/", "destination": "/app.html" },
     { "source": "/app", "destination": "/app.html" },
     { "source": "/haqida", "destination": "/haqida.html" },
-    { "source": "/admin", "destination": "/admin.html" }
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/yuklash", "destination": "/api/yuklash" }
   ]
 }
