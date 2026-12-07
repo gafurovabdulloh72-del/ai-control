@@ -3,7 +3,7 @@
 const assert = require('assert');
 const crypto = require('crypto');
 const http = require('http');
-const { WebSocketServer } = require(require.resolve('ws', { paths: ['/home/claude/suhbat'] }));
+const { WebSocketServer } = require(require.resolve('ws', { paths: [require('path').join(__dirname, '..')] }));
 
 const tts = require('../lib/edge-tts');
 

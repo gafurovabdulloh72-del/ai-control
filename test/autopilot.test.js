@@ -183,7 +183,7 @@ t('suhbat ketayotganda gapirmaydi', () => {
 t('kalit yoki Jarvis bo‘lmasa ishlamaydi', () => {
   const i = mainSrc.indexOf('async function runAutopilot');
   const body = mainSrc.slice(i, mainSrc.indexOf('\n}\n', i));
-  assert.ok(/s\.claudeKey/.test(body), 'kalitsiz ishga tushadi');
+  assert.ok(/claudeKeyFor\(s\)/.test(body), 'kalitsiz ishga tushadi');
   assert.ok(/s\.jarvis/.test(body), 'Jarvis o‘chiq bo‘lsa ham ishga tushadi');
   assert.ok(/darwin/.test(body), 'macOS tekshirilmaydi');
 });

@@ -2,24 +2,49 @@
 // POST /api/ai {text, history:[{role,text}], mode:'maslahat'|'jarvis'}
 // mode 'maslahat' — shu yerda javob beradi (sayt paneli va kalitsiz ilova uchun).
 // mode 'jarvis'   — bu endpoint ishlatilmaydi: buyruq /api/cmd orqali qurilmaga boradi.
+//
+// MEHMON rejimi: akkauntsiz ham ishlaydi — brauzer x-mehmon id yuboradi, soatiga 3 ta
+// so'rov bepul. Limit tugagach 402 + code 'mehmon_limit' qaytadi; sayt keyingi gaplarga
+// AI'ni CHAQIRMASDAN lokal "top-3 imkoniyat + tariflar" javobini ko'rsatadi.
 const { body, send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const users = require('./_lib/users');
+const kv = require('./_lib/kv');
 
 const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
+const MEHMON_LIMIT = 3;
+const MEHMON_OYNA = 3600 * 1000;   // 1 soat
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;
   if (req.method !== 'POST') return send(res, 405, { error: 'POST kerak' });
   const t = auth.fromReq(req);
-  if (!t) return send(res, 401, { error: 'Kirish kerak' });
+
+  let mehmon = null;
+  if (!t) {
+    const mid = String(req.headers['x-mehmon'] || '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (!mid) return send(res, 401, { error: 'Kirish kerak' });
+    const key = 'mehmon:' + mid;
+    const m = (await kv.get(key)) || { count: 0, resetAt: 0 };
+    if (Date.now() > m.resetAt) { m.count = 0; m.resetAt = Date.now() + MEHMON_OYNA; }
+    if (m.count >= MEHMON_LIMIT) {
+      return send(res, 402, {
+        error: 'Bepul limit tugadi (soatiga 3 ta so‘rov).',
+        code: 'mehmon_limit', resetAt: m.resetAt,
+      });
+    }
+    m.count++;
+    await kv.set(key, m);
+    mehmon = { qoldi: MEHMON_LIMIT - m.count, resetAt: m.resetAt };
+  }
+
   const KEY = process.env.CLAUDE_KEY;
   if (!KEY) return send(res, 500, { error: 'Serverda CLAUDE_KEY o‘rnatilmagan (Vercel → Settings → Environment Variables)' });
 
   const { text, history, mode } = await body(req);
   if (!String(text || '').trim()) return send(res, 400, { error: 'Matn bo‘sh' });
 
-  const u = await users.byId(t.u);
+  const u = t ? await users.byId(t.u) : null;
   const messages = [];
   for (const h of (Array.isArray(history) ? history : []).slice(-20)) {
     if (!h || !h.text) continue;
@@ -58,11 +83,13 @@ module.exports = async (req, res) => {
       }
       const reply = (data.content || []).filter(p => p.type === 'text').map(p => p.text).join('').trim();
       const usage = data.usage || {};
-      await users.logActivity(t.u, {
-        kind: 'ai', text: `${mode || 'maslahat'}: ${String(text).slice(0, 80)}`,
-        meta: { in: usage.input_tokens, out: usage.output_tokens, model },
-      });
-      return send(res, 200, { reply, model, usage });
+      if (t) {
+        await users.logActivity(t.u, {
+          kind: 'ai', text: `${mode || 'maslahat'}: ${String(text).slice(0, 80)}`,
+          meta: { in: usage.input_tokens, out: usage.output_tokens, model },
+        });
+      }
+      return send(res, 200, { reply, model, usage, ...(mehmon ? { mehmon } : {}) });
     } catch (e) { lastErr = e.message; }
   }
   send(res, 502, { error: 'AI javob bermadi: ' + lastErr });

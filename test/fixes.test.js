@@ -406,7 +406,7 @@ t('o‘rnatuvchi ilovani avval yopadi, keyin bundle’ga tegadi', () => {
   // The signature was already stable across builds (self-signed cert, verified on his Mac:
   // the designated requirement is byte-identical in 1.9.4, 1.10.0 and 1.10.1). What broke
   // the grant was replacing and re-signing the bundle UNDER A RUNNING PROCESS.
-  const mk = fs.readFileSync('/home/claude/build/mkpkg-update.py', 'utf8');
+  const mk = fs.readFileSync(require('path').join(__dirname, '..', 'build', 'mkpkg-update.py'), 'utf8');
   assert.ok(/^PREINSTALL = r/m.test(mk), 'preinstall skripti yo‘q');
   assert.ok(/<preinstall file="preinstall"\/>/.test(mk), 'preinstall paketda e’lon qilinmagan');
   const pre = mk.slice(mk.indexOf('PREINSTALL = r'), mk.indexOf('POSTINSTALL = r'));
@@ -416,7 +416,7 @@ t('o‘rnatuvchi ilovani avval yopadi, keyin bundle’ga tegadi', () => {
 });
 
 t('o‘rnatgandan keyin ilova foydalanuvchi nomidan qayta ochiladi', () => {
-  const mk = fs.readFileSync('/home/claude/build/mkpkg-update.py', 'utf8');
+  const mk = fs.readFileSync(require('path').join(__dirname, '..', 'build', 'mkpkg-update.py'), 'utf8');
   const post = mk.slice(mk.indexOf('POSTINSTALL = r'));
   assert.ok(/launchctl asuser/.test(post), 'root nomidan ochilyapti yoki umuman ochilmayapti');
   assert.ok(/stat -f "%u" \/dev\/console/.test(post), 'kirgan foydalanuvchi aniqlanmayapti');
@@ -426,7 +426,7 @@ t('o‘rnatgandan keyin ilova foydalanuvchi nomidan qayta ochiladi', () => {
 });
 
 t('imzo sertifikat bilan qo‘yiladi (DR o‘zgarmasligi uchun)', () => {
-  const mk = fs.readFileSync('/home/claude/build/mkpkg-update.py', 'utf8');
+  const mk = fs.readFileSync(require('path').join(__dirname, '..', 'build', 'mkpkg-update.py'), 'utf8');
   assert.ok(/--sign "\$CERT"/.test(mk), 'sertifikat bilan imzolanmayapti');
   assert.ok(/--sign - "\$APP"/.test(mk), 'ad-hoc zaxira yo‘li yo‘q');
 });

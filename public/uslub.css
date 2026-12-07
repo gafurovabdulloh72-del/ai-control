@@ -53,3 +53,77 @@ button:disabled { opacity: .5; cursor: default; }
 .ustki { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--chiziq); }
 .logo { font-weight: 700; font-size: 17px; }
 .logo span { color: var(--urgu); }
+
+/* ---------- 2.0: blur modal, glass login, chiplar, tariflar ---------- */
+.parda {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(8, 10, 16, .55);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  animation: pardaKir .25s ease;
+}
+@keyframes pardaKir { from { opacity: 0 } to { opacity: 1 } }
+.modal {
+  position: relative; width: 100%; max-width: 440px;
+  background: linear-gradient(170deg, rgba(32,37,54,.92), rgba(18,21,32,.96));
+  border: 1px solid rgba(132, 152, 255, .22);
+  border-radius: 20px; padding: 28px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5);
+  animation: modalKir .3s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes modalKir { from { opacity: 0; transform: translateY(14px) scale(.97) } to { opacity: 1; transform: none } }
+.modal .yop {
+  position: absolute; top: 12px; right: 12px;
+  width: 32px; height: 32px; padding: 0; border-radius: 50%;
+  background: rgba(255,255,255,.08); color: var(--xira); font-size: 16px; line-height: 1;
+}
+.modal .yop:hover { background: rgba(255,255,255,.16); color: var(--matn); }
+.sharcha {
+  width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 14px;
+  background: radial-gradient(circle at 32% 30%, #9db4ff, #6c8cff 45%, #4a5fd0 80%);
+  box-shadow: 0 0 34px rgba(108,140,255,.55);
+}
+.modal h2 { text-align: center; font-size: 21px; }
+.modal .izoh { text-align: center; color: var(--xira); font-size: 14px; margin: 8px 0 16px; }
+.chiplar { display: flex; flex-direction: column; gap: 8px; }
+.chip {
+  text-align: left; background: rgba(255,255,255,.05);
+  border: 1px solid var(--chiziq); color: var(--matn); font-weight: 500;
+  padding: 11px 14px; border-radius: 12px; transition: .15s;
+}
+.chip:hover { border-color: var(--urgu); background: rgba(108,140,255,.12); }
+.kutish { text-align: center; color: var(--xira); font-size: 12px; margin-top: 14px; min-height: 18px; }
+.gradient-tugma {
+  width: 100%; padding: 12px;
+  background: linear-gradient(135deg, #6c8cff, #9b6cff);
+  border-radius: 12px; font-size: 15px;
+}
+.gradient-tugma:hover { filter: brightness(1.1); }
+.kirish-tab { display: flex; background: rgba(255,255,255,.06); border-radius: 12px; padding: 4px; margin-bottom: 18px; }
+.kirish-tab button { flex: 1; background: transparent; color: var(--xira); font-weight: 500; padding: 9px; border-radius: 9px; }
+.kirish-tab button.faol { background: var(--urgu); color: #fff; }
+.maydon { position: relative; margin-bottom: 12px; }
+.maydon input {
+  padding: 20px 14px 8px; border-radius: 12px; background: rgba(255,255,255,.05);
+}
+.maydon label {
+  position: absolute; left: 14px; top: 14px; color: var(--xira); font-size: 14px;
+  pointer-events: none; transition: .15s;
+}
+.maydon input:focus + label, .maydon input:not(:placeholder-shown) + label {
+  top: 5px; font-size: 11px; color: var(--urgu);
+}
+.limit-karta {
+  background: rgba(255,206,84,.08); border: 1px solid rgba(255,206,84,.3);
+  border-radius: 14px; padding: 14px; margin-top: 6px;
+}
+.limit-karta h3 { font-size: 15px; margin-bottom: 8px; color: var(--sariq); }
+.imkoniyat { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.imkoniyat:first-of-type { border-top: 0; }
+.imkoniyat b { display: block; font-size: 14px; }
+.imkoniyat span { font-size: 13px; color: var(--xira); }
+.tarif { border: 1px solid var(--chiziq); border-radius: 14px; padding: 16px; flex: 1; min-width: 180px; }
+.tarif.asosiy { border-color: var(--urgu); background: rgba(108,140,255,.07); }
+.tarif .narx { font-size: 20px; font-weight: 700; margin: 6px 0; }
+.tarif ul { padding-left: 18px; color: var(--xira); font-size: 13px; }
+.mehmon-hisob { font-size: 12px; color: var(--xira); }

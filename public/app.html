@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Suhbat — panel</title>
+<title>AI Suhbat</title>
 <link rel="stylesheet" href="/uslub.css">
 </head>
 <body>
 <div class="ustki">
   <a href="/" class="logo" style="color:var(--matn)">AI <span>Suhbat</span></a>
   <div class="qator">
+    <span id="mehmonHisob" class="mehmon-hisob"></span>
     <span id="kimman" class="xira"></span>
+    <button id="kirishOch" class="ikkinchi">Kirish</button>
     <button id="chiqish" class="ikkinchi yashirin">Chiqish</button>
   </div>
 </div>
@@ -21,32 +23,15 @@
     Ro‘yxat va xotira vaqtincha saqlanadi.
   </div>
 
-  <!-- KIRISH / RO'YXAT -->
-  <div id="kirishBolimi" class="karta" style="max-width:420px;margin:30px auto">
-    <div class="tab">
-      <button id="tabKirish" class="faol">Kirish</button>
-      <button id="tabRoyxat">Ro‘yxatdan o‘tish</button>
-    </div>
-    <div id="nomQator" class="yashirin" style="margin-bottom:10px">
-      <input id="nom" placeholder="Ismingiz">
-    </div>
-    <div style="margin-bottom:10px"><input id="email" type="email" placeholder="Email"></div>
-    <div style="margin-bottom:14px"><input id="parol" type="password" placeholder="Parol (kamida 6 belgi)"></div>
-    <button id="yubor" style="width:100%">Kirish</button>
-    <p id="kirishXato" class="xato" style="margin-top:10px"></p>
-  </div>
-
-  <!-- PANEL -->
-  <div id="panel" class="yashirin">
-    <div class="tab">
+  <div id="panel">
+    <div id="tabQator" class="tab yashirin">
       <button data-tab="suhbat" class="faol">💬 Suhbat</button>
       <button data-tab="qurilmalar">🖥 Qurilmalar va buyruq</button>
       <button data-tab="xotira">🧠 Xotira</button>
     </div>
 
     <div id="bSuhbat" class="karta">
-      <div id="chat" class="chat"><div class="xabar ai">Assalomu alaykum! Savolingizni yozing — maslahat beraman.
-Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.</div></div>
+      <div id="chat" class="chat"></div>
       <div class="qator" style="margin-top:12px">
         <input id="savol" placeholder="Yozing..." style="flex:1" autocomplete="off">
         <button id="soraButton">Yuborish</button>
@@ -86,23 +71,120 @@ Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.
   </div>
 </div>
 
+<!-- Xush kelibsiz modali: blur fon, taklif savollari, 7 soniyadan keyin yopish chiqadi -->
+<div id="salomParda" class="parda yashirin">
+  <div class="modal">
+    <button id="salomYop" class="yop yashirin" title="Yopish">✕</button>
+    <div class="sharcha"></div>
+    <h2>Assalomu alaykum!</h2>
+    <p class="izoh">Men — <b style="color:var(--matn)">AI Suhbat</b>. Savolingizga javob beraman,
+    kompyuteringizda ishni o‘zim bajaraman. Sinab ko‘ring —
+    <b style="color:var(--matn)">soatiga 3 ta so‘rov bepul</b>:</p>
+    <div class="chiplar">
+      <button class="chip" data-savol="Men nima qila olaman?">💡 Men nima qila olaman?</button>
+      <button class="chip" data-savol="Sizga qanday yordam berishim mumkin?">🤝 Sizga qanday yordam berishim mumkin?</button>
+      <button class="chip" data-savol="Men nimaman?">✨ Men nimaman?</button>
+    </div>
+    <div id="salomKutish" class="kutish"></div>
+    <button id="salomOtkazish" class="ikkinchi yashirin" style="width:100%;margin-top:4px">O‘tkazib yuborish</button>
+  </div>
+</div>
+
+<!-- Kirish / ro'yxat modali: yangi dizayn -->
+<div id="kirishParda" class="parda yashirin">
+  <div class="modal">
+    <button id="kirishYop" class="yop" title="Yopish">✕</button>
+    <div class="sharcha"></div>
+    <h2 id="kirishSarlavha">Qaytganingizdan xursandman</h2>
+    <p class="izoh">Akkaunt bilan xotirangiz hisobingizda yuradi — istalgan kompyuterda davom etasiz.</p>
+    <div class="kirish-tab">
+      <button id="tabKirish" class="faol">Kirish</button>
+      <button id="tabRoyxat">Ro‘yxatdan o‘tish</button>
+    </div>
+    <div id="nomQator" class="maydon yashirin">
+      <input id="nom" placeholder=" " autocomplete="off">
+      <label>Ismingiz</label>
+    </div>
+    <div class="maydon">
+      <input id="email" type="email" placeholder=" " autocomplete="off" spellcheck="false">
+      <label>Email</label>
+    </div>
+    <div class="maydon">
+      <input id="parol" type="password" placeholder=" ">
+      <label>Parol (kamida 6 belgi)</label>
+    </div>
+    <button id="yubor" class="gradient-tugma">Kirish</button>
+    <p id="kirishXato" class="xato" style="margin-top:10px;text-align:center"></p>
+  </div>
+</div>
+
+<!-- Tariflar modali: limit tugaganda yoki "Tariflar" bosilganda -->
+<div id="tarifParda" class="parda yashirin">
+  <div class="modal" style="max-width:620px">
+    <button id="tarifYop" class="yop" title="Yopish">✕</button>
+    <h2>Tariflar va qanday ishlatish</h2>
+    <p class="izoh">Bepul limit — saytda soatiga 3 ta so‘rov. Ko‘proq kerakmi? Mana yo‘llari:</p>
+    <div class="qator" style="align-items:stretch">
+      <div class="tarif">
+        <b>Mehmon</b>
+        <div class="narx">Bepul</div>
+        <ul>
+          <li>Saytda soatiga 3 ta so‘rov</li>
+          <li>Ro‘yxatsiz, shu zahoti</li>
+        </ul>
+      </div>
+      <div class="tarif asosiy">
+        <b>Akkaunt</b>
+        <div class="narx">Bepul</div>
+        <ul>
+          <li>Ilova: Mac (.pkg), tez orada Windows</li>
+          <li>Xotira akkauntda — 2 ta qurilma</li>
+          <li>Saytdan kompyuterga buyruq</li>
+        </ul>
+      </div>
+      <div class="tarif">
+        <b>Pro</b>
+        <div class="narx">Tez orada</div>
+        <ul>
+          <li>Cheksiz suhbat saytda va ilovada</li>
+          <li>To‘lov: Payme / Click (tayyorlanmoqda)</li>
+          <li>Hozircha: o‘z API kalitingiz bilan cheksiz</li>
+        </ul>
+      </div>
+    </div>
+    <p class="izoh" style="margin-top:14px"><b style="color:var(--matn)">Qanday boshlash:</b>
+    1) Ro‘yxatdan o‘ting · 2) <a href="/downloads/AI-Suhbat-1.12.1.pkg">Ilovani yuklab oling</a> ·
+    3) Akkaunt bilan kiring — bo‘ldi.</p>
+    <button id="tarifRoyxat" class="gradient-tugma">Bepul ro‘yxatdan o‘tish</button>
+  </div>
+</div>
+
 <script>
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
+
+  // ---- mehmon identifikatori va limiti ----
+  if (!localStorage.mehmonId) {
+    localStorage.mehmonId = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  let mehmonQoldi = null;        // null = noma'lum, server aytadi
+  let limitResetAt = Number(localStorage.limitResetAt || 0);
+  const limitTugagan = () => !localStorage.token && limitResetAt > Date.now();
+
   const api = async (yol, opts = {}) => {
     const r = await fetch('/api/' + yol, {
       ...opts,
       headers: {
         'content-type': 'application/json',
-        ...(localStorage.token ? { authorization: 'Bearer ' + localStorage.token } : {}),
+        ...(localStorage.token ? { authorization: 'Bearer ' + localStorage.token } : { 'x-mehmon': localStorage.mehmonId }),
         ...(opts.headers || {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
     if (j.demo) $('#demoOgoh').classList.remove('yashirin');
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.code = j.code; e.resetAt = j.resetAt; throw e; }
     return j;
   };
 
@@ -110,24 +192,155 @@ Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.
   let royxatRejimi = false;
   const tarix = [];
 
-  // ---- kirish/ro'yxat ----
+  function mehmonHisobYangila() {
+    const el = $('#mehmonHisob');
+    if (user) { el.textContent = ''; return; }
+    if (limitTugagan()) {
+      el.textContent = `Bepul limit ${new Date(limitResetAt).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit' })} da yangilanadi`;
+    } else if (mehmonQoldi != null) {
+      el.textContent = `Bepul: ${mehmonQoldi} ta so‘rov qoldi`;
+    } else el.textContent = 'Bepul: soatiga 3 so‘rov';
+  }
+
+  // ---- chat ----
+  const chatga = (matn, kls) => {
+    const d = document.createElement('div');
+    d.className = 'xabar ' + kls;
+    d.textContent = matn;
+    $('#chat').appendChild(d);
+    $('#chat').scrollTop = 1e9;
+    return d;
+  };
+
+  // Limit tugaganda AI chaqirilmaydi — yozilgan gapga qarab eng mos 3 imkoniyat
+  // LOKAL tanlanadi (bitta token ham sarflanmaydi).
+  const IMKONIYATLAR = [
+    { k: /montaj|video|premiere|premyer|reels|klip|kes/i, b: '🎬 Video montaj', i: 'Premiere Pro’da klip kesish, matn qo‘yish, eksport — ilova buni kompyuteringizda o‘zi qiladi.' },
+    { k: /fayl|papka|hujjat|desktop|tartib|toza/i, b: '🗂 Fayllarni tartiblash', i: 'Kompyuterdagi fayllarni topadi, saralaydi, papkalarga joylaydi — bitta buyruq bilan.' },
+    { k: /xat|email|gmail|pochta/i, b: '✉️ Pochta bilan ishlash', i: 'Gmail’ni o‘qiydi, javob yozadi va yuboradi — siz faqat aytasiz.' },
+    { k: /telegram|xabar|chat/i, b: '💬 Xabarlarga qarash', i: 'Telegram’da kim nima deganini topadi, siz aytgan xabarni yozib yuboradi.' },
+    { k: /dastur|ilova|och|ishga tush/i, b: '🖥 Dasturlarni boshqarish', i: 'Istalgan dasturni ochadi va odam kabi ishlatadi — ekranni ko‘rib, bosib, yozib.' },
+    { k: /eslat|kalendar|uchrashuv|reja/i, b: '📅 Eslatma va reja', i: 'Kalendarga yozadi, eslatma qo‘yadi, kuningizni rejalashtirishga yordam beradi.' },
+    { k: /tarjima|ingliz|til/i, b: '🌐 Tarjima va til', i: 'O‘zbekcha-inglizcha tarjima qiladi, matnni to‘g‘rilaydi, til o‘rganishga yordam beradi.' },
+    { k: /yoz|matn|post|kontent|ssenariy/i, b: '✍️ Matn yozish', i: 'Post, ssenariy, xat — ayting, yozib beradi; ohangini xohlaganingizdek qiladi.' },
+  ];
+  function top3(matn) {
+    const mos = IMKONIYATLAR.filter(x => x.k.test(matn));
+    const qolgan = IMKONIYATLAR.filter(x => !mos.includes(x));
+    return mos.concat(qolgan).slice(0, 3);
+  }
+  function limitJavobi(matn) {
+    const d = document.createElement('div');
+    d.className = 'xabar ai';
+    d.style.maxWidth = '100%';
+    const kard = document.createElement('div');
+    kard.className = 'limit-karta';
+    kard.innerHTML = '<h3>Bepul limit tugadi (soatiga 3 ta so‘rov)</h3>' +
+      '<p class="xira" style="font-size:13px;margin-bottom:6px">Lekin men siz uchun mana bularni qila olaman:</p>' +
+      top3(matn).map(x => `<div class="imkoniyat"><div><b>${x.b}</b><span>${x.i}</span></div></div>`).join('') +
+      `<p class="xira" style="font-size:12px;margin-top:8px">Limit ${new Date(limitResetAt).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit' })} da yangilanadi.</p>`;
+    const tugmalar = document.createElement('div');
+    tugmalar.className = 'qator';
+    tugmalar.style.marginTop = '10px';
+    const t1 = document.createElement('button'); t1.textContent = 'Tariflarni ko‘rish';
+    t1.onclick = () => $('#tarifParda').classList.remove('yashirin');
+    const t2 = document.createElement('button'); t2.className = 'ikkinchi'; t2.textContent = 'Ilovani yuklab olish';
+    t2.onclick = () => location.href = '/downloads/AI-Suhbat-1.12.1.pkg';
+    tugmalar.append(t1, t2);
+    kard.appendChild(tugmalar);
+    d.appendChild(kard);
+    $('#chat').appendChild(d);
+    $('#chat').scrollTop = 1e9;
+  }
+
+  async function sora(matnArg) {
+    const matn = (matnArg || $('#savol').value).trim();
+    if (!matn) return;
+    $('#savol').value = '';
+    chatga(matn, 'men');
+
+    // Limit tugagan mehmon: serverga ham, AI'ga ham tegmaymiz — lokal javob.
+    if (limitTugagan()) { limitJavobi(matn); mehmonHisobYangila(); return; }
+
+    tarix.push({ role: 'user', text: matn });
+    const kutish = chatga('…', 'ai');
+    try {
+      const j = await api('ai', { method: 'POST', body: { text: matn, history: tarix.slice(0, -1), mode: 'maslahat' } });
+      kutish.textContent = j.reply;
+      tarix.push({ role: 'assistant', text: j.reply });
+      if (j.mehmon) {
+        mehmonQoldi = j.mehmon.qoldi;
+        if (j.mehmon.resetAt) { limitResetAt = j.mehmon.resetAt; localStorage.limitResetAt = limitResetAt; }
+        if (mehmonQoldi <= 0) limitResetAt = limitResetAt || (Date.now() + 3600000);
+      }
+    } catch (e) {
+      kutish.remove();
+      if (e.code === 'mehmon_limit') {
+        limitResetAt = e.resetAt || (Date.now() + 3600000);
+        localStorage.limitResetAt = limitResetAt;
+        limitJavobi(matn);
+      } else {
+        const x = chatga('Xato: ' + e.message, 'ai'); x.classList.add('xato');
+      }
+    }
+    mehmonHisobYangila();
+  }
+  $('#soraButton').onclick = () => sora();
+  $('#savol').addEventListener('keydown', e => { if (e.key === 'Enter') sora(); });
+
+  // ---- xush kelibsiz modali ----
+  function salomKorsat() {
+    $('#salomParda').classList.remove('yashirin');
+    let qoldi = 7;
+    const el = $('#salomKutish');
+    el.textContent = '';
+    const t = setInterval(() => {
+      qoldi--;
+      if (qoldi <= 0) {
+        clearInterval(t);
+        el.textContent = '';
+        $('#salomYop').classList.remove('yashirin');
+        $('#salomOtkazish').classList.remove('yashirin');
+      } else el.textContent = qoldi + ' soniya…';
+    }, 1000);
+  }
+  const salomYop = () => $('#salomParda').classList.add('yashirin');
+  $('#salomYop').onclick = salomYop;
+  $('#salomOtkazish').onclick = salomYop;
+  document.querySelectorAll('#salomParda .chip').forEach(b => b.onclick = () => {
+    salomYop();
+    sora(b.dataset.savol);      // taklif savoli ham 3 talik hisobga kiradi
+  });
+
+  // ---- kirish / ro'yxat ----
   const rejim = (r) => {
     royxatRejimi = r;
     $('#tabKirish').classList.toggle('faol', !r);
     $('#tabRoyxat').classList.toggle('faol', r);
     $('#nomQator').classList.toggle('yashirin', !r);
+    $('#kirishSarlavha').textContent = r ? 'Akkaunt yarating' : 'Qaytganingizdan xursandman';
     $('#yubor').textContent = r ? 'Ro‘yxatdan o‘tish' : 'Kirish';
     $('#kirishXato').textContent = '';
   };
   $('#tabKirish').onclick = () => rejim(false);
   $('#tabRoyxat').onclick = () => rejim(true);
+  $('#kirishOch').onclick = () => { salomYop(); $('#kirishParda').classList.remove('yashirin'); };
+  $('#kirishYop').onclick = () => $('#kirishParda').classList.add('yashirin');
+  $('#tarifYop').onclick = () => $('#tarifParda').classList.add('yashirin');
+  $('#tarifRoyxat').onclick = () => {
+    $('#tarifParda').classList.add('yashirin');
+    rejim(true);
+    $('#kirishParda').classList.remove('yashirin');
+  };
 
   async function kirdi(u) {
     user = u;
     $('#kimman').textContent = u.name || u.email;
     $('#chiqish').classList.remove('yashirin');
-    $('#kirishBolimi').classList.add('yashirin');
-    $('#panel').classList.remove('yashirin');
+    $('#kirishOch').classList.add('yashirin');
+    $('#kirishParda').classList.add('yashirin');
+    $('#tabQator').classList.remove('yashirin');
+    mehmonHisobYangila();
     yangilaQurilmalar(u);
     yangilaCmdlar();
     yangilaXotira();
@@ -156,31 +369,6 @@ Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.
     ['Suhbat', 'Qurilmalar', 'Xotira'].forEach(n =>
       $('#b' + n).classList.toggle('yashirin', b.dataset.tab !== n.toLowerCase()));
   });
-
-  // ---- suhbat ----
-  const chatga = (matn, kls) => {
-    const d = document.createElement('div');
-    d.className = 'xabar ' + kls;
-    d.textContent = matn;
-    $('#chat').appendChild(d);
-    $('#chat').scrollTop = 1e9;
-    return d;
-  };
-  async function sora() {
-    const matn = $('#savol').value.trim();
-    if (!matn) return;
-    $('#savol').value = '';
-    chatga(matn, 'men');
-    tarix.push({ role: 'user', text: matn });
-    const kutish = chatga('…', 'ai');
-    try {
-      const j = await api('ai', { method: 'POST', body: { text: matn, history: tarix.slice(0, -1), mode: 'maslahat' } });
-      kutish.textContent = j.reply;
-      tarix.push({ role: 'assistant', text: j.reply });
-    } catch (e) { kutish.textContent = 'Xato: ' + e.message; kutish.classList.add('xato'); }
-  }
-  $('#soraButton').onclick = sora;
-  $('#savol').addEventListener('keydown', e => { if (e.key === 'Enter') sora(); });
 
   // ---- qurilmalar ----
   function yangilaQurilmalar(u) {
@@ -255,8 +443,11 @@ Kompyuterda ish bajartirish uchun «Qurilmalar va buyruq» bo‘limiga o‘ting.
   }
 
   // ---- boshlanish ----
+  mehmonHisobYangila();
   if (localStorage.token) {
-    api('me').then(j => kirdi(j.user)).catch(() => localStorage.removeItem('token'));
+    api('me').then(j => kirdi(j.user)).catch(() => { localStorage.removeItem('token'); salomKorsat(); });
+  } else {
+    salomKorsat();
   }
 })();
 </script>

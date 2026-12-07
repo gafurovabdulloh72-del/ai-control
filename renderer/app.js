@@ -345,14 +345,14 @@
     settings = await api.settings.get();
     const needClaude = isClaude(settings.engine);
     if (needClaude) {
-      if (!settings.claudeKey) { openPanel('settingsPanel'); toast('Avval Claude API kalitini kiriting', 'err'); return; }
+      if (!settings.claudeKey && !settings.accountToken) { openPanel('settingsPanel'); toast('Claude kalitini kiriting yoki akkaunt bilan kiring', 'err'); return; }
       if (settings.engine === 'claude-voice' && !settings.apiKey) {
         openPanel('settingsPanel');
         toast('Ovozli rejim uchun Gemini kaliti kerak (quloq). Yoki “Claude — yozma” rejimini tanlang.', 'err');
         return;
       }
     } else if (!settings.apiKey) {
-      const alt = settings.claudeKey ? 'claude-text' : null;
+      const alt = (settings.claudeKey || settings.accountToken) ? 'claude-text' : null;
       if (alt) {
         settings = await api.settings.set({ engine: alt });
         toast('Gemini kaliti yo‘q — Claude yozma rejimiga o‘tdim');
@@ -562,8 +562,74 @@
     if (typingOn && session) $('#typedInput').focus();
   });
 
+  // ---------- Akkaunt (sayt bilan ulanish) ----------
+  async function fillAccount() {
+    try {
+      const st = await api.account.status();
+      $('#accLoggedOut').classList.toggle('hidden', st.loggedIn);
+      $('#accLoggedIn').classList.toggle('hidden', !st.loggedIn);
+      $('#accWho').textContent = st.loggedIn ? `${st.name ? st.name + ' — ' : ''}${st.email}` : '';
+      if (st.update) showUpdate(st.update);
+    } catch (e) { logR('warn', 'account status: ' + e.message); }
+  }
+  async function accAuth(royxat) {
+    const email = $('#accEmail').value.trim();
+    const parol = $('#accParol').value;
+    const st = $('#accStatus');
+    if (!email || !parol) { st.textContent = 'Email va parolni kiriting'; st.className = 'help err'; return; }
+    st.textContent = royxat ? 'Ro‘yxatdan o‘tilmoqda…' : 'Kirilmoqda…'; st.className = 'help';
+    const name = $('#sUserName').value.trim() || email.split('@')[0];
+    const r = await api.account.login(email, parol, { royxat, name });
+    if (r.ok) {
+      st.textContent = ''; $('#accParol').value = '';
+      toast(`Xush kelibsiz, ${r.user.name || r.user.email}!`, 'ok');
+      fillAccount();
+    } else if (r.code === 'qurilma_limiti') {
+      st.className = 'help err';
+      st.textContent = r.error + ' Ulanganlar: ' +
+        (r.devices || []).map(d => `${d.name} (${d.platform})`).join(', ') +
+        '. Saytdagi paneldan birini uzing, keyin qayta kiring.';
+    } else { st.textContent = r.error || 'Xato'; st.className = 'help err'; }
+  }
+  $('#accLogin').addEventListener('click', () => accAuth(false));
+  $('#accRegister').addEventListener('click', () => accAuth(true));
+  $('#accParol').addEventListener('keydown', (e) => { if (e.key === 'Enter') accAuth(false); });
+  $('#accLogout').addEventListener('click', async () => { await api.account.logout(); toast('Akkauntdan chiqdingiz'); fillAccount(); });
+  $('#accSync').addEventListener('click', async () => {
+    $('#accStatus').textContent = 'Sinxronlanmoqda…'; $('#accStatus').className = 'help';
+    await api.account.sync();
+    $('#accStatus').textContent = 'Xotira sinxronlandi'; $('#accStatus').className = 'help ok';
+  });
+  $('#accUpdateCheck').addEventListener('click', async () => {
+    const r = await api.account.checkUpdate();
+    const st = $('#accStatus');
+    if (!r.ok) { st.textContent = r.error; st.className = 'help err'; return; }
+    if (r.update) { showUpdate(r.update); st.textContent = ''; }
+    else { st.textContent = `Eng yangi versiyadasiz (${r.current})`; st.className = 'help ok'; }
+  });
+
+  // Yangilanish banneri — sayt yangi .pkg/.exe chiqarsa shu chiqadi.
+  function showUpdate(u) {
+    $('#updateText').textContent = `Yangi versiya ${u.version} chiqdi${u.notes ? ' — ' + u.notes : ''}`;
+    $('#updateBar').classList.remove('hidden');
+  }
+  $('#updateGo').addEventListener('click', async () => {
+    $('#updateText').textContent = 'Yuklab olinmoqda…';
+    const r = await api.account.installUpdate();
+    if (r.ok) { $('#updateText').textContent = 'O‘rnatuvchi ochildi — ilova o‘zi yangilanib qayta ochiladi.'; }
+    else { $('#updateText').textContent = 'Yuklab olinmadi: ' + r.error; }
+  });
+  $('#updateLater').addEventListener('click', () => $('#updateBar').classList.add('hidden'));
+  api.on('hamdard:update', showUpdate);
+
+  // Saytdan kelgan buyruqning holati — xalaqit bermaydigan bildirish.
+  api.on('hamdard:siteCmd', ({ phase, text, ok, natija }) => {
+    if (phase === 'start') toast('Saytdan buyruq: ' + text.slice(0, 70), '');
+    else toast(ok ? 'Sayt buyrug‘i bajarildi: ' + (natija || '').slice(0, 70) : 'Sayt buyrug‘i xato: ' + (natija || '').slice(0, 70), ok ? 'ok' : 'err');
+  });
+
   // ---------- Panels ----------
-  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') fillSettings(); if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
+  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') { fillSettings(); fillAccount(); } if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
   function closePanel(id) { $('#' + id).classList.add('hidden'); }
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
   $('#btnSettings').addEventListener('click', () => openPanel('settingsPanel'));
@@ -668,7 +734,7 @@
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
     closePanel('settingsPanel');
     toast('Saqlandi', 'ok');
-    if (!session) setStatus((settings.apiKey || settings.claudeKey) ? 'Boshlash uchun tugmani bosing.' : 'API kalit kiritilmagan.');
+    if (!session) setStatus((settings.apiKey || settings.claudeKey || settings.accountToken) ? 'Boshlash uchun tugmani bosing.' : 'API kalit kiritilmagan.');
   });
   $('#sTestKey').addEventListener('click', async () => {
     const key = $('#sApiKey').value.trim();
@@ -1182,7 +1248,7 @@
   (async () => {
     settings = await api.settings.get();
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
-    if (!settings.apiKey && !settings.claudeKey) {
+    if (!settings.apiKey && !settings.claudeKey && !settings.accountToken) {
       setStatus('Avval API kalitini kiriting — Claude yoki Gemini.');
       openPanel('settingsPanel');
       setTimeout(() => $('#sClaudeKey').focus(), 100);

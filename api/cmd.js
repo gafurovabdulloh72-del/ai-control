@@ -28,7 +28,12 @@ module.exports = async (req, res) => {
     const u = await users.byId(t.u);
     if (u) {
       const d = u.devices.find(x => x.id === t.d);
-      if (d) { d.last = new Date().toISOString(); await users.save(u); }
+      // "Oxirgi faollik"ni har pollda emas, 2 daqiqada bir yozamiz — har yozuv KV so'rovi,
+      // bepul limit (Upstash ~10k buyruq/kun) polling'ning o'ziga ketib qolmasin.
+      if (d && (!d.last || Date.now() - Date.parse(d.last) > 120000)) {
+        d.last = new Date().toISOString();
+        await users.save(u);
+      }
     }
     const list = (await kv.get(key)) || [];
     const cmd = list.find(c => c.status === 'yangi' && (!c.device_id || c.device_id === t.d));

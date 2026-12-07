@@ -17,6 +17,8 @@ const adobeRecipes = require('./lib/adobe-recipes');
 const permissions = require('./lib/permissions');
 const dates = require('./lib/dates');
 const macTts = require('./lib/mac-tts');
+const account = require('./lib/account');
+const memoryLib = require('./lib/memory');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -110,18 +112,21 @@ if (migrated || store.getSettings().aiName === 'Hamdard') store.setSettings({ ai
 function textProvider(s = store.getSettings()) {
   const pinned = s.textProvider;
   const claudeEngine = /^claude-/.test(s.engine || '');
+  // Akkaunt bilan kirgan foydalanuvchining o'z kaliti bo'lmasa, Claude so'rovlari sayt
+  // serveri orqali o'tadi (lib/account.js proxyKey) — u ham to'laqonli "kalit".
+  const ck = account.claudeKeyFor(s);
   // explicit choice wins; otherwise follow the engine, then whichever key exists
   // With a Claude key and no Gemini key, Claude does the thinking work — that is the
   // normal setup now, not a fallback.
   const wantClaude = pinned === 'claude'
-    || (pinned === 'auto' && s.claudeKey && (claudeEngine || !s.apiKey));
-  if (wantClaude && s.claudeKey) {
+    || (pinned === 'auto' && ck && (claudeEngine || !s.apiKey));
+  if (wantClaude && ck) {
     const m = s.claudeModel || claude.DEFAULT_MODEL;
-    return { provider: 'claude', apiKey: s.claudeKey, model: m, liteModel: m };
+    return { provider: 'claude', apiKey: ck, model: m, liteModel: m };
   }
-  if (!s.apiKey && s.claudeKey) {
+  if (!s.apiKey && ck) {
     const m = s.claudeModel || claude.DEFAULT_MODEL;
-    return { provider: 'claude', apiKey: s.claudeKey, model: m, liteModel: m };
+    return { provider: 'claude', apiKey: ck, model: m, liteModel: m };
   }
   return { provider: 'gemini', apiKey: s.apiKey, model: s.textModel, liteModel: s.liteModel };
 }
@@ -399,7 +404,7 @@ function autopilotState(s = store.getSettings()) {
 
 async function runAutopilot(kind, { manual = false } = {}) {
   const s = store.getSettings();
-  if (!s.claudeKey) return { ok: false, error: 'Claude kaliti yo‘q' };
+  if (!account.claudeKeyFor(s)) return { ok: false, error: 'Claude kaliti yo‘q' };
   if (!s.jarvis || process.platform !== 'darwin') return { ok: false, error: 'Jarvis rejimi o‘chiq' };
   if (autopilotBusy) return { ok: false, error: 'Avvalgi ish hali tugamadi' };
   autopilotBusy = true;
@@ -408,7 +413,7 @@ async function runAutopilot(kind, { manual = false } = {}) {
     const system = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine: 'claude-text', agent: true })
       + '\n\n' + jarvisPromptBlock(s);
     const r = await claude.chatAgent({
-      apiKey: s.claudeKey,
+      apiKey: account.claudeKeyFor(s),
       model: s.claudeModel || claude.DEFAULT_MODEL,
       system,
       messages: [{ role: 'user', content: autopilot.promptFor(kind, { alreadyTold: st.told }) }],
@@ -509,6 +514,7 @@ else {
     setupTray();
     setupReminder();
     setupAutopilot();
+    setupAccount();
     applyLoginItem();
     applyHotkey();
     app.on('activate', () => { showWindow(); });
@@ -622,6 +628,14 @@ ipcMain.handle('memory:learn', async (_e, { transcript, mode, engine, startedAt 
     try { sessions.update(rec.id, { summary: r.ok ? r.summary : '', mood: r.ok ? r.mood : '', valence: r.ok ? r.valence : 0, learned: !!r.ok }); } catch (_) {}
     r.sessionId = rec.id;
   }
+  // Akkaunt bilan kirilgan bo'lsa: xotira serverga, suhbat xulosasi admin jurnaliга —
+  // javobni kuttirmaslik uchun fonda.
+  if (s.accountToken) {
+    syncAccountMemory();
+    if (r.ok && r.summary) {
+      account.sendActivity(s, s.accountToken, 'suhbat', r.summary, { mood: r.mood }).catch(() => {});
+    }
+  }
   return r;
 });
 
@@ -699,7 +713,7 @@ ipcMain.handle('claude:listModels', async (_e, key) => {
 // Returns the same shape as gemini:chatAudio so the renderer needs no special case.
 ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
   const s = store.getSettings();
-  if (!s.claudeKey) return { ok: false, error: 'Claude kaliti kiritilmagan' };
+  if (!account.claudeKeyFor(s)) return { ok: false, error: 'Claude kaliti kiritilmagan — Sozlamalardan kalit kiriting yoki akkaunt bilan kiring' };
   const engine = s.engine === 'claude-text' ? 'claude-text' : 'claude-voice';
   let said = text || '';
   let sttModel = null;
@@ -729,7 +743,7 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
     if (jarvisOn) {
       systemPrompt += '\n\n' + jarvisPromptBlock(s);
       const r = await claude.chatAgent({
-        apiKey: s.claudeKey,
+        apiKey: account.claudeKeyFor(s),
         model: s.claudeModel || claude.DEFAULT_MODEL,
         system: systemPrompt,
         messages: claude.historyToMessages(history, said),
@@ -753,7 +767,7 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
     }
 
     const reply = await claude.chatTurn({
-      apiKey: s.claudeKey,
+      apiKey: account.claudeKeyFor(s),
       model: s.claudeModel || claude.DEFAULT_MODEL,
       systemPrompt, history, text: said,
     });
@@ -857,7 +871,7 @@ ipcMain.handle('jarvis:selfTest', async () => {
   add('Jarvis rejimi yoqilgan', !!s.jarvis, s.jarvis ? 'ha' : 'Kompyuterim panelidan yoqing');
   add('macOS', process.platform === 'darwin', process.platform);
   add('Mustaqillik', s.jarvisAutonomy !== 'suggest', s.jarvisAutonomy || 'full');
-  add('Claude kaliti', !!s.claudeKey, s.claudeKey ? 'bor' : 'yo‘q');
+  add('Claude kaliti', !!account.claudeKeyFor(s), s.claudeKey ? 'bor' : (s.accountToken ? 'akkaunt orqali (server)' : 'yo‘q'));
   add('Ovoz dvigateli Claude', /^claude-/.test(s.engine || ''), s.engine);
 
   const ix = loadIndex();
@@ -880,13 +894,13 @@ ipcMain.handle('jarvis:selfTest', async () => {
     add('Vosita ishlaydi (list_folder)', true, `${r.count} ta element`);
   } catch (e) { add('Vosita ishlaydi (list_folder)', false, e.message); }
 
-  if (s.claudeKey) {
+  if (account.claudeKeyFor(s)) {
     try {
       const prompt = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine: 'claude-text', agent: true })
         + '\n\n' + jarvisPromptBlock(s);
       let called = null;
       const r = await claude.chatAgent({
-        apiKey: s.claudeKey, model: s.claudeModel || claude.DEFAULT_MODEL, system: prompt,
+        apiKey: account.claudeKeyFor(s), model: s.claudeModel || claude.DEFAULT_MODEL, system: prompt,
         messages: [{ role: 'user', content: 'Desktop papkamda nechta fayl bor? Vositadan foydalanib aniqla.' }],
         tools: macActions.TOOLS, maxRounds: 3,
         onTool: async (name, args) => {
@@ -1056,8 +1070,8 @@ ipcMain.handle('autopilot:status', () => {
   return {
     cfg: autopilotCfg(s),
     next: autopilot.nextRunText(autopilotCfg(s), st),
-    ready: !!(s.claudeKey && s.jarvis && process.platform === 'darwin'),
-    why: !s.claudeKey ? 'Claude kaliti kiritilmagan' : (!s.jarvis ? 'Jarvis rejimi o‘chiq' : ''),
+    ready: !!(account.claudeKeyFor(s) && s.jarvis && process.platform === 'darwin'),
+    why: !account.claudeKeyFor(s) ? 'Claude kaliti kiritilmagan' : (!s.jarvis ? 'Jarvis rejimi o‘chiq' : ''),
     reports: st.reports.slice(-10).reverse().map(r => ({ ...r, title: autopilot.TITLES[r.kind] || '' })),
   };
 });
@@ -1069,3 +1083,185 @@ ipcMain.handle('autopilot:set', (_e, patch) => {
 });
 ipcMain.handle('autopilot:runNow', async (_e, kind) => runAutopilot(kind || 'watch', { manual: true }));
 ipcMain.handle('app:testNotification', () => { fireReminder(); return true; });
+
+// ---------- Akkaunt: sayt (server) bilan ulanish ----------
+// Login -> xotira akkauntda yuradi (GPT/Claude kabi), saytdan berilgan buyruq shu
+// qurilmada bajariladi, yangi versiya chiqsa "Yangilash" tugmasi chiqadi.
+
+function deviceInfo() {
+  const os = require('os');
+  return { deviceName: os.hostname().replace(/\.local$/, ''), platform: process.platform === 'darwin' ? 'mac' : 'win' };
+}
+
+/** Lokal va serverdagi xotirani birlashtirib ikkala tomonda ham yangilaydi. */
+async function syncAccountMemory() {
+  const s = store.getSettings();
+  if (!s.accountToken) return;
+  try {
+    const r = await account.syncMemory(
+      s, s.accountToken, store.getMemory(), s.syncVersion || 0,
+      (lokal, server) => memoryLib.mergeImport(lokal, server),
+    );
+    store.setMemory(r.memory);
+    store.setSettings({ syncVersion: r.version });
+    log.info('account', `xotira sinxronlandi (v${r.version})`);
+  } catch (e) { log.warn('account', 'xotira sinxroni: ' + e.message); }
+}
+
+ipcMain.handle('account:status', () => {
+  const s = store.getSettings();
+  return {
+    loggedIn: !!s.accountToken,
+    email: s.accountEmail || '',
+    name: s.accountName || '',
+    serverUrl: account.serverUrl(s),
+    update: updateInfo,
+  };
+});
+
+ipcMain.handle('account:login', async (_e, { email, parol, royxat, name, serverUrl }) => {
+  const patch = serverUrl !== undefined ? { serverUrl: String(serverUrl || '').trim() } : {};
+  let s = store.setSettings(patch);
+  try {
+    let r;
+    if (royxat) {
+      r = await account.register(s, { name, email, parol });
+      // Ro'yxatdan keyin qurilmani ham ulab qo'yamiz (alohida kirish so'ramaymiz).
+      r = await account.login(s, { email, parol, ...deviceInfo() });
+    } else {
+      r = await account.login(s, { email, parol, ...deviceInfo() });
+    }
+    store.setSettings({
+      accountToken: r.token,
+      accountEmail: r.user.email,
+      accountName: r.user.name || '',
+      syncVersion: (r.memory && r.memory.version) || 0,
+    });
+    // Serverda xotira bo'lsa — lokal bilan birlashtiramiz (hech narsa yo'qolmaydi).
+    if (r.memory && r.memory.memory) {
+      store.setMemory(memoryLib.mergeImport(store.getMemory(), r.memory.memory));
+    }
+    await syncAccountMemory();
+    log.info('account', `kirdi: ${r.user.email}`);
+    return { ok: true, user: r.user };
+  } catch (e) {
+    if (e.code === 'qurilma_limiti') return { ok: false, error: e.message, code: e.code, devices: e.devices };
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('account:logout', async () => {
+  const s = store.getSettings();
+  store.setSettings({ accountToken: '', accountEmail: '', accountName: '', syncVersion: 0 });
+  log.info('account', 'chiqdi');
+  return { ok: true };
+});
+
+ipcMain.handle('account:devices', async () => {
+  const s = store.getSettings();
+  if (!s.accountToken) return { ok: false, error: 'Kirilmagan' };
+  try { const r = await account.me(s, s.accountToken); return { ok: true, user: r.user }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+
+ipcMain.handle('account:sync', () => syncAccountMemory().then(() => ({ ok: true })));
+
+// ---- Saytdan kelgan buyruqlar: polling va bajarish ----
+let cmdTimer = null;
+let cmdBusy = false;
+let cmdFails = 0;
+
+async function runSiteCommand(s, cmd) {
+  sendToRenderer('hamdard:siteCmd', { phase: 'start', text: cmd.text });
+  log.info('siteCmd', cmd.text.slice(0, 120));
+  const ck = account.claudeKeyFor(s);
+  let ok = false, natija = '';
+  try {
+    const jarvisOn = !!(s.jarvis && process.platform === 'darwin' && s.jarvisAutonomy !== 'suggest' && ck);
+    let system = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine: 'claude-text', agent: jarvisOn });
+    if (jarvisOn) {
+      system += '\n\n' + jarvisPromptBlock(s)
+        + '\n\nBu buyruq saytdagi paneldan keldi — foydalanuvchi kompyuter oldida bo‘lmasligi '
+        + 'mumkin. Savol berib bo‘lmaydi: aniq bo‘lmasa eng oqilona talqinni tanla va bajar. '
+        + 'Oxirida 1-3 jumla hisobot yoz.';
+      const r = await claude.chatAgent({
+        apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL, system,
+        messages: [{ role: 'user', content: cmd.text }],
+        tools: macActions.TOOLS,
+        onTool: (name, args) => runTool(name, args, s),
+        maxRounds: 40, budgetMs: 420000, temperature: 0.7,
+      });
+      ok = !r.truncated; natija = (r.reply || '').trim() || 'Javobsiz tugadi';
+    } else if (ck) {
+      // Jarvis o'chiq (yoki Mac emas) — hech bo'lmasa maslahat sifatida javob beramiz.
+      const r = await claude.chatTurn({
+        apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL,
+        systemPrompt: system, history: [], text: cmd.text,
+      });
+      ok = true;
+      natija = '(Jarvis o‘chiq — faqat javob) ' + r.reply;
+    } else {
+      natija = 'Claude kaliti yo‘q — buyruqni bajarib bo‘lmadi';
+    }
+  } catch (e) { natija = 'Xato: ' + e.message; }
+  try { await account.cmdResult(s, s.accountToken, cmd.id, ok, natija); } catch (e) { log.warn('siteCmd', 'natija yuborilmadi: ' + e.message); }
+  sendToRenderer('hamdard:siteCmd', { phase: 'done', text: cmd.text, ok, natija });
+}
+
+async function pollSiteCmd() {
+  if (cmdBusy || sessionLive) return;         // jonli suhbat ustidan ish boshlamaymiz
+  const s = store.getSettings();
+  if (!s.accountToken) return;
+  cmdBusy = true;
+  try {
+    const cmd = await account.pollCmd(s, s.accountToken);
+    cmdFails = 0;
+    if (cmd) await runSiteCommand(s, cmd);
+  } catch (e) {
+    if (++cmdFails === 3) log.warn('account', 'buyruq polling: ' + e.message);  // har xatoda emas
+  } finally { cmdBusy = false; }
+}
+
+// ---- Yangilanish: sayt yangi versiya chiqarsa "Yangilash" tugmasi ----
+let updateInfo = null;
+
+async function checkForUpdate(manual = false) {
+  const s = store.getSettings();
+  try {
+    const u = await account.checkUpdate(s, app.getVersion(), process.platform);
+    if (u) {
+      updateInfo = u;
+      sendToRenderer('hamdard:update', u);
+      if (!manual && Notification.isSupported()) {
+        const n = new Notification({ title: APP_NAME, body: `Yangi versiya ${u.version} chiqdi — bir bosishda yangilang.`, silent: true });
+        n.on('click', () => { showWindow(); sendToRenderer('hamdard:update', u); });
+        n.show();
+      }
+    }
+    return { ok: true, update: u, current: app.getVersion() };
+  } catch (e) { return { ok: false, error: e.message, current: app.getVersion() }; }
+}
+
+ipcMain.handle('account:checkUpdate', () => checkForUpdate(true));
+
+// Yuklab olib o'rnatuvchini ochadi — .pkg o'zi yopib-yangilab-qayta ochadi (AI-SUHBAT.md 9).
+ipcMain.handle('account:installUpdate', async () => {
+  if (!updateInfo) return { ok: false, error: 'Yangilanish topilmagan' };
+  try {
+    const res = await fetch(updateInfo.url);
+    if (!res.ok) throw new Error(`Yuklab olinmadi (HTTP ${res.status})`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const file = path.join(app.getPath('temp'), path.basename(new URL(updateInfo.url).pathname) || `AI-Suhbat-${updateInfo.version}.pkg`);
+    fs.writeFileSync(file, buf);
+    log.info('update', `yuklab olindi: ${file} (${buf.length} bayt)`);
+    await shell.openPath(file);
+    return { ok: true, file };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+function setupAccount() {
+  // 20 soniya: server (Vercel+KV) bepul limitlariga ham sig'adi, buyruq ham ko'p kuttirmaydi.
+  if (!cmdTimer) cmdTimer = setInterval(pollSiteCmd, 20000);
+  setTimeout(() => checkForUpdate(), 8000);
+  setInterval(() => checkForUpdate(), 6 * 3600 * 1000);
+}

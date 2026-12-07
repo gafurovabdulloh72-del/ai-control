@@ -24,13 +24,14 @@ function ok(name, fn) {
 }
 
 /** Soxta so'rov: handler'lar req'ni async-iterable qilib o'qiydi. */
-function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminParol } = {}) {
+function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminParol, headers = {} } = {}) {
   const chunks = body == null ? [] : [JSON.stringify(body)];
   const req = {
     method, url,
     headers: {
       ...(token ? { authorization: 'Bearer ' + token } : {}),
       ...(adminParol ? { 'x-admin': adminParol } : {}),
+      ...headers,
     },
     [Symbol.asyncIterator]() {
       let i = 0;
@@ -168,6 +169,28 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
   await ok('token buzilsa o‘tmaydi', async () => {
     const r = await soxta(me, { token: token.slice(0, -2) + 'xx' });
     assert.strictEqual(r.status, 401);
+  });
+
+  await ok('mehmon limiti: 3 ta so‘rov, 4-chisi 402', async () => {
+    const ai = require('../api/ai');
+    const bitta = () => soxta(ai, {
+      method: 'POST', url: '/api/ai',
+      body: { text: 'salom', mode: 'maslahat' },
+      headers: { 'x-mehmon': 'test-mehmon-1' },
+    });
+    // CLAUDE_KEY testda yo'q: birinchi 3 tasi 500 ("kalit o'rnatilmagan") bilan qaytadi,
+    // lekin hisoblagich baribir ishlaydi — 4-chisi 402 'mehmon_limit'.
+    for (let i = 0; i < 3; i++) {
+      const r = await bitta();
+      assert.strictEqual(r.status, 500, JSON.stringify(r.json));
+    }
+    const r4 = await bitta();
+    assert.strictEqual(r4.status, 402);
+    assert.strictEqual(r4.json.code, 'mehmon_limit');
+    assert.ok(r4.json.resetAt > Date.now());
+    // mehmon id'siz umuman kiritilmaydi
+    const idsiz = await soxta(ai, { method: 'POST', url: '/api/ai', body: { text: 'salom' } });
+    assert.strictEqual(idsiz.status, 401);
   });
 
   console.log(`sayt-api: ${passed} o‘tdi, ${failed} yiqildi`);

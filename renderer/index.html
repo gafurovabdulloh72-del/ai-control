@@ -26,6 +26,11 @@
   </div>
 
   <main id="main">
+    <div id="updateBar" class="update-bar hidden">
+      <span id="updateText">Yangi versiya chiqdi</span>
+      <button id="updateGo" class="small primary">Yangilash</button>
+      <button id="updateLater" class="small">Keyin</button>
+    </div>
     <div id="orbWrap">
       <div id="orb" class="idle">
         <div class="ring r1"></div>
@@ -190,6 +195,38 @@
       <button class="icon-btn close" data-close="settingsPanel">✕</button>
     </div>
     <div class="panel-body">
+      <div class="card">
+        <h3 class="card-title">Akkaunt</h3>
+        <div id="accLoggedOut">
+          <div class="help">Akkaunt bilan kirsangiz: xotirangiz saytdagi hisobingizda yuradi
+          (boshqa kompyuterda ham davom etadi), saytdan buyruq bera olasiz va API kalit
+          kiritish shart emas.</div>
+          <div class="grid2">
+            <div class="field">
+              <label>Email</label>
+              <input id="accEmail" type="email" placeholder="siz@misol.uz" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label>Parol</label>
+              <input id="accParol" type="password" placeholder="••••••" autocomplete="off">
+            </div>
+          </div>
+          <div class="row wrap">
+            <button id="accLogin" class="small primary">Kirish</button>
+            <button id="accRegister" class="small">Ro‘yxatdan o‘tish</button>
+          </div>
+        </div>
+        <div id="accLoggedIn" class="hidden">
+          <div id="accWho" class="help"></div>
+          <div class="row wrap">
+            <button id="accSync" class="small">Xotirani sinxronlash</button>
+            <button id="accUpdateCheck" class="small">Yangilanishni tekshirish</button>
+            <button id="accLogout" class="small danger">Chiqish</button>
+          </div>
+        </div>
+        <div id="accStatus" class="help"></div>
+      </div>
+
       <div class="card">
         <h3 class="card-title">Kalitlar</h3>
         <div class="field">

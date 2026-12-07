@@ -80,6 +80,15 @@ contextBridge.exposeInMainWorld('hamdard', {
     set: (patch) => ipcRenderer.invoke('autopilot:set', patch),
     runNow: (kind) => ipcRenderer.invoke('autopilot:runNow', kind),
   },
+  account: {
+    status: () => ipcRenderer.invoke('account:status'),
+    login: (email, parol, extra) => ipcRenderer.invoke('account:login', { email, parol, ...(extra || {}) }),
+    logout: () => ipcRenderer.invoke('account:logout'),
+    devices: () => ipcRenderer.invoke('account:devices'),
+    sync: () => ipcRenderer.invoke('account:sync'),
+    checkUpdate: () => ipcRenderer.invoke('account:checkUpdate'),
+    installUpdate: () => ipcRenderer.invoke('account:installUpdate'),
+  },
   // main -> renderer events: 'hamdard:start' | 'hamdard:toggle' | 'hamdard:openSettings' | 'hamdard:reminder'
   on: (channel, fn) => {
     if (!/^hamdard:/.test(channel)) return;
