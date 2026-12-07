@@ -270,6 +270,9 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
     ko‘rsatadi. Jarvis yo‘lida AI tuzatgan `fixed`, bo‘lmasa lokal `fixText` (STT_FIXES + shaxsiy lug‘at, o‘zbekcha
     qo‘shimchani saqlab: “sardorga” → “Sardorga”). Oddiy suhbatda ham (`reply.userSaid`). Modelga xom matn boradi (u tushunadi),
     EGASIGA to‘g‘ri yozib ko‘rsatiladi.
+  - **Darhol ko‘rsatish (`hamdard:heard`, 1.13.11):** transkripsiya tugashi bilanoq tuzatilgan matn vaqtinchalik (partial)
+    caption sifatida chiqadi; javob kelganda o‘sha element yakunlanadi (takror bubble yo‘q — `captionLine` partial elementni
+    qayta ishlatadi). Egasi gapirgach darhol to‘g‘ri yozilganini ko‘radi.
   - **STT aniqligi:** transcribe hint’iga “nomni ro‘yxatdagidek AYNAN yoz” qoidasi; STT_FIXES’ga whatsapp/vs code/safari/spotify
     (whatsapp qo‘shimcha bilan: “vatsapda” → “whatsappda”).
   - **Tezkor yo‘l (`understand` `fastLocal`):** qisqa (≤5 so‘z), xavfsiz (tasdiq talab qilmaydigan), bitta vositali, raqibsiz
@@ -573,4 +576,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi).
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi) · **1.13.11** eshitilgan gap darhol (partial caption) ko‘rsatiladi.

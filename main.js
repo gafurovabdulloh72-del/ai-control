@@ -858,6 +858,8 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       said = (t.text || '').trim();
       sttModel = t.model;
       if (!said) return { ok: false, silent: true, error: 'Hech narsa eshitilmadi' };
+      // Eshitilган gapni DARHOL (tuzatilgan holda) ko‘rsat — egasi to‘g‘ri yozilganini shu zahoti ko‘radi.
+      sendToRenderer('hamdard:heard', { text: understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said });
     }
     const jarvisOn = !!(s.jarvis && process.platform === 'darwin' && s.jarvisAutonomy !== 'suggest');
     let systemPrompt = gemini.buildSystemPrompt({ settings: s, memory: store.getMemory(), engine, agent: jarvisOn });

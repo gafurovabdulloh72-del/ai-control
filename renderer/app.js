@@ -1451,6 +1451,12 @@
     setStatus(p.text, 'ishlayapti…');
     if (p.speak && typeof session.sayProgress === 'function') session.sayProgress(p.text);
   });
+  // Eshitilgan gap: tuzatilgan matnni darhol vaqtinchalik (partial) sifatida ko‘rsatamiz. Javob
+  // kelganda o‘sha element yakunlanadi — takror bo‘lmaydi (captionLine partial elementni qayta ishlatadi).
+  api.on('hamdard:heard', (p) => {
+    if (!session || !p || !p.text || !settings.showCaptions) return;
+    captionLine('user', p.text, true);
+  });
 
   const TOOL_LABEL = {
     search_files: 'fayl qidiryapti', recent_files: 'oxirgi fayllarni ko‘ryapti', list_folder: 'papkani ochyapti',
