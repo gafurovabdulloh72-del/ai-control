@@ -337,28 +337,31 @@
 
   // Main only needs to know a conversation is live so the autopilot stays quiet. Raised only
   // once a session really exists, cleared on every way out.
-  function markSession(live) { try { api.app.sessionState(!!live); } catch (_) {} }
+  function markSession(live) { try { api.app.sessionState(!!live); } catch (_) {} if (!live) setTimeout(() => { if (acct.loggedIn) fillAccount(); }, 1500); }
 
   // ---------- Session lifecycle ----------
   async function startSession() {
     if (session) return;
     settings = await api.settings.get();
     const needClaude = isClaude(settings.engine);
+    const loggedIn = !!settings.accountToken;
     if (needClaude) {
-      if (!settings.claudeKey && !settings.accountToken) { openPanel('settingsPanel'); toast('Claude kalitini kiriting yoki akkaunt bilan kiring', 'err'); return; }
-      if (settings.engine === 'claude-voice' && !settings.apiKey) {
-        openPanel('settingsPanel');
-        toast('Ovozli rejim uchun Gemini kaliti kerak (quloq). Yoki “Claude — yozma” rejimini tanlang.', 'err');
+      // Akkaunt bilan kirgan bo‘lsa Claude ham, quloq (Gemini) ham server orqali — kalit shart emas.
+      if (!settings.claudeKey && !loggedIn) { showWelcome(); return; }
+      if (settings.engine === 'claude-voice' && !settings.apiKey && !loggedIn) {
+        openPanel('settingsPanel'); unfoldOwnKeys();
+        toast('Ovozli rejim uchun Gemini kaliti kerak (quloq). Yoki akkaunt bilan kiring, yoki “Yozma” rejimni tanlang.', 'err');
         return;
       }
-    } else if (!settings.apiKey) {
-      const alt = (settings.claudeKey || settings.accountToken) ? 'claude-text' : null;
-      if (alt) {
+    } else if (!settings.apiKey || /^(live|hybrid)$/.test(settings.engine) && !settings.apiKey) {
+      // Live rejimlar o‘z Gemini kalitini talab qiladi (server orqali o‘tmaydi).
+      const alt = (settings.claudeKey || loggedIn) ? (loggedIn || settings.apiKey ? 'claude-voice' : 'claude-text') : null;
+      if (settings.engine === 'backup' && loggedIn) { /* zaxira rejim server orqali ishlaydi */ }
+      else if (alt) {
         settings = await api.settings.set({ engine: alt });
-        toast('Gemini kaliti yo‘q — Claude yozma rejimiga o‘tdim');
+        toast(alt === 'claude-voice' ? 'Gemini Live uchun o‘z kalit kerak — Ovozli rejimga o‘tdim' : 'Gemini kaliti yo‘q — Yozma rejimga o‘tdim');
       } else {
-        openPanel('settingsPanel');
-        toast('Avval API kalitini kiriting — Claude yoki Gemini', 'err');
+        showWelcome();
         return;
       }
     }
@@ -573,27 +576,80 @@
   });
 
   // ---------- Akkaunt (sayt bilan ulanish) ----------
+  let acct = { loggedIn: false };
+  const initialOf = (t) => (String(t || '?').trim().charAt(0) || '?');
+  const planName = (p) => (p === 'pro' ? 'Pro' : 'Bepul');
+  function renderAccount(st) {
+    acct = st && typeof st === 'object' ? st : { loggedIn: false };
+    const on = !!acct.loggedIn;
+    const shown = acct.name || String(acct.email || '').split('@')[0];
+    $('#btnAccount').classList.toggle('out', !on);
+    $('#chipAvatar').textContent = on ? initialOf(shown) : '?';
+    $('#chipText').textContent = on ? shown : 'Kirish';
+    $('#accLoggedOut').classList.toggle('hidden', on);
+    $('#accLoggedIn').classList.toggle('hidden', !on);
+    const line = $('#usageLine');
+    line.className = 'usage-line'; line.textContent = '';
+    if (on) {
+      $('#accAvatar').textContent = initialOf(shown);
+      $('#accName').textContent = shown;
+      $('#accWho').textContent = acct.email || '';
+      const badge = $('#planBadge');
+      badge.textContent = planName(acct.plan); badge.classList.toggle('pro', acct.plan === 'pro');
+      const sr = acct.sarf;
+      const fill = $('#usageFill');
+      if (sr && Number.isFinite(sr.limit) && sr.limit > 0) {
+        const pct = Math.min(100, Math.round(100 * sr.bugun / sr.limit));
+        $('#usageText').textContent = `${sr.bugun} / ${sr.limit} so‘rov`;
+        fill.style.width = pct + '%';
+        fill.className = pct >= 100 ? 'full' : pct >= 80 ? 'warn' : '';
+        $('#usageNote').textContent = pct >= 100
+          ? 'Bugungi limit tugadi — ertaga yangilanadi. O‘z kalitingizni kiritsangiz hozir davom etasiz.'
+          : 'Limit har kuni yangilanadi. O‘z kalitingiz bo‘lsa — cheksiz.';
+        line.textContent = pct >= 100 ? 'Bugungi limit tugadi — ertaga yangilanadi' : `${planName(acct.plan)} · bugun ${sr.bugun} / ${sr.limit}`;
+        line.classList.toggle('warn', pct >= 80 && pct < 100); line.classList.toggle('full', pct >= 100);
+      } else { $('#usageText').textContent = '—'; fill.style.width = '0%'; fill.className = ''; }
+      const dv = $('#accDevices'); dv.innerHTML = '';
+      for (const d of (acct.devices || []).filter(x => x.platform !== 'web')) {
+        const row = document.createElement('div');
+        row.className = 'acc-dev' + (d.active ? ' on' : '');
+        row.innerHTML = '<span class="dot"></span><span></span><i></i>';
+        row.children[1].textContent = d.name;
+        row.children[2].textContent = d.active ? 'ulangan' : 'uzilgan';
+        dv.appendChild(row);
+      }
+    }
+    updateEngineOptions();
+  }
   async function fillAccount() {
     try {
       const st = await api.account.status();
-      $('#accLoggedOut').classList.toggle('hidden', st.loggedIn);
-      $('#accLoggedIn').classList.toggle('hidden', !st.loggedIn);
-      $('#accWho').textContent = st.loggedIn ? `${st.name ? st.name + ' — ' : ''}${st.email}` : '';
+      renderAccount(st);
       if (st.update) showUpdate(st.update);
     } catch (e) { logR('warn', 'account status: ' + e.message); }
   }
-  async function accAuth(royxat) {
-    const email = $('#accEmail').value.trim();
-    const parol = $('#accParol').value;
-    const st = $('#accStatus');
+  // Ikki joydan kirish: Sozlamalar → Akkaunt (acc*) va birinchi ochilish (ob*).
+  const AUTH_IDS = {
+    acc: { email: '#accEmail', parol: '#accParol', status: '#accStatus', name: null },
+    ob: { email: '#obEmail', parol: '#obParol', status: '#obStatus', name: '#obName' },
+  };
+  async function accAuth(royxat, src = 'acc') {
+    const ids = AUTH_IDS[src];
+    const email = $(ids.email).value.trim();
+    const parol = $(ids.parol).value;
+    const st = $(ids.status);
     if (!email || !parol) { st.textContent = 'Email va parolni kiriting'; st.className = 'help err'; return; }
+    if (royxat && parol.length < 6) { st.textContent = 'Parol kamida 6 belgi bo‘lsin'; st.className = 'help err'; return; }
     st.textContent = royxat ? 'Ro‘yxatdan o‘tilmoqda…' : 'Kirilmoqda…'; st.className = 'help';
-    const name = $('#sUserName').value.trim() || email.split('@')[0];
+    const typed = ids.name ? $(ids.name).value.trim() : '';
+    const name = typed || ($('#sUserName').value || '').trim() || email.split('@')[0];
     const r = await api.account.login(email, parol, { royxat, name });
     if (r.ok) {
-      st.textContent = ''; $('#accParol').value = '';
+      st.textContent = ''; $(ids.parol).value = '';
       toast(`Xush kelibsiz, ${r.user.name || r.user.email}!`, 'ok');
-      fillAccount();
+      hideWelcome();
+      await fillAccount();
+      if (settings && !settings.userName) { settings = await api.settings.set({ userName: r.user.name || name }); }
     } else if (r.code === 'qurilma_limiti') {
       st.className = 'help err';
       st.textContent = r.error + ' Ulanganlar: ' +
@@ -604,7 +660,33 @@
   $('#accLogin').addEventListener('click', () => accAuth(false));
   $('#accRegister').addEventListener('click', () => accAuth(true));
   $('#accParol').addEventListener('keydown', (e) => { if (e.key === 'Enter') accAuth(false); });
-  $('#accLogout').addEventListener('click', async () => { await api.account.logout(); toast('Akkauntdan chiqdingiz'); fillAccount(); });
+  $('#accLogout').addEventListener('click', async () => { await api.account.logout(); toast('Akkauntdan chiqdingiz'); await fillAccount(); fillSettings(); });
+  $('#accPlans').addEventListener('click', async () => {
+    const st = await api.account.status().catch(() => ({}));
+    api.app.openExternal((st.serverUrl || 'https://ai-control-uz.vercel.app') + '/app#tariflar');
+  });
+  $('#btnAccount').addEventListener('click', () => {
+    openPanel('settingsPanel');
+    if (!acct.loggedIn) setTimeout(() => $('#accEmail').focus(), 80);
+  });
+
+  // ---------- Xush kelibsiz (birinchi ochilish) ----------
+  let obRegister = false;
+  function showWelcome() { $('#welcome').classList.remove('hidden'); setTimeout(() => $('#obEmail').focus(), 60); }
+  function hideWelcome() { $('#welcome').classList.add('hidden'); }
+  function obMode(reg) {
+    obRegister = reg;
+    $('#obNameRow').classList.toggle('hidden', !reg);
+    $('#obGo').textContent = reg ? 'Ro‘yxatdan o‘tish' : 'Kirish';
+    $('#obToggle').textContent = reg ? 'Akkauntim bor — kirish' : 'Akkauntim yo‘q — ro‘yxatdan o‘tish';
+    $('#obStatus').textContent = '';
+  }
+  $('#obToggle').addEventListener('click', () => obMode(!obRegister));
+  $('#obGo').addEventListener('click', () => accAuth(obRegister, 'ob'));
+  $('#obParol').addEventListener('keydown', (e) => { if (e.key === 'Enter') accAuth(obRegister, 'ob'); });
+  $('#obLater').addEventListener('click', hideWelcome);
+  $('#obOwnKeys').addEventListener('click', () => { hideWelcome(); openPanel('settingsPanel'); unfoldOwnKeys(); setTimeout(() => $('#sClaudeKey').focus(), 100); });
+  function unfoldOwnKeys() { $('#ownKeysCard').classList.remove('folded'); }
   $('#accSync').addEventListener('click', async () => {
     $('#accStatus').textContent = 'Sinxronlanmoqda…'; $('#accStatus').className = 'help';
     await api.account.sync();
@@ -639,7 +721,13 @@
   });
 
   // ---------- Panels ----------
-  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') { fillSettings(); fillAccount(); } if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
+  function openSettingsTab(name) {
+    document.querySelectorAll('#setTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    document.querySelectorAll('#settingsPanel .pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
+    const body = document.querySelector('#settingsPanel .panel-body'); if (body) body.scrollTop = 0;
+  }
+  document.querySelectorAll('#setTabs button').forEach(b => b.addEventListener('click', () => openSettingsTab(b.dataset.tab)));
+  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') { openSettingsTab('akkaunt'); fillSettings(); fillAccount(); } if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
   function closePanel(id) { $('#' + id).classList.add('hidden'); }
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
   $('#btnSettings').addEventListener('click', () => openPanel('settingsPanel'));
@@ -669,6 +757,7 @@
     fillSelect($('#sEdgeUz'), EDGE_UZ, settings.edgeVoiceUz);
     fillSelect($('#sEdgeEn'), EDGE_EN, settings.edgeVoiceEn);
     updateEngineOptions();
+    $('#ownKeysCard').classList.toggle('folded', !!acct.loggedIn && !settings.apiKey && !settings.claudeKey);
     $('#sCaptions').checked = !!settings.showCaptions;
     $('#sMemory').checked = !!settings.memoryEnabled;
     $('#sLiveModel').value = settings.liveModel || '';
@@ -782,7 +871,7 @@
   function bestEngine() {
     const gem = !!$('#sApiKey').value.trim();
     const cla = !!$('#sClaudeKey').value.trim();
-    if (cla && gem) return 'claude-voice';
+    if ((cla || acct.loggedIn) && (gem || acct.loggedIn)) return 'claude-voice';
     if (cla) return 'claude-text';
     return 'live';
   }
@@ -790,9 +879,10 @@
   function updateEngineOptions() {
     const gem = !!$('#sApiKey').value.trim();
     const cla = !!$('#sClaudeKey').value.trim();
+    const acc = !!acct.loggedIn;           // akkaunt: Claude va quloq server orqali, Live — yo‘q
     document.querySelectorAll('#sEngine option').forEach(o => {
       const needGem = o.hasAttribute('data-gemini'), needCla = o.hasAttribute('data-claude');
-      const ok = (!needGem || gem) && (!needCla || cla);
+      const ok = (!needGem || gem || (acc && !o.hasAttribute('data-livekey'))) && (!needCla || cla || acc);
       o.disabled = !ok; o.hidden = !ok;
     });
     const cur = document.querySelector(`#sEngine option[value="${$('#sEngine').value}"]`);
@@ -1264,12 +1354,14 @@
   (async () => {
     settings = await api.settings.get();
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
+    await fillAccount();
     if (!settings.apiKey && !settings.claudeKey && !settings.accountToken) {
-      setStatus('Avval API kalitini kiriting — Claude yoki Gemini.');
-      openPanel('settingsPanel');
-      setTimeout(() => $('#sClaudeKey').focus(), 100);
+      setStatus('Boshlash uchun avval kiring.');
+      showWelcome();
     } else {
       setStatus('Boshlash uchun tugmani bosing.');
     }
+    // Sarf ko‘rsatkichi yangilanib turadi (har daqiqada, oyna ochiq bo‘lsa).
+    setInterval(() => { if (!document.hidden && acct.loggedIn) fillAccount(); }, 60000);
   })();
 })();

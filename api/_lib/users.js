@@ -59,7 +59,7 @@ function attachDevice(u, { name, platform }) {
 
 function pub(d) { return { id: d.id, name: d.name, platform: d.platform, active: d.active, last: d.last }; }
 function pubUser(u) {
-  return { id: u.id, email: u.email, name: u.name, created: u.created, devices: u.devices.map(pub) };
+  return { id: u.id, email: u.email, name: u.name, created: u.created, plan: u.plan || 'bepul', devices: u.devices.map(pub) };
 }
 
 async function logActivity(uid, entry) {

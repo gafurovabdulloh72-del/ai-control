@@ -131,7 +131,7 @@ function textProvider(s = store.getSettings()) {
     const m = s.claudeModel || claude.DEFAULT_MODEL;
     return { provider: 'claude', apiKey: ck, model: m, liteModel: m };
   }
-  return { provider: 'gemini', apiKey: s.apiKey, model: s.textModel, liteModel: s.liteModel };
+  return { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: s.textModel, liteModel: s.liteModel };
 }
 
 // Which language to speak a reply in. Uzbek has telltale letters and very common short words.
@@ -292,7 +292,9 @@ function jarvisPromptBlock(s) {
 
 // The "ear" for claude-voice: Gemini (free) or OpenAI, transcription only.
 function earProvider(s = store.getSettings()) {
-  if (s.apiKey) return { provider: 'gemini', apiKey: s.apiKey, model: s.liteModel };
+  // O'z kaliti yo'q, lekin akkaunt bor — quloq ham server orqali (kalit serverda).
+  const gk = account.geminiKeyFor(s);
+  if (gk) return { provider: 'gemini', apiKey: gk, model: s.liteModel };
   return null;
 }
 
@@ -319,7 +321,7 @@ async function understandContext() {
 function understandAsk(s) {
   let p = null;
   // Tezlik hal qiluvchi: lite model + minimal o'ylash ≈ 1 soniya (katta model 3–6 soniya).
-  if (s.apiKey) p = { provider: 'gemini', apiKey: s.apiKey, model: s.liteModel || s.textModel || undefined };
+  if (account.geminiKeyFor(s)) p = { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: s.liteModel || s.textModel || undefined };
   else {
     const ck = account.claudeKeyFor(s);
     if (ck) p = { provider: 'claude', apiKey: ck, model: 'claude-haiku-5-5' };
@@ -761,7 +763,7 @@ ipcMain.handle('gemini:testKey', async (_e, apiKey) => {
 ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
   const settings = store.getSettings();
   const mem = store.getMemory();
-  if (!settings.apiKey) return { ok: false, error: 'API kalit yo‘q' };
+  if (!account.geminiKeyFor(settings)) return { ok: false, error: 'API kalit yo‘q — akkaunt bilan kiring yoki kalit kiriting' };
   try {
     let systemPrompt = gemini.buildSystemPrompt({ settings, memory: mem, engine: 'backup' });
     // The backup engines answer in one JSON shot and carry no tools, so be straight about it
@@ -772,7 +774,7 @@ ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
         + '“qila olmayman” dema; Sozlamalardan “Gemini Live” yoki “Claude” rejimiga o‘tsa '
         + 'bajarishingni ayt.';
     }
-    const reply = await gemini.chatWithAudio({ apiKey: settings.apiKey, model: settings.textModel, systemPrompt, history, wavBase64, text });
+    const reply = await gemini.chatWithAudio({ apiKey: account.geminiKeyFor(settings), model: settings.textModel, systemPrompt, history, wavBase64, text });
     return { ok: true, ...reply };
   } catch (e) { log.error('backup', e.message); return { ok: false, error: e.message }; }
 });
@@ -1210,9 +1212,11 @@ async function syncAccountMemory() {
   } catch (e) { log.warn('account', 'xotira sinxroni: ' + e.message); }
 }
 
-ipcMain.handle('account:status', () => {
+ipcMain.handle('account:status', async () => {
   const s = store.getSettings();
+  const u = s.accountToken ? await account.usage(s) : null;
   return {
+    plan: u ? u.plan : '', sarf: u ? u.sarf : null, devices: u ? u.devices : [],
     loggedIn: !!s.accountToken,
     email: s.accountEmail || '',
     name: s.accountName || '',

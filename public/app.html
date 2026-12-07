@@ -534,12 +534,15 @@
   // bosh sahifadagi taklif savoli bilan kelgan bo'lsa — modal o'rniga darhol yuboriladi
   const urlSavol = new URLSearchParams(location.search).get('savol');
   if (urlSavol) history.replaceState(null, '', location.pathname);
+  // Ilovadan "Tariflar va to'lov" bosilsa: #tariflar — tariflar oynasi darhol ochiladi.
+  const tarifHash = location.hash === '#tariflar';
+  if (tarifHash) $('#tarifParda').classList.remove('yashirin');
   if (localStorage.token) {
-    api('me').then(j => kirdi(j.user)).catch(() => { localStorage.removeItem('token'); if (!urlSavol) salomKorsat(); });
+    api('me').then(j => kirdi(j.user)).catch(() => { localStorage.removeItem('token'); if (!urlSavol && !tarifHash) salomKorsat(); });
     if (urlSavol) sora(urlSavol);
   } else if (urlSavol) {
     sora(urlSavol);
-  } else {
+  } else if (!tarifHash) {
     salomKorsat();
   }
 })();

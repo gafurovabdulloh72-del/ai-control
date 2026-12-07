@@ -6,6 +6,7 @@
 const { body, send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const users = require('./_lib/users');
+const plan = require('./_lib/plan');
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;
@@ -14,6 +15,11 @@ module.exports = async (req, res) => {
   if (!t) return send(res, 401, { error: { message: 'Kirish kerak' } });
   const KEY = process.env.CLAUDE_KEY;
   if (!KEY) return send(res, 500, { error: { message: 'Serverda CLAUDE_KEY o‘rnatilmagan' } });
+
+  const u = await users.byId(t.u);
+  if (!u) return send(res, 401, { error: { message: 'Akkaunt topilmadi' } });
+  const s = await plan.sarfla(u);
+  if (!s.ok) return send(res, 429, { error: { type: 'rate_limit_error', message: plan.LIMIT_XABAR, code: 'kunlik_limit' }, holat: s.holat });
 
   const b = await body(req);
   let r, data;

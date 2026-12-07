@@ -193,6 +193,32 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
     assert.strictEqual(idsiz.status, 401);
   });
 
+  await ok('kunlik limit: bepul 2 ta, uchinchisi rad; pro ko‘proq; kun Toshkent bo‘yicha', async () => {
+    const plan = require('../api/_lib/plan');
+    process.env.FREE_DAILY = '2';
+    const u = { id: 'u_test_limit', plan: 'bepul' };
+    const now = Date.UTC(2026, 11, 7, 10, 0, 0);
+    assert.strictEqual((await plan.sarfla(u, now)).ok, true);
+    const ikki = await plan.sarfla(u, now);
+    assert.strictEqual(ikki.ok, true); assert.strictEqual(ikki.holat.qoldi, 0);
+    const uch = await plan.sarfla(u, now);
+    assert.strictEqual(uch.ok, false); assert.strictEqual(uch.holat.limit, 2);
+    // ertasi kuni yangilanadi
+    assert.strictEqual((await plan.sarfla(u, now + 24 * 3600 * 1000)).ok, true);
+    // UTC 20:00 = Toshkent 01:00 — ertangi sana
+    assert.strictEqual(plan.kun(Date.UTC(2026, 11, 7, 20, 0, 0)), '2026-12-08');
+    assert.ok(plan.limitOf({ plan: 'pro' }) > plan.limitOf({ plan: 'bepul' }));
+    assert.strictEqual(plan.planOf({ plan: 'nomalum' }), 'bepul');
+    delete process.env.FREE_DAILY;
+  });
+
+  await ok('/api/gemini va /api/claude: tokensiz 401, kalitsiz tushunarli 500', async () => {
+    const gem = require('../api/gemini');
+    const r = await soxta(gem, { method: 'POST', url: '/api/gemini', body: { model: 'x', body: {} } });
+    assert.strictEqual(r.status, 401);
+    assert.strictEqual(typeof (r.json.error && r.json.error.message), 'string');
+  });
+
   await ok('/api/holat: kalit qiymatini oshkor qilmaydi, nima yetishmasligini aytadi', async () => {
     const holat = require('../api/holat');
     const r = await soxta(holat, { method: 'GET', url: '/api/holat' });

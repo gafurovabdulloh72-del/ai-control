@@ -7,11 +7,24 @@ const { send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const kv = require('./_lib/kv');
 const users = require('./_lib/users');
+const plan = require('./_lib/plan');
+const { body } = require('./_lib/util');
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;
   const a = auth.isAdmin(req);
   if (!a.ok) return send(res, 401, { error: a.error });
+
+  // POST {email, plan:'bepul'|'pro'} — tarifni qo'lda o'zgartirish (to'lov tizimi ulanguncha).
+  if (req.method === 'POST') {
+    const b = await body(req);
+    const uu = await users.byEmail(b.email);
+    if (!uu) return send(res, 404, { error: 'Foydalanuvchi topilmadi' });
+    if (!plan.PLANS[b.plan]) return send(res, 400, { error: 'plan: bepul yoki pro' });
+    uu.plan = b.plan;
+    await users.save(uu);
+    return send(res, 200, { ok: true, user: users.pubUser(uu) });
+  }
 
   const url = new URL(req.url, 'http://x');
   const what = url.searchParams.get('what') || 'users';

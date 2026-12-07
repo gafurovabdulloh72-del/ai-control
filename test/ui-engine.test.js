@@ -36,6 +36,8 @@ function stub(settings) {
         diagnose: noop, openVoiceSettings: noop },
       app: { info: async () => ({ version: '1.12.0', name: 'AI Suhbat', userData: '/tmp', platform: 'darwin', arch: 'arm64' }),
         openExternal: noop, openUserData: noop, testNotification: noop, sessionState: noop },
+      account: { status: async () => (window.__acct || { loggedIn: false }), login: async () => ({ ok: false, error: 'stub' }),
+        logout: noop, sync: noop, checkUpdate: noop, installUpdate: noop, devices: noop },
       on: () => {},
     };
     navigator.mediaDevices = navigator.mediaDevices || {};
@@ -70,7 +72,8 @@ async function open(settings) {
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(UI);
   await page.waitForTimeout(600);
-  // With no key at all the app opens settings by itself; clicking again would hit the overlay.
+  // Hech qanday kalit/akkaunt yo‘q bo‘lsa xush kelibsiz ekrani chiqadi; sozlamalar uchun uni yopamiz.
+  if (await page.$eval('#welcome', el => !el.classList.contains('hidden'))) await page.click('#obLater');
   const open = await page.$eval('#settingsPanel', el => !el.classList.contains('hidden'));
   if (!open) await page.click('#btnSettings');
   await page.waitForTimeout(400);
@@ -112,9 +115,55 @@ let browser;
   ({ ctx, page, errors } = await open({ ...JSON.parse(JSON.stringify(BASE)), claudeKey: '' }));
   console.log('\nKalit yo‘q');
   check('no page errors', errors.length === 0, errors.join(' | '));
-  const status = await page.$eval('#status', el => el.textContent);
-  check('asks for a key, names both providers', /Claude/.test(status) && /Gemini/.test(status), status);
   await ctx.close();
+  // Kalit ham, akkaunt ham yo‘q: birinchi ochilish ekrani chiqadi va kirishni taklif qiladi.
+  {
+    const noKeys = { ...JSON.parse(JSON.stringify(BASE)), claudeKey: '' };
+    const c = await browser.newContext();
+    await c.addInitScript(stub(noKeys), noKeys);
+    const pg = await c.newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto(UI); await pg.waitForTimeout(600);
+    check('welcome screen shown on a fresh install', await pg.$eval('#welcome', el => !el.classList.contains('hidden')));
+    check('welcome offers sign-in and own keys', !!(await pg.$('#obGo')) && !!(await pg.$('#obOwnKeys')));
+    await pg.click('#obToggle');
+    check('register mode asks for a name', await pg.$eval('#obNameRow', el => !el.classList.contains('hidden')));
+    await pg.click('#obOwnKeys');
+    await pg.waitForTimeout(300);
+    check('own keys opens settings with the key field visible', await pg.$eval('#sClaudeKey', el => el.offsetParent !== null));
+    check('no page errors on welcome flow', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
+  // --- akkaunt bilan kirgan, o‘z kalitsiz: Claude/zaxira ishlaydi, Live yo‘q ---
+  {
+    const st = { ...JSON.parse(JSON.stringify(BASE)), claudeKey: '', apiKey: '', accountToken: 't', accountEmail: 'a@b.uz', accountName: 'Abdulloh', engine: 'claude-voice' };
+    const c = await browser.newContext();
+    await c.addInitScript(() => {
+      window.__acct = { loggedIn: true, email: 'a@b.uz', name: 'Abdulloh', plan: 'bepul',
+        sarf: { plan: 'bepul', bugun: 42, limit: 150, qoldi: 108 },
+        devices: [{ id: 'd1', name: 'MacBook', platform: 'mac', active: true }], serverUrl: 'x' };
+    });
+    await c.addInitScript(stub(st), st);
+    const pg = await c.newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto(UI); await pg.waitForTimeout(700);
+    check('logged in: no welcome screen', await pg.$eval('#welcome', el => el.classList.contains('hidden')));
+    check('chip shows the account name', (await pg.$eval('#chipText', el => el.textContent)) === 'Abdulloh');
+    check('usage line shows today use', /42 \/ 150/.test(await pg.$eval('#usageLine', el => el.textContent)));
+    await pg.click('#btnSettings'); await pg.waitForTimeout(400);
+    check('plan card visible, sign-in form hidden',
+      (await pg.$eval('#accLoggedIn', el => !el.classList.contains('hidden'))) && (await pg.$eval('#accLoggedOut', el => el.classList.contains('hidden'))));
+    check('usage bar at 28%', (await pg.$eval('#usageFill', el => el.style.width)) === '28%');
+    check('device listed', (await pg.$$('.acc-dev')).length === 1);
+    await pg.click('#setTabs [data-tab=ovoz]');
+    const opts = await pg.$$eval('#sEngine option', els => Object.fromEntries(els.map(e => [e.value, !e.disabled])));
+    check('account: voice, text and backup modes available', opts['claude-voice'] && opts['claude-text'] && opts.backup, JSON.stringify(opts));
+    check('account: Gemini Live needs an own key', !opts.live && !opts.hybrid, JSON.stringify(opts));
+    check('tabs switch panes', (await pg.$eval('[data-pane=ovoz]', el => !el.classList.contains('hidden'))) && (await pg.$eval('[data-pane=akkaunt]', el => el.classList.contains('hidden'))));
+    check('no page errors for logged-in account', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
 
   await browser.close();
   console.log(`\n${pass} ok, ${fail} fail`);

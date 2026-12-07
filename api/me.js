@@ -2,6 +2,7 @@
 const { body, send, preflight } = require('./_lib/util');
 const auth = require('./_lib/auth');
 const users = require('./_lib/users');
+const plan = require('./_lib/plan');
 
 module.exports = async (req, res) => {
   if (preflight(req, res)) return;
@@ -22,5 +23,5 @@ module.exports = async (req, res) => {
     }
     return send(res, 400, { error: 'Noma’lum action' });
   }
-  send(res, 200, { user: users.pubUser(u) });
+  send(res, 200, { user: users.pubUser(u), sarf: await plan.holat(u) });
 };

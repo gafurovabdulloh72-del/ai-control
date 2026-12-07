@@ -186,6 +186,20 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   kind/dastur/joy/harakat/savol bo‘yicha ball. Gemini bepul limiti 15 so‘rov/daq/model — sekin yuguradi.
   Promptni o‘zgartirsang shuni qayta yugur.
 
+### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
+- **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
+  `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
+  `lib/gemini.js generate()` → `/api/gemini` (kalit serverda). Gemini **Live** (WebSocket) proxylanmaydi —
+  `live`/`hybrid` faqat o‘z Gemini kaliti bilan; akkaunt bilan `claude-voice`, `claude-text`, `backup` ochiq.
+- **Tarif/limit (server):** `api/_lib/plan.js` — bepul `FREE_DAILY` (150) / pro `PRO_DAILY` (3000) AI so‘rov
+  kuniga, Toshkent (UTC+5) kuni bo‘yicha, oshsa 429 `kunlik_limit`. `/api/me` → `sarf`. Pro’ni admin qo‘yadi
+  (`POST /api/admin`, to‘lov integratsiyasi yo‘q). `/api/holat` — server sozlamasi tekshiruvi (env bor/yo‘q).
+  Vercel env: GEMINI_KEY/CLAUDE_KEY, Upstash Redis, TOKEN_SIR, ixtiyoriy ADMIN_PAROL, FREE_DAILY, PRO_DAILY (+Redeploy).
+- **Ilova UI:** sarlavhada akkaunt chip (`#btnAccount`), “Suhbatni boshlash” tagida sarf qatori (`#usageLine`),
+  birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
+  Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
+  `account:status` IPC → `{plan, sarf, devices, loggedIn, email, name, serverUrl, update}`.
+
 ### 6.2 Vositalar (78 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
 - **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,
   new_folder, move_file, rename_file, write_text_file*, trash_file*, open_path, reveal_in_finder

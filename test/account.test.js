@@ -32,6 +32,25 @@ function ok(name, fn) {
 
 const server = http.createServer((req, res) => {
   const name = req.url.replace(/^\/api\//, '').split('?')[0];
+  // Soxta Gemini passthrough: kunlik limit va tokenni tekshiradi.
+  if (name === 'gemini') {
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      if (!/^Bearer .+/.test(req.headers.authorization || '')) {
+        res.writeHead(401, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: { message: 'Kirish kerak' } }));
+      }
+      const b = JSON.parse(body);
+      if (b.model === 'limit-model') {
+        res.writeHead(429, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: { message: 'kunlik_limit: bugungi bepul limit tugadi' } }));
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'gemini-tayyor ' + b.model }] } }] }));
+    });
+    return;
+  }
   // Soxta Claude passthrough — tarmoqqa chiqmasdan Anthropic javobini taqlid qiladi.
   if (name === 'claude') {
     let body = '';
@@ -144,6 +163,28 @@ const server = http.createServer((req, res) => {
   await ok('proxy rejimda listModels bilingan ro‘yxatni beradi', async () => {
     const models = await claude.listModels(`proxy|${s.serverUrl}|${token}`);
     assert.ok(models.includes('claude-sonnet-5-5'));
+  });
+
+  await ok('geminiKeyFor: o‘z kaliti birinchi, bo‘lmasa akkaunt proxy', async () => {
+    assert.strictEqual(account.geminiKeyFor({ apiKey: 'AIza1', accountToken: 't' }), 'AIza1');
+    assert.strictEqual(account.geminiKeyFor({ accountToken: 't', serverUrl: 'http://x' }), 'proxy|http://x|t');
+    assert.strictEqual(account.geminiKeyFor({}), '');
+  });
+
+  await ok('gemini.generate proxy kalit bilan server orqali ishlaydi', async () => {
+    const gemini = require('../lib/gemini');
+    const r = await gemini.generate({ apiKey: `proxy|${s.serverUrl}|${token}`, model: 'm1', body: { contents: [] }, fallbacks: [] });
+    assert.ok(/gemini-tayyor m1/.test(gemini.textOf(r.data)));
+  });
+
+  await ok('gemini proxy: kunlik limit tushunarli xato beradi', async () => {
+    const gemini = require('../lib/gemini');
+    try {
+      await gemini.generate({ apiKey: `proxy|${s.serverUrl}|${token}`, model: 'limit-model', body: { contents: [] }, fallbacks: [] });
+      assert.fail('xato kutilgan edi');
+    } catch (e) {
+      assert.ok(/limit/i.test(e.message), e.message);
+    }
   });
 
   server.close();

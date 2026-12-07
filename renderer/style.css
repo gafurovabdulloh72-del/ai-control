@@ -495,3 +495,109 @@ input.ap-time, select.ap-time, .ap-span input[type=time] { flex: 0 0 auto; width
 
 /* Ish ketayotganda "To'xtat" — qotib qolgan yoki noto'g'ri ketgan ishni bir bosishda to'xtatadi. */
 #btnStopTask { align-self: center; margin-top: var(--s2); }
+
+/* =====================================================================
+   2.0 — akkaunt, tablar, xush kelibsiz ekrani
+   ===================================================================== */
+
+/* Sarlavhadagi akkaunt tugmasi: kim kirgani va sarf bir qarashda */
+.acc-chip {
+  -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: var(--s2);
+  height: 32px; padding: 0 var(--s3) 0 5px; border-radius: var(--rf);
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-md);
+  max-width: 200px; transition: border-color .15s var(--ease), color .15s var(--ease);
+}
+.acc-chip:hover { border-color: var(--line-2); color: var(--text); }
+.acc-chip #chipText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-avatar, .acc-avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  border-radius: 50%; font-weight: 700; color: var(--accent-ink); text-transform: uppercase;
+  background: linear-gradient(135deg, #f5bb73, #e08f45);
+}
+.chip-avatar { width: 22px; height: 22px; font-size: 11px; }
+.acc-chip.out .chip-avatar { background: var(--raised); color: var(--faint); }
+.acc-chip.out { color: var(--accent); border-color: rgba(240,178,101,.35); }
+
+/* Sozlamalar tablari */
+.tabs {
+  flex: 0 0 auto; display: flex; gap: 2px; padding: 0 var(--s5); border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs button {
+  padding: 10px var(--s3); color: var(--muted); font-size: var(--t-md); font-weight: 500;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+  transition: color .15s var(--ease), border-color .15s var(--ease);
+}
+.tabs button:hover { color: var(--text); }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.pane { display: flex; flex-direction: column; gap: var(--s4); }
+
+/* Akkaunt kartalari */
+.hero-title { font-size: var(--t-xl) !important; color: var(--text) !important; text-transform: none !important; letter-spacing: -.3px !important; margin: 0 !important; }
+.hero-card { background: linear-gradient(180deg, rgba(240,178,101,.07), rgba(240,178,101,0) 70%), var(--surface); border-color: rgba(240,178,101,.25); }
+.perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-md); color: var(--muted); }
+.perks li { padding-left: 22px; position: relative; }
+.perks li::before { content: '✓'; position: absolute; left: 0; color: var(--teal); font-weight: 700; }
+.perks b { color: var(--text); font-weight: 600; }
+.linkbtn { color: var(--teal); font-size: var(--t-md); padding: 6px var(--s2); border-radius: var(--r1); }
+.linkbtn:hover { background: rgba(104,210,198,.08); }
+.linkbtn.faint { color: var(--faint); }
+.linkbtn.faint:hover { color: var(--muted); background: none; }
+
+.acc-hero { display: flex; align-items: center; gap: var(--s3); }
+.acc-avatar { width: 44px; height: 44px; font-size: var(--t-xl); }
+.acc-id { flex: 1; min-width: 0; }
+.acc-name { font-size: var(--t-lg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-badge {
+  flex: 0 0 auto; padding: 4px 11px; border-radius: var(--rf); font-size: var(--t-sm); font-weight: 600;
+  background: var(--raised); border: 1px solid var(--line-2); color: var(--muted);
+}
+.plan-badge.pro { background: rgba(240,178,101,.14); border-color: var(--accent-d); color: var(--accent); }
+.usage { display: flex; flex-direction: column; gap: 6px; }
+.usage-top { display: flex; justify-content: space-between; font-size: var(--t-md); color: var(--muted); }
+.usage-top b { color: var(--text); font-weight: 600; }
+.usage .meter { flex: none; height: 10px; }
+.usage .meter i { transition: width .4s var(--ease); background: linear-gradient(90deg, var(--teal), #8fe3b0); }
+.usage .meter i.warn { background: linear-gradient(90deg, var(--accent), #f0cf8c); }
+.usage .meter i.full { background: var(--danger); }
+.acc-devices { display: flex; flex-direction: column; gap: 6px; }
+.acc-devices:empty { display: none; }
+.acc-dev {
+  display: flex; align-items: center; gap: var(--s2); padding: 8px var(--s3);
+  background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); font-size: var(--t-md);
+}
+.acc-dev .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+.acc-dev.on .dot { background: var(--ok); box-shadow: 0 0 8px rgba(123,216,143,.6); }
+.acc-dev span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-dev i { font-style: normal; color: var(--faint); font-size: var(--t-sm); }
+
+/* Asosiy ekran: sarf satri */
+.usage-line { font-size: var(--t-sm); color: var(--faint); min-height: 16px; text-align: center; }
+.usage-line:empty { display: none; }
+.usage-line.warn { color: var(--accent); }
+.usage-line.full { color: var(--danger); }
+
+/* Xush kelibsiz */
+.welcome {
+  position: absolute; inset: 0; z-index: 40; overflow-y: auto; display: flex; justify-content: center;
+  background:
+    radial-gradient(520px 340px at 50% 0%, rgba(240,178,101,.14), transparent 70%),
+    var(--bg);
+  padding: 56px var(--s5) var(--s5);
+}
+.welcome-inner { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin: auto 0; }
+.welcome h1 { margin: 0; font-size: 26px; letter-spacing: -.5px; }
+.w-orb {
+  width: 84px; height: 84px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff0d6 0%, var(--accent) 45%, #a4661f 100%);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset, 0 0 64px rgba(240,178,101,.4);
+  animation: breathe 3.4s ease-in-out infinite;
+}
+.w-sub { margin: 0 0 var(--s2); color: var(--muted); text-align: center; line-height: 1.5; font-size: var(--t-base); }
+.w-card {
+  width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r4);
+  padding: var(--s5); display: flex; flex-direction: column; gap: var(--s3); box-shadow: var(--shadow-2);
+}
+.w-card .big { max-width: none; margin-top: var(--s1); }
+.w-card .perks { margin-top: var(--s1); padding-top: var(--s3); border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.w-card .help { text-align: center; }
