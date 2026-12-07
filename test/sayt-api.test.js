@@ -193,6 +193,15 @@ function soxta(handler, { method = 'GET', url = '/', body, token, admin: adminPa
     assert.strictEqual(idsiz.status, 401);
   });
 
+  await ok('/api/holat: kalit qiymatini oshkor qilmaydi, nima yetishmasligini aytadi', async () => {
+    const holat = require('../api/holat');
+    const r = await soxta(holat, { method: 'GET', url: '/api/holat' });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.json.ai.ishlaydi, false);
+    assert.ok(r.json.tuzatish.some(x => /GEMINI_KEY/.test(x)));
+    assert.ok(!JSON.stringify(r.json).match(/sk-|AIza/));
+  });
+
   console.log(`sayt-api: ${passed} o‘tdi, ${failed} yiqildi`);
   process.exit(failed ? 1 : 0);
 })();
