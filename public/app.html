@@ -20,8 +20,7 @@
 
 <div class="orta">
   <div id="demoOgoh" class="ogoh yashirin" style="margin-bottom:14px">
-    Demo rejim: serverga ma’lumotlar bazasi hali ulanmagan (Vercel → Storage → Upstash Redis).
-    Ro‘yxat va xotira vaqtincha saqlanadi.
+    Demo rejim — ma’lumotlar bazasi ulanmagan, xotira vaqtincha saqlanadi
   </div>
 
   <div id="panel">
@@ -181,7 +180,8 @@
   }
   let mehmonQoldi = null;        // null = noma'lum, server aytadi
   let limitResetAt = Number(localStorage.limitResetAt || 0);
-  const limitTugagan = () => !localStorage.token && limitResetAt > Date.now();
+  // Limit faqat server "qoldi: 0" yoki 402 deganda tugagan hisoblanadi (resetAt o'zi limit emas).
+  const limitTugagan = () => !localStorage.token && localStorage.limitOut === '1' && limitResetAt > Date.now();
 
   const api = async (yol, opts = {}) => {
     const r = await fetch('/api/' + yol, {
@@ -224,15 +224,66 @@
     $('#boshChiplar').classList.add('yashirin');
     $('#savol').focus();
   }
+  const pastga = () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Yengil markdown: ```kod```, `kod`, **qalin**, "- " ro'yxat, "1. " ro'yxat, abzaslar (xavfsiz: avval escape)
+  function mdYasa(matn) {
+    const bloklar = [];
+    let s = esc(matn).replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (_, k) => { bloklar.push(k.replace(/\n$/, '')); return '\u0000' + (bloklar.length - 1) + '\u0000'; });
+    const satr = x => x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    const out = [];
+    let ul = null, ol = null;
+    const yop = () => { if (ul) { out.push('<ul>' + ul.join('') + '</ul>'); ul = null; } if (ol) { out.push('<ol>' + ol.join('') + '</ol>'); ol = null; } };
+    for (const q of s.split('\n')) {
+      let m;
+      if ((m = q.match(/^\s*[-*•]\s+(.*)/))) { if (ol) yop(); (ul = ul || []).push('<li>' + satr(m[1]) + '</li>'); }
+      else if ((m = q.match(/^\s*\d+[.)]\s+(.*)/))) { if (ul) yop(); (ol = ol || []).push('<li>' + satr(m[1]) + '</li>'); }
+      else if (!q.trim()) yop();
+      else if (/^\u0000\d+\u0000$/.test(q.trim())) { yop(); out.push(q.trim()); }
+      else { yop(); out.push('<p>' + satr(q) + '</p>'); }
+    }
+    yop();
+    return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => '<pre><code>' + bloklar[+i] + '</code></pre>');
+  }
+  // Xabar: foydalanuvchiniki — pufak; AI'niki — avatar + matn (GPT uslubi). .mazmun — ichki element.
   const chatga = (matn, kls) => {
     chatRejimi();
     const d = document.createElement('div');
     d.className = 'xabar ' + kls;
-    d.textContent = matn;
+    const m = document.createElement('div');
+    m.className = 'mazmun';
+    if (kls === 'ai') {
+      const a = document.createElement('div'); a.className = 'avatar'; d.appendChild(a);
+      if (matn === '…') m.innerHTML = '<span class="yozmoqda"><i></i><i></i><i></i></span>'; else m.innerHTML = mdYasa(matn);
+    } else m.textContent = matn;
+    d.appendChild(m);
     $('#chat').appendChild(d);
-    $('#chat').scrollTop = 1e9;
+    pastga();
     return d;
   };
+  const xatoKarta = (sarlavha, izoh, qaytaMatn) => {
+    const d = chatga('', 'ai');
+    const m = d.querySelector('.mazmun');
+    m.innerHTML = `<div class="xato-karta"><div class="belgi-x">!</div><div><b>${esc(sarlavha)}</b><span>${esc(izoh)}</span></div></div>`;
+    if (qaytaMatn) {
+      const b = document.createElement('button');
+      b.className = 'ikkinchi'; b.textContent = 'Qayta urinish';
+      b.onclick = () => {
+        const oldingi = d.previousElementSibling;
+        if (oldingi && oldingi.classList.contains('men')) oldingi.remove();
+        d.remove(); tarix.pop(); sora(qaytaMatn);
+      };
+      m.querySelector('.xato-karta > div:last-child').appendChild(b);
+    }
+    return d;
+  };
+  // Server xatosini odamga tushunarli qilish
+  function xatoMatni(e) {
+    if (e.code === 'sozlanmagan' || /CLAUDE_KEY|GEMINI_KEY/.test(e.message)) return ['AI hali ulanmagan', 'Server tomonida AI kaliti qo‘shilmagan. Bu sayt egasi tuzatadigan narsa — sizda hech narsa buzilmadi.'];
+    if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) return ['Internet yo‘q', 'Server bilan aloqa uzildi. Ulanishni tekshirib, qayta urinib ko‘ring.'];
+    if (/429|limit|quota/i.test(e.message)) return ['Hozir band', 'AI juda ko‘p so‘rov oldi. Bir daqiqadan keyin qayta urinib ko‘ring.'];
+    return ['Javob olinmadi', e.message];
+  }
 
   // Limit tugaganda AI chaqirilmaydi — yozilgan gapga qarab eng mos 3 imkoniyat
   // LOKAL tanlanadi (bitta token ham sarflanmaydi).
@@ -255,6 +306,8 @@
     const d = document.createElement('div');
     d.className = 'xabar ai';
     d.style.maxWidth = '100%';
+    const av = document.createElement('div'); av.className = 'avatar'; d.appendChild(av);
+    const mz = document.createElement('div'); mz.className = 'mazmun'; d.appendChild(mz);
     const kard = document.createElement('div');
     kard.className = 'limit-karta';
     kard.innerHTML = '<h3>Bepul limit tugadi (soatiga 3 ta so‘rov)</h3>' +
@@ -270,15 +323,16 @@
     t2.onclick = () => location.href = '/downloads/AI-Suhbat-1.12.1.pkg';
     tugmalar.append(t1, t2);
     kard.appendChild(tugmalar);
-    d.appendChild(kard);
+    mz.appendChild(kard);
     $('#chat').appendChild(d);
-    $('#chat').scrollTop = 1e9;
+    pastga();
   }
 
   async function sora(matnArg) {
     const matn = (matnArg || $('#savol').value).trim();
     if (!matn) return;
     $('#savol').value = '';
+    $('#soraButton').disabled = true;
     chatga(matn, 'men');
 
     // Limit tugagan mehmon: serverga ham, AI'ga ham tegmaymiz — lokal javob.
@@ -288,26 +342,34 @@
     const kutish = chatga('…', 'ai');
     try {
       const j = await api('ai', { method: 'POST', body: { text: matn, history: tarix.slice(0, -1), mode: 'maslahat' } });
-      kutish.textContent = j.reply;
+      kutish.querySelector('.mazmun').innerHTML = mdYasa(j.reply);
+      pastga();
       tarix.push({ role: 'assistant', text: j.reply });
       if (j.mehmon) {
         mehmonQoldi = j.mehmon.qoldi;
         if (j.mehmon.resetAt) { limitResetAt = j.mehmon.resetAt; localStorage.limitResetAt = limitResetAt; }
-        if (mehmonQoldi <= 0) limitResetAt = limitResetAt || (Date.now() + 3600000);
+        if (mehmonQoldi <= 0) { limitResetAt = limitResetAt || (Date.now() + 3600000); localStorage.limitOut = '1'; }
+        else localStorage.removeItem('limitOut');
       }
     } catch (e) {
       kutish.remove();
       if (e.code === 'mehmon_limit') {
         limitResetAt = e.resetAt || (Date.now() + 3600000);
         localStorage.limitResetAt = limitResetAt;
+        localStorage.limitOut = '1';
         limitJavobi(matn);
       } else {
-        const x = chatga('Xato: ' + e.message, 'ai'); x.classList.add('xato');
+        const [s, iz] = xatoMatni(e);
+        xatoKarta(s, iz, matn);
       }
     }
     mehmonHisobYangila();
   }
   $('#soraButton').onclick = () => sora();
+  // matn bo'sh bo'lsa yuborish tugmasi o'chiq (GPT kabi)
+  const tugmaHolat = () => { $('#soraButton').disabled = !$('#savol').value.trim(); };
+  $('#savol').addEventListener('input', tugmaHolat);
+  tugmaHolat();
   $('#savol').addEventListener('keydown', e => { if (e.key === 'Enter') sora(); });
   document.querySelectorAll('#boshChiplar .chip').forEach(b => b.onclick = () => sora(b.dataset.savol));
 

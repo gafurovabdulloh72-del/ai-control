@@ -121,7 +121,7 @@ t('danger flags are set on exactly the destructive tools', () => {
   // Running arbitrary JavaScript in his logged-in browser belongs on this list too, and so
   // does arbitrary ExtendScript inside a project he has open and unsaved.
   assert.deepStrictEqual(danger, ['adobe_script', 'calendar_add', 'run_applescript', 'run_shell',
-    'run_web_js', 'trash_file', 'type_text', 'write_text_file']);
+    'run_web_js', 'sleep_mac', 'trash_file', 'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));
 });

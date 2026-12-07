@@ -492,3 +492,6 @@ input.ap-time, select.ap-time, .ap-span input[type=time] { flex: 0 0 auto; width
   border-radius: 10px; font-size: var(--t-sm);
 }
 .update-bar span { flex: 1; }
+
+/* Ish ketayotganda "To'xtat" — qotib qolgan yoki noto'g'ri ketgan ishni bir bosishda to'xtatadi. */
+#btnStopTask { align-self: center; margin-top: var(--s2); }

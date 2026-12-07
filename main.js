@@ -19,6 +19,7 @@ const dates = require('./lib/dates');
 const macTts = require('./lib/mac-tts');
 const account = require('./lib/account');
 const memoryLib = require('./lib/memory');
+const understand = require('./lib/understand');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -57,6 +58,8 @@ async function runTool(name, args, s = store.getSettings()) {
       onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
       // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
       sayProgress: (text) => sendToRenderer('hamdard:progress', { text, speak: true }),
+      // “Men X deganda Y ni nazarda tutaman” — shaxsiy lug‘atga yoziladi.
+      rememberPhrase: (said, meant) => { store.setMemory(memoryLib.addLexicon(store.getMemory(), said, meant)); },
     });
     log.info('tool', `${name} ok`);
     return { ok: true, result };
@@ -212,6 +215,23 @@ function jarvisPromptBlock(s) {
       'maydoniga kursor qo‘yilishi SHART, aks holda yozganing hech qayerga tushmaydi) → ' +
       'type_text (xabar) → press_keys "enter" → read_text_on_screen bilan xabar chatda ' +
       'paydo bo‘lganini tekshir → keyin foydalanuvchiga ayt.',
+    '- “A bo‘limiga kirib, B chatiga kirib ber” — bu O‘SHA DASTUR ICHIDAGI joy: avval A nomli dasturni ' +
+      'och (Claude, ChatGPT, Notion…), uning ichida A bo‘limini, undan B ni top. “Chat” so‘zi bo‘lsa ham ' +
+      'Telegram/WhatsApp’ga O‘TMA — faqat foydalanuvchi shu dasturni aytsa yoki odam ismi bo‘lsa.',
+    '- Xabarda [TUSHUNILGAN BUYRUQ …] bloki bo‘lsa — u gapni oldindan tahlil qilgan: Maqsad, Joy, Reja, ' +
+      'EMAS (nima qilma). Shunga tayan, uni qayta so‘rama va “EMAS” dagi dasturga borma. Blok va gap ' +
+      'ziddiyatli bo‘lsa, foydalanuvchining o‘z gapi to‘g‘ri.',
+    '- Bir xil tugmani ikki martadan ko‘p bosma: natija o‘zgarmasa — BOSHQA yo‘l (menu_click, press_keys, ' +
+      'qidiruv cmd+f/cmd+k, brauzerda click_web). Dastur “Bajarilmoqda” deb qotib tursa qadamni almashtir.',
+    '',
+    'QURILMA BOSHQARUVI (tayyor vositalar — ekranni bosib o‘tirishdan tezroq va ishonchliroq):',
+    '- Holat: system_status (batareya, Wi‑Fi, ovoz, disk). Ovoz: set_volume. Yorqinlik: set_brightness. ' +
+      'Tungi rejim: set_appearance. Ekran qulfi: lock_screen. Uxlatish: sleep_mac.',
+    '- Oynalar: arrange_windows (“Premiere’ni chapga, Chrome’ni o‘ngga” → apps tartibda, layout left-right). ' +
+      'Ochish: open_app; aniq dastur bilan fayl/havola: open_with.',
+    '- Shortcuts.app: list_shortcuts → run_shortcut — egasining tayyor avtomatlashtirishlari.',
+    '- Buferxona tarixi: clipboard_history (index bilan qayta qo‘yadi, keyin press_keys cmd+v).',
+    '- “Men X deganda Y ni nazarda tutaman” desa — remember_phrase bilan lug‘atga yoz.',
     '',
     'BRAUZER va GMAIL — bu yerda ekran rasmidan foydalanma, brauzer vositalari aniqroq:',
     '- open_web (manzil) → read_web_page (sahifani matn sifatida o‘qi) → click_web (havola yoki ' +
@@ -274,6 +294,68 @@ function jarvisPromptBlock(s) {
 function earProvider(s = store.getSettings()) {
   if (s.apiKey) return { provider: 'gemini', apiKey: s.apiKey, model: s.liteModel };
   return null;
+}
+
+// ---------- Tushunuvchi qatlam (lib/understand.js) ----------
+// Xom gapni agent siklidan OLDIN aniq vazifaga aylantiradi: qaysi dastur, uning ichida qaysi
+// bo'lim/chat, nima EMAS. Gemini odamni yaxshi tushunadi — shuning uchun u birinchi tanlov.
+const SELF_APP = /^(ai suhbat|electron)$/i;
+
+async function understandContext() {
+  const ctx = { apps: appsCache || (appsCache = macIndex.listApps()), front: '', open: [] };
+  if (process.platform === 'darwin') {
+    try {
+      const w = await Promise.race([
+        macActions.execute('whats_open', {}),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('whats_open sekin')), 2500)),
+      ]);
+      ctx.open = (w.running || []).filter(n => !SELF_APP.test(n));
+      ctx.front = SELF_APP.test(w.frontmost || '') ? '' : (w.frontmost || '');
+    } catch (_) {}
+  }
+  return ctx;
+}
+
+function understandAsk(s) {
+  let p = null;
+  // Tezlik hal qiluvchi: lite model + minimal o'ylash ≈ 1 soniya (katta model 3–6 soniya).
+  if (s.apiKey) p = { provider: 'gemini', apiKey: s.apiKey, model: s.liteModel || s.textModel || undefined };
+  else {
+    const ck = account.claudeKeyFor(s);
+    if (ck) p = { provider: 'claude', apiKey: ck, model: 'claude-haiku-5-5' };
+  }
+  if (!p) return null;
+  return async (prompt, schema) => (await gemini.jsonCall({
+    ...p, prompt, schema, temperature: 0.1, timeoutMs: 8000,
+    thinking: { thinkingLevel: 'minimal' },
+    // Bepul tarifda (15 so'rov/daqiqa) 429 bo'lsa uzoq kutmaymiz — lokal ishora yetadi.
+    fallbacks: p.provider === 'gemini' ? gemini.LITE_FALLBACKS.slice(0, 2) : undefined,
+  })).parsed;
+}
+
+/** @returns {{block: string, result: object|null}} block — ijrochi uchun qo'shimcha matn (yoki bo'sh) */
+async function understandCommand(s, text, history) {
+  try {
+    const mem = store.getMemory();
+    const ctx = await understandContext();
+    const result = await understand.understand({
+      text, history, ctx, ask: understandAsk(s),
+      profile: { facts: mem.facts, people: mem.people, lexicon: mem.lexicon },
+    });
+    // Foydalanuvchi tuzatsa — shaxsiy lug'atga yoziladi, keyingi safar shu xato takrorlanmaydi.
+    const ai = result.ai;
+    if (ai && ai.kind === 'correction' && ai.confidence >= 0.7 && ai.learn.length) {
+      let m = store.getMemory();
+      for (const l of ai.learn.slice(0, 3)) m = memoryLib.addLexicon(m, l.said, l.meant);
+      store.setMemory(m);
+      log.info('understand', 'lug‘atga yozildi: ' + ai.learn.map(l => `${l.said}=${l.meant}`).join('; '));
+    }
+    log.info('understand', `${result.source}${ai ? ` [${ai.kind} ${Math.round(ai.confidence * 100)}%] ${ai.app} › ${ai.place_path.join(' › ')}` : ''}${result.error ? ' xato: ' + result.error : ''}`);
+    return { block: understand.renderBlock(result), result };
+  } catch (e) {
+    log.warn('understand', e.message);
+    return { block: '', result: null };
+  }
 }
 
 let win = null;
@@ -499,6 +581,7 @@ else {
   app.on('second-instance', () => showWindow());
 
   app.whenReady().then(async () => {
+    try { require('./lib/mac-system').startClipboardWatch(); } catch (_) {}
     session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
       callback(permission === 'media' || permission === 'audioCapture' || permission === 'notifications');
     });
@@ -628,7 +711,7 @@ ipcMain.handle('memory:learn', async (_e, { transcript, mode, engine, startedAt 
     try { sessions.update(rec.id, { summary: r.ok ? r.summary : '', mood: r.ok ? r.mood : '', valence: r.ok ? r.valence : 0, learned: !!r.ok }); } catch (_) {}
     r.sessionId = rec.id;
   }
-  // Akkaunt bilan kirilgan bo'lsa: xotira serverga, suhbat xulosasi admin jurnaliга —
+  // Akkaunt bilan kirilgan bo'lsa: xotira serverga, suhbat xulosasi admin jurnaliga —
   // javobni kuttirmaslik uchun fonda.
   if (s.accountToken) {
     syncAccountMemory();
@@ -711,8 +794,19 @@ ipcMain.handle('claude:listModels', async (_e, key) => {
 // One conversation turn with Claude as the brain.
 // wavBase64 -> the ear transcribes it first; text -> straight to Claude.
 // Returns the same shape as gemini:chatAudio so the renderer needs no special case.
+// Foydalanuvchi "To'xtat" bossa — joriy ish (ovozli/yozma tur yoki saytdan buyruq) sikl chegarasida to'xtaydi.
+const activeCancels = new Set();
+ipcMain.handle('claude:cancel', () => { for (const c of activeCancels) c.stop = true; return activeCancels.size > 0; });
+
 ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
   const s = store.getSettings();
+  const cancel = { stop: false };
+  activeCancels.add(cancel);
+  try { return await claudeTurn(s, cancel, { wavBase64, history, text }); }
+  finally { activeCancels.delete(cancel); }
+});
+
+async function claudeTurn(s, cancel, { wavBase64, history, text }) {
   if (!account.claudeKeyFor(s)) return { ok: false, error: 'Claude kaliti kiritilmagan — Sozlamalardan kalit kiriting yoki akkaunt bilan kiring' };
   const engine = s.engine === 'claude-text' ? 'claude-text' : 'claude-voice';
   let said = text || '';
@@ -722,7 +816,11 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
     if (wavBase64) {
       const ear = earProvider(s);
       if (!ear) return { ok: false, error: 'Ovozni matnga aylantirish uchun Gemini kaliti kerak, yoki yozma rejimga o‘ting.' };
-      const t = await gemini.transcribe({ ...ear, wavBase64, hint: (s.userName || '') });
+      const mem0 = store.getMemory();
+      const t = await gemini.transcribe({
+        ...ear, wavBase64,
+        hint: understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' }),
+      });
       said = (t.text || '').trim();
       sttModel = t.model;
       if (!said) return { ok: false, silent: true, error: 'Hech narsa eshitilmadi' };
@@ -742,14 +840,18 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
     // Jarvis mode: Claude may use the Mac tools, so run the agent loop instead of a single turn.
     if (jarvisOn) {
       systemPrompt += '\n\n' + jarvisPromptBlock(s);
+      // Avval gapni tushunamiz (dastur › bo'lim › chat), keyin ijrochiga topshiramiz.
+      sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'understand', note: 'Tushunyapman…' });
+      const { block: understood } = await understandCommand(s, said, history);
       const r = await claude.chatAgent({
         apiKey: account.claudeKeyFor(s),
         model: s.claudeModel || claude.DEFAULT_MODEL,
         system: systemPrompt,
-        messages: claude.historyToMessages(history, said),
+        messages: claude.historyToMessages(history, understood ? said + '\n\n' + understood : said),
         tools: macActions.TOOLS,
         onTool: (name, args) => runTool(name, args, s),
         onStep: (step) => { if (win && !win.isDestroyed()) win.webContents.send('hamdard:toolStep', step); },
+        shouldStop: () => cancel.stop,
         temperature: 0.8,
         // Driving an app on screen is a dozen small steps — open, look, click, type, check.
         // The old default of 8 rounds ran out mid-task and the assistant went quiet with the
@@ -776,7 +878,7 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
     log.error('claude', e.message);
     return { ok: false, error: e.message };
   }
-});
+}
 
 // ---------- IPC: Jarvis (this Mac) ----------
 ipcMain.handle('jarvis:confirmReply', (_e, { id, ok }) => {
@@ -1184,13 +1286,17 @@ async function runSiteCommand(s, cmd) {
         + '\n\nBu buyruq saytdagi paneldan keldi — foydalanuvchi kompyuter oldida bo‘lmasligi '
         + 'mumkin. Savol berib bo‘lmaydi: aniq bo‘lmasa eng oqilona talqinni tanla va bajar. '
         + 'Oxirida 1-3 jumla hisobot yoz.';
+      const { block: understood } = await understandCommand(s, cmd.text, []);
+      const cancel = { stop: false };
+      activeCancels.add(cancel);
       const r = await claude.chatAgent({
         apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL, system,
-        messages: [{ role: 'user', content: cmd.text }],
+        messages: [{ role: 'user', content: understood ? cmd.text + '\n\n' + understood : cmd.text }],
         tools: macActions.TOOLS,
         onTool: (name, args) => runTool(name, args, s),
         maxRounds: 40, budgetMs: 420000, temperature: 0.7,
-      });
+        shouldStop: () => cancel.stop,
+      }).finally(() => activeCancels.delete(cancel));
       ok = !r.truncated; natija = (r.reply || '').trim() || 'Javobsiz tugadi';
     } else if (ck) {
       // Jarvis o'chiq (yoki Mac emas) — hech bo'lmasa maslahat sifatida javob beramiz.

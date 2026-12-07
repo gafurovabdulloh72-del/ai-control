@@ -39,7 +39,13 @@ module.exports = async (req, res) => {
   }
 
   const KEY = process.env.CLAUDE_KEY;
-  if (!KEY) return send(res, 500, { error: 'Serverda CLAUDE_KEY o‘rnatilmagan (Vercel → Settings → Environment Variables)' });
+  const GKEY = process.env.GEMINI_KEY || process.env.GOOGLE_API_KEY;
+  if (!KEY && !GKEY) {
+    return send(res, 500, {
+      error: 'Server hali sozlanmagan: AI kaliti (CLAUDE_KEY yoki GEMINI_KEY) qo‘shilmagan. Egasi Vercel → Settings → Environment Variables ga qo‘shishi kerak.',
+      code: 'sozlanmagan',
+    });
+  }
 
   const { text, history, mode } = await body(req);
   if (!String(text || '').trim()) return send(res, 400, { error: 'Matn bo‘sh' });
@@ -67,6 +73,37 @@ module.exports = async (req, res) => {
       : 'Bu maslahat rejimi: savollarga javob berasan, yo‘l ko‘rsatasan.');
 
   let lastErr = 'Model javob bermadi';
+
+  // Gemini zaxirasi: Claude kaliti yo‘q bo‘lsa (yoki Claude javob bermasa) shu ishlaydi.
+  async function viaGemini() {
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': GKEY },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+            generationConfig: { maxOutputTokens: 1200 },
+          }),
+        });
+        const data = await r.json();
+        if (!r.ok) { lastErr = (data.error && data.error.message) || `HTTP ${r.status}`; continue; }
+        const reply = ((((data.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim();
+        if (!reply) { lastErr = 'Bo‘sh javob'; continue; }
+        return { reply, model };
+      } catch (e) { lastErr = e.message; }
+    }
+    return null;
+  }
+  if (!KEY) {
+    const g = await viaGemini();
+    if (g) {
+      if (t) await users.logActivity(t.u, { kind: 'ai', text: `${mode || 'maslahat'}: ${String(text).slice(0, 80)}`, meta: { model: g.model } });
+      return send(res, 200, { reply: g.reply, model: g.model, ...(mehmon ? { mehmon } : {}) });
+    }
+    return send(res, 502, { error: 'AI javob bermadi: ' + lastErr });
+  }
   for (const model of MODELS) {
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -91,6 +128,10 @@ module.exports = async (req, res) => {
       }
       return send(res, 200, { reply, model, usage, ...(mehmon ? { mehmon } : {}) });
     } catch (e) { lastErr = e.message; }
+  }
+  if (GKEY) {
+    const g = await viaGemini();
+    if (g) return send(res, 200, { reply: g.reply, model: g.model, ...(mehmon ? { mehmon } : {}) });
   }
   send(res, 502, { error: 'AI javob bermadi: ' + lastErr });
 };

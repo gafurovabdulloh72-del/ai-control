@@ -402,8 +402,8 @@ t('vosita sikli qadam soniga emas, vaqtga bog‘langan', () => {
   assert.ok(/budgetMs/.test(cl), 'vaqt chegarasi yo‘q');
   assert.ok(/Date\.now\(\) > deadline/.test(cl), 'chegara tekshirilmaydi');
   // Anchor on the interactive turn: other call sites (the autopilot) have their own budget.
-  const i = mainSrc.indexOf("ipcMain.handle('claude:turn'");
-  const block = mainSrc.slice(i, mainSrc.indexOf('\n});', i));
+  const i = mainSrc.indexOf("async function claudeTurn(");
+  const block = mainSrc.slice(i, mainSrc.indexOf('\n}\n', i));
   assert.ok(/maxRounds: 40/.test(block), 'ekran ishi uchun 8 qadam kam');
   assert.ok(/budgetMs: \d{5,}/.test(block));
 });

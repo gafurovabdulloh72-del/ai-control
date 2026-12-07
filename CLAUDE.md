@@ -56,7 +56,9 @@ Electron
     ├── log.js            ai-suhbat.log (aylanma)
     ├── autopilot.js      o‘zi ishlaydigan rejim: ertalab/kuzatuv/kechqurun
     ├── mac-index.js      Mac’ni o‘rganish: fayl/loyiha/dastur indeksi, resolveApp()
-    ├── mac-actions.js    66 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── understand.js     TUSHUNUVCHI QATLAM: gapni agentdan OLDIN vazifaga aylantiradi (bo‘lim 6.7)
+    ├── mac-system.js     qurilma: holat, ovoz, qulf, oyna joylash, Shortcuts, buferxona tarixi
+    ├── mac-actions.js    78 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
     ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu
     ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)
     ├── mac-browser.js    Chrome scripting dictionary: open/read/click/fill/search
@@ -163,7 +165,28 @@ budgetMs: 420000, onTool: runTool })`. System prompt = `gemini.buildSystemPrompt
 Live dvigatel ham xuddi shu tool ro‘yxatini oladi (`gemini:liveSystemPrompt`, function calling),
 `jarvis:runTool` orqali bajaradi.
 
-### 6.2 Vositalar (66 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
+### 6.7 Tushunuvchi qatlam va qotishdan himoya (1.13)
+**Nega:** “claude code bo‘limiga kirib ai control chatiga kirib ber” → eski agent Telegram’dan “claude code”
+qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
+- `lib/understand.js` — ikki bosqich. (1) LOKAL: nutq tuzatishlari (`STT_FIXES`: “premyer”→Premiere Pro),
+  joy zanjiri (`parsePlaces`: “A bo‘limi › B chati”), ma’lum joylar (`SURFACES`: Claude Code = Claude ilovasi ›
+  Code tabi), o‘rnatilgan dastur nomlari (o‘zbekcha qo‘shimchasiz), “chat so‘zi ≠ Telegram” eslatmasi.
+  (2) AI: Gemini lite, JSON-sxema (enumlar), `thinkingLevel: minimal` (~1 s); 429/taymautda Claude haiku,
+  u ham bo‘lmasa faqat lokal. Natija `[TUSHUNILGAN BUYRUQ …]` bloki bo‘lib foydalanuvchi xabariga qo‘shiladi
+  (Maqsad, Joy, Reja, EMAS). Salomlashuv/oddiy suhbatda blok bo‘sh — agent chalg‘itilmaydi.
+- **Shaxsiy lug‘at** `memory.lexicon` (≤80): foydalanuvchi tuzatsa (“yo‘q, premyer emas, …”) avtomatik
+  yoziladi (`addLexicon`), keyingi transkripsiya `vocabHint` bilan, promptda “U SHUNDAY ATAYDI”; sync
+  `mergeImport` (yangi sana yutadi). `remember_phrase` vositasi ham yozadi.
+- **Qotishdan himoya** (`lib/claude.js`): `LoopGuard` — bir xil qadam 2 marta xato bersa/3 marta bir xil natija
+  bersa 3-si bajarilmaydi (“BOSHQA yo‘l”), 6 ketma-ket xato = ogohlantirish, 10 = to‘xtatish; har vosita
+  taymauti 90 s (adobe_/premiere_ 20 daq); `shouldStop` + `claude:cancel` IPC + “■ To‘xtat” tugmasi + Esc.
+  Tool_use har doim tool_result bilan juftlanadi (API 400 bermasligi uchun).
+- **Baholash** (tarmoq kerak, odatiy testga kirmaydi): `NODE_USE_ENV_PROXY=1 node test/eval/run.js --out x.json`
+  — `test/eval/corpus.js` da 125 o‘zbekcha buyruq (shovqinli STT, shevalar, tuzatishlar, kontekst);
+  kind/dastur/joy/harakat/savol bo‘yicha ball. Gemini bepul limiti 15 so‘rov/daq/model — sekin yuguradi.
+  Promptni o‘zgartirsang shuni qayta yugur.
+
+### 6.2 Vositalar (78 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
 - **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,
   new_folder, move_file, rename_file, write_text_file*, trash_file*, open_path, reveal_in_finder
 - **Dasturlar**: list_apps, whats_open, front_document, open_app, quit_app, focus_app, list_windows
@@ -177,6 +200,9 @@ Live dvigatel ham xuddi shu tool ro‘yxatini oladi (`gemini:liveSystemPrompt`, 
 - **Adobe**: adobe_status, adobe_commands, adobe_do, adobe_open, adobe_open_project,
   premiere_cut, premiere_clips, premiere_inspect, adobe_script*
 - **Jarayon**: say_progress — uzoq ish o‘rtasida bitta ovozli jumla (transkriptga tushmaydi)
+- **Qurilma** (`lib/mac-system.js`): system_status, set_volume, set_brightness, set_appearance,
+  lock_screen, sleep_mac*, arrange_windows, run_shortcut, list_shortcuts, open_with,
+  clipboard_history (fon kuzatuvchi `startClipboardWatch`, 20 ta), remember_phrase (lug‘at)
 
 Yangi vosita qo‘shish: `TOOLS` ga ta’rif (Gemini-uslub schema, `claude.js` o‘zi JSON Schema’ga
 aylantiradi) + `impl` ga funksiya + `renderer/app.js` `TOOL_LABEL` ga holat yozuvi + test.

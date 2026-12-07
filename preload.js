@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('hamdard', {
     listModels: (key) => ipcRenderer.invoke('claude:listModels', key),
     // same signature as gemini.chatAudio so the backup engine can call either
     turn: (wavBase64, history, text) => ipcRenderer.invoke('claude:turn', { wavBase64, history, text }),
+    cancel: () => ipcRenderer.invoke('claude:cancel'),
   },
   jarvis: {
     status: () => ipcRenderer.invoke('jarvis:status'),

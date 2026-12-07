@@ -1,0 +1,256 @@
+// Tushunuvchi qatlam, shaxsiy lug‘at va qurilma vositalari — tarmoqsiz, macOS’siz.
+const assert = require('assert');
+const u = require('../lib/understand');
+const memory = require('../lib/memory');
+const sys = require('../lib/mac-system');
+const acts = require('../lib/mac-actions');
+
+let pass = 0, fail = 0;
+const queue = [];
+function t(name, fn) { queue.push([name, fn]); }
+async function run() {
+  for (const [name, fn] of queue) {
+    try { await fn(); console.log('  ok   ' + name); pass++; }
+    catch (e) { console.log('  FAIL ' + name + '\n       ' + (e && e.message)); fail++; }
+  }
+}
+const APPS = [{ name: 'Claude', path: '/Applications/Claude.app' }, { name: 'Telegram', path: '/Applications/Telegram.app' }, { name: 'Adobe Premiere Pro 2025', path: '/Applications/Adobe Premiere Pro 2025.app' }];
+
+console.log('lib/understand.js — lokal qism');
+
+t('“claude code bo‘limiga kirib ai control chatiga kirib ber” — Claude › Code › ai control, Telegram emas', () => {
+  const h = u.localHints("claude code bo'limiga kirib ai control chatiga kirib ber", { apps: APPS });
+  assert.strictEqual(h.app, 'Claude');
+  assert.deepStrictEqual(h.path, ['Code', 'ai control']);
+  assert.strictEqual(h.noMessenger, true);
+  assert.ok(h.notes.some(n => /Telegram/.test(n)));
+});
+
+t('o‘rnatilgan dastur nomi qo‘shimchasi bilan topiladi (“telegramga”)', () => {
+  const h = u.localHints('telegramga kirib sanjarga yoz', { apps: APPS });
+  assert.ok(h.mentioned.includes('Telegram'));
+  assert.strictEqual(h.noMessenger, false);
+});
+
+t('nutq tuzatishlari: “premyer och” → “premiere pro och”', () => {
+  assert.strictEqual(u.normalizeSpeech('premyer och'), 'premiere pro och');
+  assert.ok(/premiere pro/.test(u.normalizeSpeech('premier pr ni och')));
+});
+
+t('oddiy salomlashuv vazifa emas, buyruq vazifa', () => {
+  assert.strictEqual(u.isTaskLike('salom'), false);
+  assert.strictEqual(u.isTaskLike('rahmat'), false);
+  assert.strictEqual(u.isTaskLike('telegramni och'), true);
+  assert.strictEqual(u.isTaskLike('ekranni qulfla'), true);
+  assert.strictEqual(u.isTaskLike('spotify ni yoq'), true);
+});
+
+t('“kloud kod ga kirib ai kontrol chatini och” — kontrol → control', () => {
+  const h = u.localHints('kloud kod ga kirib ai kontrol chatini och', { apps: APPS });
+  assert.ok(/ai control/.test(h.fixed), h.fixed);
+  assert.strictEqual(h.app, 'Claude');
+});
+
+t('“ichida yangi chat och” (front=Claude) — oldindagi dastur, AI adashsa ham tuzatiladi', async () => {
+  const h = u.localHints('ichida yangi chat och', { apps: APPS, front: 'Claude' });
+  assert.strictEqual(h.frontRef, true);
+  assert.strictEqual(h.app, 'Claude');
+  const r = await u.understand({ text: 'ichida yangi chat och', ctx: { apps: APPS, front: 'Claude' }, ask: aiReply({ app: 'ChatGPT', place_path: ['yangi chat'] }) });
+  assert.strictEqual(r.ai.app, 'Claude');
+  // dastur aytilgan bo‘lsa front ishlatilmaydi
+  assert.strictEqual(u.localHints('telegramda ichida yangi chat och', { apps: APPS, front: 'Claude' }).frontRef, false);
+});
+
+console.log('\nlib/understand.js — AI bilan (soxta ask)');
+
+const aiReply = (o) => async () => Object.assign({
+  kind: 'task', fixed: 'x', goal: 'Claude’da Code bo‘limidagi ai control chatini ochish', app: 'Claude',
+  place_path: ['Code', 'ai control'], action: 'open', entities: [], steps: ['Claude’ni och', 'Code', 'ai control'],
+  not_this: [], ask: '', confidence: 0.9, learn: [],
+}, o);
+
+t('AI javobi blokka aylanadi: Joy, Reja, EMAS Telegram', async () => {
+  const r = await u.understand({ text: "claude code bo'limiga kirib ai control chatiga kirib ber", ctx: { apps: APPS }, ask: aiReply({}) });
+  assert.strictEqual(r.source, 'ai');
+  const b = u.renderBlock(r);
+  assert.ok(/TUSHUNILGAN BUYRUQ/.test(b));
+  assert.ok(/Joy: Claude › Code › ai control/.test(b), b);
+  assert.ok(/EMAS: Telegram/.test(b), b);
+  assert.ok(/Savol berma/.test(b));
+});
+
+t('AI kechiksa — lokal ishora bilan davom (taymaut), osilib qolmaydi', async () => {
+  const t0 = Date.now();
+  const r = await u.understand({ text: "claude code bo'limiga kirib ai control chatiga kirib ber", ctx: { apps: APPS },
+    ask: () => new Promise(() => {}), timeoutMs: 80 });
+  assert.ok(Date.now() - t0 < 1500);
+  assert.strictEqual(r.source, 'local');
+  assert.ok(r.error);
+  const b = u.renderBlock(r);
+  assert.ok(/Claude › Code › ai control/.test(b), b);
+});
+
+t('AI xato bersa (429) — lokal blok, istisno yo‘q', async () => {
+  const r = await u.understand({ text: 'telegramda sanjarga salom yoz', ctx: { apps: APPS }, ask: async () => { throw new Error('429 quota'); } });
+  assert.strictEqual(r.ai, null);
+  assert.ok(/quota/.test(r.error));
+});
+
+t('chat va salomlashuv — blok bo‘sh (agentni chalg‘itmaydi)', async () => {
+  const r1 = await u.understand({ text: 'salom', ctx: { apps: APPS }, ask: aiReply({}) });
+  assert.strictEqual(u.renderBlock(r1), '');
+  const r2 = await u.understand({ text: 'bugun ob-havo qanday bo‘ladi deb o‘ylaysan', ctx: { apps: APPS }, ask: aiReply({ kind: 'chat', app: '', place_path: [] }) });
+  assert.strictEqual(u.renderBlock(r2), '');
+});
+
+t('tuzatish (correction) — blokda “tuzatdi” va lug‘atga o‘rganish ma’lumoti', async () => {
+  const r = await u.understand({ text: 'yo‘q men premyer emas, premiere pro dedim', ctx: { apps: APPS },
+    ask: aiReply({ kind: 'correction', app: 'Adobe Premiere Pro 2025', place_path: [], learn: [{ said: 'premyer', meant: 'Adobe Premiere Pro' }] }) });
+  assert.strictEqual(r.ai.kind, 'correction');
+  assert.deepStrictEqual(r.ai.learn, [{ said: 'premyer', meant: 'Adobe Premiere Pro' }]);
+  assert.ok(/TUZATdi/.test(u.renderBlock(r)));
+});
+
+t('sanitize: buzuq maydonlar, noma’lum kind, ishonch chegaralari', () => {
+  const s = u.sanitize({ kind: 'zzz', goal: 'g', confidence: 7, steps: 'x', not_this: null, learn: [{ said: 'a', meant: 'a' }] }, { fixed: 'f', path: [] });
+  assert.strictEqual(s.kind, 'task');
+  assert.strictEqual(s.confidence, 1);
+  assert.deepStrictEqual(s.steps, []);
+  assert.deepStrictEqual(s.learn, []);
+  assert.strictEqual(s.fixed, 'f');
+});
+
+t('past ishonchli savol bloka kiradi, yuqori ishonchda “savol berma”', async () => {
+  const r = await u.understand({ text: 'sanjarga yubor', ctx: { apps: APPS }, ask: aiReply({ confidence: 0.3, ask: 'Qaysi Sanjar?' }) });
+  assert.ok(/Qaysi Sanjar\?/.test(u.renderBlock(r)));
+});
+
+console.log('\nlib/memory.js — shaxsiy lug‘at');
+
+t('addLexicon: qo‘shadi, takror “said” ni yangilaydi, bir xil juftni rad etadi', () => {
+  let m = memory.empty();
+  m = memory.addLexicon(m, 'premyer', 'Premiere Pro');
+  m = memory.addLexicon(m, 'Premyer', 'Adobe Premiere Pro');
+  assert.strictEqual(m.lexicon.length, 1);
+  assert.strictEqual(m.lexicon[0].meant, 'Adobe Premiere Pro');
+  m = memory.addLexicon(m, 'abc', 'abc');
+  assert.strictEqual(m.lexicon.length, 1);
+});
+
+t('lug‘at MAX_LEXICON dan oshmaydi', () => {
+  let m = memory.empty();
+  for (let i = 0; i < memory.MAX_LEXICON + 15; i++) m = memory.addLexicon(m, 'so' + i, 'ma' + i);
+  assert.strictEqual(m.lexicon.length, memory.MAX_LEXICON);
+  assert.strictEqual(m.lexicon[m.lexicon.length - 1].said, 'so' + (memory.MAX_LEXICON + 14));
+});
+
+t('mergeImport: boshqa qurilma lug‘ati qo‘shiladi, yangisi yutadi', () => {
+  let a = memory.addLexicon(memory.empty(), 'fotoshop', 'Photoshop', '2026-01-01');
+  let b = memory.addLexicon(memory.empty(), 'fotoshop', 'Adobe Photoshop 2025', '2026-02-01');
+  b = memory.addLexicon(b, 'ae', 'After Effects', '2026-02-01');
+  const m = memory.mergeImport(a, b);
+  assert.strictEqual(m.lexicon.length, 2);
+  assert.strictEqual(m.lexicon.find(l => l.said === 'fotoshop').meant, 'Adobe Photoshop 2025');
+});
+
+t('renderForPrompt: “U SHUNDAY ATAYDI” bo‘limi', () => {
+  const m = memory.addLexicon(memory.empty(), 'premyer', 'Adobe Premiere Pro');
+  const txt = memory.renderForPrompt(m);
+  assert.ok(/U SHUNDAY ATAYDI/.test(txt) && /premyer/.test(txt), txt);
+});
+
+t('vocabHint lug‘at va ismlarni o‘z ichiga oladi', () => {
+  const h = u.vocabHint({ apps: APPS, people: [{ name: 'Sanjar' }], lexicon: [{ said: 'premyer', meant: 'Premiere' }], userName: 'Abdulloh' });
+  assert.ok(/Sanjar/.test(h) && /Claude/.test(h) && /Abdulloh/.test(h));
+});
+
+console.log('\nlib/mac-system.js — qurilma vositalari (sof qismlar)');
+
+t('parseBattery: zaryadlanmoqda / batareya', () => {
+  const a = sys.parseBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t57%; charging; 1:20 remaining present: true");
+  assert.deepStrictEqual([a.percent, a.charging, a.source], [57, true, 'tarmoq']);
+  const b = sys.parseBattery("Now drawing from 'Battery Power'\n -InternalBattery-0\t23%; discharging; 2:05 remaining present: true");
+  assert.deepStrictEqual([b.percent, b.charging, b.source, b.remaining], [23, false, 'batareya', '2:05']);
+  assert.strictEqual(sys.parseBattery("Now drawing from 'AC Power'").present, false);
+});
+
+t('parseDisk va parseWifi', () => {
+  const d = sys.parseDisk('Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/disk3s1 976490576 600000000 300000000 67% /');
+  assert.ok(d.totalGB > 900 && d.freeGB > 300 && d.usedPercent > 60, JSON.stringify(d));
+  assert.strictEqual(sys.parseDisk(''), null);
+  assert.deepStrictEqual(sys.parseWifi('Current Wi-Fi Network: Uy'), { connected: true, name: 'Uy' });
+  assert.strictEqual(sys.parseWifi('You are not associated with an AirPort network.').connected, false);
+});
+
+t('layoutBounds: yonma-yon, grid, uchlik, bitta oyna — ekrandan chiqmaydi', () => {
+  const S = [0, 25, 1440, 900];
+  const lr = sys.layoutBounds('left-right', 2, S);
+  assert.deepStrictEqual(lr[0], { l: 0, t: 25, r: 720, b: 900 });
+  assert.deepStrictEqual(lr[1], { l: 720, t: 25, r: 1440, b: 900 });
+  const g = sys.layoutBounds('grid', 4, S);
+  assert.strictEqual(g.length, 4);
+  assert.deepStrictEqual(g[3], { l: 720, t: Math.round(25 + 437.5), r: 1440, b: 900 });
+  const th = sys.layoutBounds('thirds', 3, S);
+  assert.strictEqual(th[2].r, 1440);
+  for (const lay of ['full', 'center', 'left', 'right', 'top', 'bottom', 'top-bottom', 'grid', 'thirds', 'left-right', 'zzz']) {
+    for (const n of [1, 2, 3, 5]) {
+      for (const b of sys.layoutBounds(lay, n, S)) {
+        assert.ok(b.l >= 0 && b.t >= 25 && b.r <= 1440 && b.b <= 900 && b.r > b.l && b.b > b.t, `${lay}/${n}: ${JSON.stringify(b)}`);
+      }
+    }
+  }
+});
+
+t('buferxona tarixi: takror qo‘shilmaydi, eng yangisi oldinda, 20 tadan oshmaydi', () => {
+  sys._clip.items.length = 0; sys._clip.last = null;
+  assert.strictEqual(sys.clipPush('bir'), true);
+  assert.strictEqual(sys.clipPush('bir'), false);
+  assert.strictEqual(sys.clipPush('  '), false);
+  sys.clipPush('ikki'); sys.clipPush('bir');
+  assert.deepStrictEqual(sys._clip.items.map(x => x.text), ['bir', 'ikki']);
+  for (let i = 0; i < 30; i++) sys.clipPush('n' + i);
+  assert.strictEqual(sys._clip.items.length, 20);
+});
+
+console.log('\nlib/mac-actions.js — yangi vositalar ro‘yxatda');
+
+const NEW = ['system_status', 'set_volume', 'set_brightness', 'set_appearance', 'lock_screen', 'sleep_mac', 'arrange_windows', 'run_shortcut', 'list_shortcuts', 'open_with', 'clipboard_history', 'remember_phrase'];
+
+t('har yangi vosita TOOLS va impl da bor, ta’rifi to‘g‘ri', () => {
+  for (const n of NEW) {
+    assert.ok(acts.BY_NAME[n], n + ' TOOLS da yo‘q');
+    assert.strictEqual(typeof acts.impl[n], 'function', n + ' impl yo‘q');
+    assert.ok(acts.BY_NAME[n].description.length > 15 && acts.BY_NAME[n].parameters.type === 'OBJECT');
+  }
+  assert.strictEqual(acts.isDanger('sleep_mac'), true);
+  assert.strictEqual(acts.isDanger('lock_screen'), false);
+  const names = acts.TOOLS.map(x => x.name);
+  assert.strictEqual(new Set(names).size, names.length, 'takroriy vosita nomi');
+});
+
+t('macOS’siz mac:true vositalar tushunarli xato beradi', async () => {
+  if (process.platform === 'darwin') return;
+  await assert.rejects(() => acts.execute('system_status', {}), /macOS/);
+});
+
+t('remember_phrase lug‘atga yozadi (ctx orqali), ctx’siz yiqilmaydi', async () => {
+  let got = null;
+  const r = await acts.execute('remember_phrase', { said: 'premyer', meant: 'Premiere Pro' }, { rememberPhrase: (a, b) => { got = [a, b]; } });
+  assert.deepStrictEqual(got, ['premyer', 'Premiere Pro']);
+  assert.strictEqual(r.remembered, true);
+  const r2 = await acts.execute('remember_phrase', { said: 'a', meant: 'b' });
+  assert.strictEqual(r2.remembered, false);
+  await assert.rejects(() => acts.execute('remember_phrase', { said: 'a' }), /kerak/);
+});
+
+t('Jarvis prompti: tushunilgan buyruq va qurilma vositalari tilga olingan', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  for (const k of ['TUSHUNILGAN BUYRUQ', 'arrange_windows', 'system_status', 'run_shortcut', 'clipboard_history', 'remember_phrase', 'BOSHQA yo‘l']) {
+    assert.ok(src.includes(k), 'promptda yo‘q: ' + k);
+  }
+});
+
+run().then(() => {
+  console.log(`\n${pass} ok, ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+});

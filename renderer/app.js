@@ -397,7 +397,12 @@
         player.ensure();
         session.connect();
       } else {
-        const claudeBrain = isClaude(settings.engine) ? ((w, h, t) => api.claude.turn(w, h, t)) : null;
+        const claudeBrain = isClaude(settings.engine) ? (async (w, h, t) => {
+          // Ish davomida "To'xtat" tugmasi ko'rinadi (qotib qolsa yoki noto'g'ri ketsa).
+          $('#btnStopTask').classList.remove('hidden');
+          try { return await api.claude.turn(w, h, t); }
+          finally { $('#btnStopTask').classList.add('hidden'); }
+        }) : null;
         const textOnly = isTextOnly(settings.engine);
         session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
         if (!textOnly) await mic.start((d) => { orbPulse(d.rms); if (session instanceof BackupSession) session.onChunk(d); }, settings.micDeviceId);
@@ -511,12 +516,17 @@
   $('#summaryCard').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden'); });
 
   $('#btnCall').addEventListener('click', () => session ? endSession() : startSession());
+  $('#btnStopTask').addEventListener('click', async () => {
+    const was = await api.claude.cancel();
+    toast(was ? 'To‘xtatilyapti…' : 'To‘xtatadigan ish yo‘q');
+  });
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
     if (e.code === 'Escape') {
-      if (!$('#summaryCard').classList.contains('hidden')) $('#summaryCard').classList.add('hidden');
+      if (!$('#btnStopTask').classList.contains('hidden')) api.claude.cancel();   // avval ishni to'xtat
+      else if (!$('#summaryCard').classList.contains('hidden')) $('#summaryCard').classList.add('hidden');
       else if (session) endSession();
     }
   });
@@ -1210,6 +1220,11 @@
     adobe_do: 'montaj dasturida ishlayapti', adobe_script: 'montaj dasturida ishlayapti',
     premiere_cut: 'timeline’ni kesyapti', premiere_clips: 'kliplarni sanayapti',
     premiere_inspect: 'Premiere imkoniyatlarini tekshiryapti',
+    system_status: 'Mac holatini ko‘ryapti', set_volume: 'ovozni sozlayapti', set_brightness: 'yorqinlikni sozlayapti',
+    set_appearance: 'rejimni almashtiryapti', lock_screen: 'ekranni qulflayapti', sleep_mac: 'Mac’ni uxlatyapti',
+    arrange_windows: 'oynalarni joylayapti', run_shortcut: 'Shortcut ishlayapti', list_shortcuts: 'Shortcutlarni ko‘ryapti',
+    open_with: 'dastur bilan ochyapti', clipboard_history: 'buferxona tarixini ko‘ryapti', remember_phrase: 'eslab qolyapti',
+    understand: 'gapni tushunyapti',
     move_file: 'ko‘chiryapti', rename_file: 'nomini o‘zgartiryapti', trash_file: 'chiqindiga tashlayapti',
     write_text_file: 'fayl yozyapti', reminder_add: 'eslatma qo‘shyapti', note_add: 'yozuv qo‘shyapti',
     see_screen: 'ekranga qarayapti', read_window: 'oynani o‘qiyapti', read_text_on_screen: 'ekrandagi matnni o‘qiyapti',
@@ -1222,6 +1237,7 @@
     scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
     browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',
     run_web_js: 'sahifada skript bajaryapti', type_text: 'yozyapti', say_progress: 'xabar beryapti',
+    understand: 'tushunyapti',
   };
 
   // confirm card for a dangerous action
