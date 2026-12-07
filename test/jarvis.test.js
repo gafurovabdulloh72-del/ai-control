@@ -327,7 +327,7 @@ t('kinodagidek: jarayonni birinchi shaxsda qadam-baqadam aytib boradi', () => {
 
 t('buyruq darhol qabul qilinadi — qotib qolgandek tuyulmaydi', () => {
   assert.ok(/ACK_LINES/.test(mainSrc) && /function ackLine/.test(mainSrc), 'darhol javob (ack) yo‘q');
-  const i = mainSrc.indexOf('const { block: understood } = await understandCommand(s, said, history');
+  const i = mainSrc.indexOf('await understandCommand(s, said, history');
   assert.ok(i > 0, 'jarvis ovoz oqimi topilmadi');
   // The ack must be sent before the understand call so it fills the silent gap.
   assert.ok(/hamdard:progress', \{ text: ackLine\(\), speak: true \}/.test(mainSrc.slice(i - 700, i)), 'ack tushunishdan oldin yuborilmaydi');

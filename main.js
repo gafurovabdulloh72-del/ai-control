@@ -370,6 +370,7 @@ async function understandCommand(s, text, history, opts = {}) {
       text, history, ctx, ask: understandAsk(s),
       profile: { facts: mem.facts, people: mem.people, lexicon: mem.lexicon },
       ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+      ...(opts.fastLocal ? { fastLocal: true } : {}),
     });
     // Foydalanuvchi tuzatsa — shaxsiy lug'atga yoziladi, keyingi safar shu xato takrorlanmaydi.
     const ai = result.ai;
@@ -879,7 +880,10 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       // Avval gapni tushunamiz (dastur › bo'lim › chat), keyin ijrochiga topshiramiz. Tushunishni
       // 4.5 soniyadan oshirmaymiz — kechiksa, lokal ishoralar bilan ijrochiga o'tamiz (u o'zi ham tushunadi).
       sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'understand', note: 'Tushunyapman…' });
-      const { block: understood } = await understandCommand(s, said, history, { timeoutMs: 4500 });
+      const { block: understood, result: uRes } = await understandCommand(s, said, history, { timeoutMs: 4500, fastLocal: true });
+      // Ekranda EGASIGA to‘g‘ri yozilgani ko‘rinsin: AI tuzatgan matn > lokal tuzatish > xom STT.
+      const shownSaid = (uRes && ((uRes.ai && uRes.ai.fixed) || uRes.fixed))
+        || understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
       // Egasi buyurgan ishni bajarmaguncha ishlaymiz: qadam/vaqt chegarasi ish yarim qolsa,
       // jim to‘xtamaymiz — holatni tekshirib, yangi davra bilan davom etamiz (lib/persist.js).
       // Faqat egasi To‘xtat desa yoki bir xil qadamda qotib qolsak to‘xtaymiz.
@@ -908,7 +912,7 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
       return {
-        ok: true, userSaid: said, reply: r.reply.trim(), lang: guessLang(r.reply),
+        ok: true, userSaid: shownSaid, reply: r.reply.trim(), lang: guessLang(r.reply),
         model: r.model, sttModel, toolsUsed: r.toolsUsed,
       };
     }
@@ -918,6 +922,8 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       model: s.claudeModel || claude.DEFAULT_MODEL,
       systemPrompt, history, text: said,
     });
+    // Oddiy suhbatda ham eshitilgan gap EGASIGA to‘g‘ri yozilib ko‘rinsin (imlo tuzatiladi, ma’no emas).
+    if (wavBase64) reply.userSaid = understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
     return { ok: true, ...reply, sttModel };
   } catch (e) {
     log.error('claude', e.message);

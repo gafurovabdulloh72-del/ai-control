@@ -265,6 +265,16 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
     qil” — oldingi suhbatdan nimani nazarda tutganini topib bajaradi.
   - **Ko‘plab shablon (`renderer/templates.js`):** tayyor buyruqlar toifalarga bo‘lingan, bosh ekranda aralashtirib ko‘rsatiladi; har biri
     testda ish deb tushunilishi tekshiriladi (bo‘sh va’da yo‘q).
+- **Tushunish va tezlik (1.13.10):**
+  - **Eshitilgan gap to‘g‘ri yoziladi (`understand.fixText`):** caption/transkript endi xom STT’ni emas, tuzatilgan matnni
+    ko‘rsatadi. Jarvis yo‘lida AI tuzatgan `fixed`, bo‘lmasa lokal `fixText` (STT_FIXES + shaxsiy lug‘at, o‘zbekcha
+    qo‘shimchani saqlab: “sardorga” → “Sardorga”). Oddiy suhbatda ham (`reply.userSaid`). Modelga xom matn boradi (u tushunadi),
+    EGASIGA to‘g‘ri yozib ko‘rsatiladi.
+  - **STT aniqligi:** transcribe hint’iga “nomni ro‘yxatdagidek AYNAN yoz” qoidasi; STT_FIXES’ga whatsapp/vs code/safari/spotify
+    (whatsapp qo‘shimcha bilan: “vatsapda” → “whatsappda”).
+  - **Tezkor yo‘l (`understand` `fastLocal`):** qisqa (≤5 so‘z), xavfsiz (tasdiq talab qilmaydigan), bitta vositali, raqibsiz
+    buyruq AI tushunishga bormaydi — lokal ishora yetadi, 1–2 s tejaladi (“ovozni pasaytir”, “skrinshot ol”). Xavfli/murakkab
+    (“telegramda … yoz”, ko‘p qadamli) baribir to‘liq tushuniladi.
 - **Tayyor buyruqni bosib ishga tushirish (1.13.9):** bosh ekranda `#egChips` — 6 ta tasodifiy tayyor buyruq chipi, bosilsa
   `runCommand()` suhbatni (kerak bo‘lsa) boshlab, matnni `sendTypedText` bilan yuboradi. Aylanadigan misol (`#greetEg`) ham
   bosiladi; “Boshqa misollar ↻” (`#egMore`) ro‘yxatni yangilaydi. 51 ta shablon 9 toifada. ui-engine testi chiplarni tekshiradi.
@@ -563,4 +573,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi).

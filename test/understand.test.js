@@ -37,6 +37,26 @@ t('nutq tuzatishlari: “premyer och” → “premiere pro och”', () => {
   assert.ok(/premiere pro/.test(u.normalizeSpeech('premier pr ni och')));
 });
 
+t('fixText: dastur nomi + shaxsiy lug‘at (qo‘shimcha saqlanadi) ekranda to‘g‘ri yoziladi', () => {
+  const lex = [{ said: 'sardor', meant: 'Sardor' }];
+  assert.ok(/whatsapp/.test(u.fixText('vatsapda yoz', {})), 'vatsap → whatsapp');
+  assert.strictEqual(u.fixText('sardorga yoz', { lexicon: lex }), 'Sardorga yoz');
+  assert.strictEqual(u.fixText('sardorlarni chaqir', { lexicon: lex }), 'Sardorlarni chaqir');
+  // Juda qisqa stem boshqa so‘zga tegmasligi kerak.
+  assert.strictEqual(u.fixText('alisher keldi', { lexicon: [{ said: 'al', meant: 'Al' }] }), 'alisher keldi');
+});
+
+t('fastLocal: qisqa xavfsiz buyruq AI‘ga bormaydi, xavfli/murakkabi boradi', async () => {
+  let ai = 0; const ask = async () => { ai++; return { goal: 'x', confidence: 0.9, kind: 'task' }; };
+  const ctx = { apps: APPS, front: '', open: [] };
+  const simple = await u.understand({ text: 'ovozni pasaytir', ctx, ask, fastLocal: true });
+  assert.strictEqual(simple.source, 'local-fast');
+  ai = 0;
+  const risky = await u.understand({ text: 'telegramda sanjarga yoz', ctx, ask, fastLocal: true });
+  assert.strictEqual(risky.source, 'ai', 'xavfli (tasdiq) buyruq to‘liq tushunilishi kerak');
+  assert.strictEqual(ai, 1);
+});
+
 t('oddiy salomlashuv vazifa emas, buyruq vazifa', () => {
   assert.strictEqual(u.isTaskLike('salom'), false);
   assert.strictEqual(u.isTaskLike('rahmat'), false);
@@ -245,6 +265,13 @@ t('remember_phrase lug‘atga yozadi (ctx orqali), ctx’siz yiqilmaydi', async 
   const r2 = await acts.execute('remember_phrase', { said: 'a', meant: 'b' });
   assert.strictEqual(r2.remembered, false);
   await assert.rejects(() => acts.execute('remember_phrase', { said: 'a' }), /kerak/);
+});
+
+t('main.js: eshitilgan gap ekranda tuzatilib ko‘rsatiladi (fixText)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/understand\.fixText\(said/.test(src), 'fixText ishlatilmagan');
+  assert.ok(/const shownSaid =/.test(src) && /userSaid: shownSaid/.test(src), 'jarvis yo‘lida tuzatilgan matn qaytarilmaydi');
+  assert.ok(/if \(wavBase64\) reply\.userSaid = understand\.fixText/.test(src), 'oddiy suhbatda tuzatilmaydi');
 });
 
 t('Jarvis prompti: tushunilgan buyruq va qurilma vositalari tilga olingan', () => {
