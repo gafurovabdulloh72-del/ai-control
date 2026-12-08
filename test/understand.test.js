@@ -26,6 +26,20 @@ t('“claude code bo‘limiga kirib ai control chatiga kirib ber” — Claude �
   assert.ok(h.notes.some(n => /Telegram/.test(n)));
 });
 
+t('“Sanjarga yoz” — dastur aytilmasa, fakt/odatiy messenjerga bog‘lanadi', () => {
+  const A = [{ name: 'Telegram', path: '/Applications/Telegram.app' }, { name: 'WhatsApp', path: '/Applications/WhatsApp.app' }];
+  // Fakt Telegram deydi — WhatsApp ochiq bo‘lsa ham Telegram tanlanadi
+  const h = u.localHints('sanjarga salom yozib yubor', { apps: A, open: ['WhatsApp'], facts: ['Abdulloh Telegramda mijozlar bilan yozishadi'] });
+  assert.strictEqual(h.app, 'Telegram');
+  assert.ok(h.notes.some(n => /Xabar yuborish/.test(n)));
+  // Faktsiz — o‘rnatilgan odatiy messenjer
+  assert.ok(['Telegram', 'WhatsApp'].includes(u.localHints('dilnozaga xabar yubor', { apps: A }).app));
+  // Dastur aytilgan bo‘lsa taxmin ishlamaydi (aytilgani qoladi)
+  assert.strictEqual(u.localHints('whatsappda azizga yoz', { apps: A, facts: ['Telegramda yozishadi'] }).app, 'WhatsApp');
+  // Xabar bo‘lmagan buyruq — messenjerga sakramaydi
+  assert.ok(!u.localHints('ovozni oshir', { apps: A }).app);
+});
+
 t('o‘z-o‘zini tuzatish: “X emas Y” — Y ni oladi, X ni tashlaydi', () => {
   const A = [{ name: 'Telegram', path: '/Applications/Telegram.app' }, { name: 'WhatsApp', path: '/Applications/WhatsApp.app' }];
   const h = u.localHints('telegramni emas whatsappni och', { apps: A });
