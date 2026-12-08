@@ -22,7 +22,8 @@
    */
   class SpeechGate {
     constructor({ hangMs = 800, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.005, minLoud = 0.008, noiseMult = 2.4,
-                  allowSoft = true, bandMin = 0.35, zcrMin = 220, zcrMax = 7000, autoSens = true, onSens = null } = {}) {
+                  allowSoft = true, bandMin = 0.35, zcrMin = 220, zcrMax = 7000, autoSens = true,
+                  warmFrames = 15, onSens = null } = {}) {
       this.hangMs = hangMs;
       this.onsetFrames = onsetFrames;
       this.maxSpeechMs = maxSpeechMs;
@@ -47,6 +48,13 @@
       this.autoSens = autoSens !== false;
       this.onSens = typeof onSens === 'function' ? onSens : null;
       this.sens = 1;            // minLoud ga ko'paytirgich: 1 → 0.3 gacha pasayadi
+      // ILIQLANISH (1.16.4): mikrofon ochilgandan keyingi ~1.5 s da brauzerning shovqin
+      // bo'g'uvchisi va auto-gain'i hali sozlanmagan — ovoz ATAYLAB past keladi, ya'ni
+      // egasining BIRINCHI gapi chegaradan o'tmaydi. Shu vaqt uchun chegara pasaytiriladi.
+      // Qattiq rejimda (autoSens o'chiq — egasi ataylab "faqat baland, yaqin ovoz" degan)
+      // iliqlanish ham yo'q: u yerda chegarani 1.5 s ga bo'lsa ham pasaytirish yondagi
+      // odam ovozini kiritib yuborardi.
+      this.warm = this.autoSens ? warmFrames : 0;
       this.near = 0;            // "sal yetmadi" kadrlar soni
       this.shortRun = 0;        // ketma-ket juda qisqa bo'laklar
       this.speaking = false;
@@ -63,7 +71,8 @@
     /** Hozirgi balandlik chegarasi (xona shovqini + o'z-o'zini sozlash hisobga olingan). */
     thresh() {
       const mult = Math.max(1.8, this.noiseMult * this.sens);
-      return Math.max(this.minLoud * this.sens, this.noise * mult);
+      const warm = this.warm > 0 ? 0.6 : 1;   // ilk 1.5 s: mikrofon hali "iliqlanmagan"
+      return Math.max(this.minLoud * this.sens * warm, this.noise * mult * warm);
     }
 
     /** Shakli ovozga o'xshaydimi (balandligidan qat'i nazar)? */
@@ -99,6 +108,7 @@
      */
     push(f, ms = 100) {
       this.frames++;
+      if (this.warm > 0) this.warm--;
       const hard = this.looksVoiced(f);
       const voiced = hard || this.softVoiced(f);
       this.lastVoiced = voiced;
@@ -172,6 +182,9 @@
     }
 
     reset() { this._end(); this.near = 0; this.shortRun = 0; }
+
+    /** Mikrofon qayta ochildi — iliqlanish davri yangidan boshlanadi. */
+    warmUp(frames) { this.warm = Number.isFinite(frames) ? frames : 15; }
   }
 
   const exported = { SpeechGate };

@@ -190,7 +190,8 @@ console.log('\nGate: synthetic frames');
   // O'rta balandlikdagi ovoz-shaklli kadr (yondagi odam): voiceShaped + zcrOk, lekin unchalik baland emas.
   const far = { rms: 0.02, band: 0.6, zcr: 1500 };
   const normal = new SpeechGate();                                   // minLoud 0.008 — 0.02 o'tadi
-  const strict = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5 }); // minLoud 0.030 — 0.02 o'tmaydi
+  // strict: autoSens o'chiq — iliqlanish ham yo'q, chegara darhol 0.030
+  const strict = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5, autoSens: false });
   check('normal rejim o‘rtacha ovozni eshitadi', normal.looksVoiced(far) === true);
   check('qattiq rejim o‘rtacha (yon) ovozni rad etadi', strict.looksVoiced(far) === false);
   // Yaqin, baland ovoz qattiq rejimda ham o'tadi
@@ -203,7 +204,11 @@ console.log('\nGate: synthetic frames');
   // Past, lekin shakli aniq ovoz: hard chegaradan (0.012) o'tmaydi, soft chegaradan (0.009) o'tadi.
   // (1.16.2 — chegaralar pasaytirilgani uchun namuna ham pastroq olindi.)
   const soft = { rms: 0.010, band: 0.6, zcr: 1500 };
-  let g = new SpeechGate();
+  // 1.16.4 — mikrofon ochilgandan keyingi ilk 1.5 s da chegara ataylab pastroq
+  // ("iliqlanish"), shuning uchun bu yerda gate SOVIGAN holatda sinaladi: jim xona
+  // kadrlari bilan iliqlanish davri o'tkaziladi.
+  const cooled = (o) => { const x = new SpeechGate(o); for (let i = 0; i < 16; i++) x.push({ rms: 0.0005, band: 0.2, zcr: 9000 }); return x; };
+  let g = cooled();
   check("past ovoz bitta kadrda 'hard' emas", !g.looksVoiced(soft));
   check("...lekin jim xonada 'soft' hisoblanadi", g.softVoiced(soft) === true);
   const ev = [];
@@ -212,19 +217,19 @@ console.log('\nGate: synthetic frames');
   check('...4-kadrda ochiladi', ev[3].started === true && g.speaking, ev.map(e => +e.speaking).join(''));
 
   // strict (allowSoft: false) — yumshoq yo'l butunlay o'chiq
-  g = new SpeechGate({ minLoud: 0.022, noiseMult: 3.6, allowSoft: false });
+  g = cooled({ minLoud: 0.022, noiseMult: 3.6, allowSoft: false });
   for (let i = 0; i < 10; i++) g.push(soft);
   check('qattiq rejimda yumshoq yo‘l yo‘q', !g.speaking);
 
   // Shovqinli xona: tagi ko'tarilgach soft yo'l o'zi yopiladi
-  g = new SpeechGate();
+  g = cooled();
   for (let i = 0; i < 100; i++) g.push({ rms: 0.02, band: 0.2, zcr: 8000 });
   check('shovqinli xonada soft o‘chadi', g.softVoiced(soft) === false, 'noise=' + g.noise.toFixed(4));
   for (let i = 0; i < 10; i++) g.push(soft);
   check('...va past ovoz gate’ni ochmaydi', !g.speaking);
 
   // Juda past shivir (0.005 amp) soft yo'ldan ham o'tmaydi
-  g = new SpeechGate();
+  g = cooled();
   check('chuqur shivir baribir eshitilmaydi', g.softVoiced({ rms: 0.005, band: 0.6, zcr: 1500 }) === false);
 
   // minLoud ko'tarilgan rejimda (mashina/ofis) soft yo'l o'z-o'zidan o'chiq
@@ -264,6 +269,9 @@ console.log('\n1.16.2: gate o‘zini sozlaydi');
   // Shakli ovoz, lekin chegaradan sal past kadrlar ketma-ket — gate sezgirligini oshiradi.
   const seen = [];
   const g = new SpeechGate({ onSens: (r) => seen.push(r) });
+  // Avval iliqlanish davri o'tsin (1.16.4): u paytda chegara pastroq, ya'ni bu kadrlar
+  // "sal yetmadi" emas, to'g'ridan-to'g'ri ovoz bo'lib hisoblanadi.
+  for (let i = 0; i < 16; i++) g.push({ rms: 0.0005, band: 0.2, zcr: 9000 });
   const before = g.thresh();
   for (let i = 0; i < 9; i++) g.push({ rms: 0.009, band: 0.5, zcr: 1200 });
   check('past ovoz ketma-ket kelsa sezgirlik oshadi', g.sens < 1 && seen.length === 1, 'sens=' + g.sens);
@@ -272,7 +280,7 @@ console.log('\n1.16.2: gate o‘zini sozlaydi');
 
   // Tasodifiy bitta-yarim past kadr hech narsani o'zgartirmasin.
   const h = new SpeechGate();
-  for (let i = 0; i < 60; i++) h.push(i % 10 === 0 ? { rms: 0.009, band: 0.5, zcr: 1200 } : { rms: 0.001, band: 0.2, zcr: 9000 });
+  for (let i = 0; i < 76; i++) h.push(i % 10 === 0 && i >= 16 ? { rms: 0.009, band: 0.5, zcr: 1200 } : { rms: 0.001, band: 0.2, zcr: 9000 });
   check('siyrak past kadrlar sezgirlikni o‘zgartirmaydi', h.sens === 1);
 
   // Qattiq rejimda o'z-o'zini sozlash o'chiq (egasi ataylab qattiq qo'ygan).

@@ -190,6 +190,15 @@
       this.everReady = false; this.farewell = false;
       // Noise gate: what is not his voice goes to the server as silence (see sendAudio).
       this.silence = null; this.sentFrames = 0;
+      // ULANISHDAN OLDIN AYTILGAN GAP (1.16.4). WebSocket ulanishi + setup 1-3 s ketadi;
+      // ilgari shu paytdagi har kadr `if (!this.ready) return` bilan JIMGINA tashlanardi,
+      // ya'ni egasi mikrofonni yoqib darhol gapirsa birinchi gap YO'Q bo'lardi ("Telegramni
+      // och" eshitilmasdi, "yaxshi, endi Telegramni och" esa ishlardi — birinchi so'zlar
+      // ulanish vaqtini to'ldirgani uchun). Endi kadrlar shu yerda kutadi va ulanish
+      // tugashi bilan tartibi bilan yuboriladi.
+      this.preRoll = [];
+      this.PRE_MAX = 100;          // ~10 s; undan oshsa eng yangilari qoladi
+      this.preText = [];           // ulanishdan oldin yozilgan/bosilgan buyruqlar
       // Mikrofon past bo'lsa kadrlarni jo'natishdan oldin kuchaytiramiz.
       this.gain = new AutoGain();
       // Server VAD'ning sezgirlik maydonlarini tanimasa — ularsiz qayta ulanamiz.
@@ -295,6 +304,7 @@
       if (m.setupComplete) {
         this.ready = true; this.everReady = true; this.reconnects = 0;
         this.idleStatus(); this.c.setOrb('listening');
+        this.flushPreRoll();
         return;
       }
       if (m.sessionResumptionUpdate) {
@@ -456,7 +466,13 @@
      * sees a normal, quiet microphone instead of a noisy one.
      */
     sendAudio(pcmBuffer, speaking = true) {
-      if (!this.ready) return;
+      if (!this.ready) {
+        // Hali ulanmadik — gap yo'qolmasin, navbatda kutsin.
+        if (!this.active || this.closing) return;
+        this.preRoll.push({ buf: pcmBuffer, speaking: !!speaking });
+        if (this.preRoll.length > this.PRE_MAX) this.preRoll.shift();
+        return;
+      }
       let buf = pcmBuffer;
       if (!speaking) {
         if (!this.silence || this.silence.byteLength !== pcmBuffer.byteLength) this.silence = new ArrayBuffer(pcmBuffer.byteLength);
@@ -468,10 +484,49 @@
       this.sentFrames++;
       this.send({ realtimeInput: { audio: { data: b64FromBuffer(buf), mimeType: 'audio/pcm;rate=16000' } } });
     }
+    /**
+     * Live umuman ulanmadi va zaxira dvigatelga o'tilyapti — ulanishdan oldin aytilgan gap
+     * SHU YERDA turadi. Uni xom bo'laklar sifatida beramiz: zaxira dvigatel o'sha gapni
+     * yozuv sifatida qabul qilib javob beradi, egasi qayta aytmaydi (1.16.4).
+     * Ovoz bo'lmagan bo'lsa bo'sh ro'yxat qaytadi.
+     */
+    takePreRollChunks() {
+      const frames = this.preRoll; this.preRoll = [];
+      let first = -1;
+      for (let i = 0; i < frames.length; i++) if (frames[i].speaking) { first = i; break; }
+      if (first < 0) return [];
+      return frames.slice(Math.max(0, first - 3)).map((f) => f.buf);
+    }
+    /**
+     * Ulanish tugadi — ulanishdan oldin aytilgan gapni serverga beradi (1.16.4).
+     * Boshidagi jimlik tashlanadi (faqat 300 ms qoldiriladi — gapning boshi kesilmasin),
+     * umuman ovoz bo'lmagan bo'lsa hech narsa yuborilmaydi (xonani serverga bermaymiz).
+     */
+    flushPreRoll() {
+      const frames = this.preRoll; this.preRoll = [];
+      const texts = this.preText; this.preText = [];
+      let first = -1;
+      for (let i = 0; i < frames.length; i++) if (frames[i].speaking) { first = i; break; }
+      if (first >= 0) {
+        const from = Math.max(0, first - 3);
+        for (let i = from; i < frames.length; i++) this.sendAudio(frames[i].buf, frames[i].speaking);
+        const sec = ((frames.length - from) / 10).toFixed(1);
+        if (this.c.log) this.c.log('info', `ulanishdan oldin aytilgan ${sec} s gap serverga yuborildi`);
+      }
+      for (const t of texts) this.sendTypedText(t);
+    }
     // typed message from the user
     sendTypedText(text) {
       const t = String(text || '').trim();
-      if (!t || !this.ready) return false;
+      if (!t || !this.active) return false;
+      if (!this.ready) {
+        // Ulanish tugamadi — buyruq yo'qolmaydi, ulanishi bilan yuboriladi.
+        this.preText.push(t);
+        if (this.preText.length > 3) this.preText.shift();
+        this.c.pushTranscript('user', t);
+        if (this.c.settings().showCaptions) this.c.caption('user', t, false);
+        return true;
+      }
       this.stopSpeaking();
       this.flushUser();
       this.transcript.push({ role: 'user', text: t });
@@ -483,6 +538,7 @@
     }
     close() {
       this.active = false; this.closing = true;
+      this.preRoll = []; this.preText = [];
       this.ttsGen++; this.ttsQueue = [];
       this.flushUser();
       if (this.pendingAi) this.pushAi(this.pendingAi);
@@ -536,9 +592,11 @@
     onChunk({ pcm, speaking, started, ended }) {
       if (!this.active) return;
       if (!this.recording) {
-        // 500 ms oldingi kadrlar ham yozuvga kiradi: gate kech ochilsa gapning boshi
-        // ("och"ning "o"si) kesilib "poch/oce" bo'lib eshitilmasin.
-        this.pre.push(pcm); if (this.pre.length > 5) this.pre.shift();
+        // 1 s oldingi kadrlar ham yozuvga kiradi: gate kech ochilsa gapning boshi
+        // ("och"ning "o"si) kesilib "poch/oce" bo'lib eshitilmasin. 1.16.4 da 600 ms dan
+        // 1 s ga oshirildi — mikrofon ochilgandan keyingi ilk gapda gate kechroq ochiladi
+        // (brauzerning shovqin bo'g'uvchisi hali sozlanmagan), demak ko'proq zaxira kerak.
+        this.pre.push(pcm); if (this.pre.length > 10) this.pre.shift();
         if (started || (speaking && !this.recording)) {
           // busy bo'lsa ham YOZAMIZ: ilgari bu yerda gap indamay tashlab yuborilardi
           // ("Tinglayapman"da qotib turgandek). Endi gap yozib olinib navbatga tushadi.

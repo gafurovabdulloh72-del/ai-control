@@ -270,7 +270,9 @@
     setMuted(on) {
       this.muted = !!on;
       try { this.stream && this.stream.getAudioTracks().forEach(t => { t.enabled = !this.muted; }); } catch (_) {}
-      if (this.gate) this.gate.reset();
+      // O'chirilgan track jim kadr beradi — qayta yoqilganda brauzerning shovqin
+      // bo'g'uvchisi yana sozlanadi, demak iliqlanish davri qaytadan kerak (1.16.4).
+      if (this.gate) { this.gate.reset(); if (!this.muted) this.gate.warmUp(); }
       return this.muted;
     }
     stop() {
@@ -449,12 +451,19 @@
     if (why && why.kind !== 'quota') return accountProblem(why, reason);
     if (!settings || !settings.autoFallback || fallbackUsed || !session) { endSession({ silent: true }); toast('Live ulanmadi: ' + reason, 'err'); return; }
     fallbackUsed = true;
+    // Live ulanmaguncha aytilgan gap LiveSession buferida turadi — zaxira dvigatelga
+    // o'tganda uni YO'QOTMAYMIZ, o'sha gapni yozuv sifatida beramiz (1.16.4).
+    const kutgan = (session && typeof session.takePreRollChunks === 'function') ? session.takePreRollChunks() : [];
     session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell }, engineCtx);
     sessionEngine = 'backup';
     captionSys('Live ulanmadi — zaxira dvigatelda davom etamiz');
     toast('Live ishlamadi (' + (reason || '').slice(0, 60) + ') — zaxira dvigatelga o‘tildi', 'err');
     mic.onChunk = micHandler;
     session.start();
+    if (kutgan.length >= 4) {
+      logR('info', `Live ulanmadi, aytilgan ${(kutgan.length / 10).toFixed(1)} s gap zaxira dvigatelga berildi`);
+      session.process(kutgan);
+    }
   }
 
   // Bitta mikrofon ishlovchisi — ikkala dvigatel uchun ham (shu sabab mikrofon uzilsa shu bilan
@@ -613,7 +622,9 @@
     sessionStartedAt = new Date().toISOString(); sessionEngine = settings.engine;
     $('#captions').innerHTML = '';
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
-    setOrb('connecting'); setStatus('Ulanmoqda…');
+    // 1.16.4 — ulanish 1-3 s ketadi, lekin gap endi YO'QOLMAYDI (LiveSession.preRoll /
+    // BackupSession darhol yozadi). Egasi buni bilishi kerak: "kutib turing" demaymiz.
+    setOrb('connecting'); setStatus('Ulanyapti…', 'Gapiravering — aytganingiz yo‘qolmaydi');
     player.onStart = () => { if (session) { setOrb('speaking'); setStatus('Gapiryapti…', 'Gapini bo‘lish uchun shunchaki gapiring'); } };
     player.onIdle = () => {
       if (!session) return;
