@@ -281,6 +281,21 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
 - **Tayyor buyruqni bosib ishga tushirish (1.13.9):** bosh ekranda `#egChips` — 6 ta tasodifiy tayyor buyruq chipi, bosilsa
   `runCommand()` suhbatni (kerak bo‘lsa) boshlab, matnni `sendTypedText` bilan yuboradi. Aylanadigan misol (`#greetEg`) ham
   bosiladi; “Boshqa misollar ↻” (`#egMore`) ro‘yxatni yangilaydi. 51 ta shablon 9 toifada. ui-engine testi chiplarni tekshiradi.
+- **Tez tushunish + doimiy xotira + avto-model (1.13.13):**
+  - **Doimiy buyruqlar xotirasi (`mem.commands`, `lib/memory.js`):** bajarilgan har vazifa `{said,goal,app,place,at}` ko‘rinishida
+    diskda saqlanadi (oxirgi 30 ta, `addCommand`). `understandCommand` uni profilga beradi, `buildPrompt` “OXIRGI BUYRUQLAR”
+    bo‘limida ko‘rsatadi — shu sabab “o‘shani/yana/anaqa/haligi” ishoralari ESKI suhbatlardan ham topiladi (sessiya tarixi o‘chsa ham).
+    Sinxronda `mergeImport` buyruqlarni ham birlashtiradi.
+  - **Kengaytirilgan o‘rganish:** lug‘atga endi faqat tuzatishda emas, muvaffaqiyatli vazifada ham (`kind=task`, ishonch ≥0.7)
+    `learn` juftlari yoziladi — bir marta tushuntirilgan nom keyin darhol tanaladi.
+  - **Bo‘sh-eshitish javobi:** gapirilib matnga aylanmasa (`main.js` → `{reprompt}`), `BackupSession.reprompt()` qisqa
+    “Eshitolmadim, yana bir marta ayting” deydi — jim qolmaydi, tarixga yozilmaydi, barge-in uni to‘xtatadi. Test: `test/barge.test.js`.
+  - **Avtomatik model (`gemini.pickBest`, `main.js` `modelFor`/`refreshBestModels`):** model tanlovi endi `'auto'` (standart) —
+    kalit AYNAN qo‘llab-quvvatlaydigan eng yangi modelni `listModels`dan topib keshga (`autoText/Lite/LiveModel`) yozadi; shuning uchun
+    pullik Gemini kaliti bepuldan farq qiladi (ilgari standart `gemini-3.8-flash` kalitda bo‘lmasa 404 → hammaga 2.5-flash tushardi).
+    `text`/`live` uchun flash ustun (tez+o‘zbekchani yaxshi), `lite` uchun flash-lite, `pro` eng kuchli. `generate()` 403’da ham
+    keyingi modelga o‘tadi. Sozlamada uchta model endi `<select>` (Avtomatik birinchi); “Mavjud modellar” ro‘yxatni to‘ldiradi;
+    `#sAutoModels` topilgan modellarni ko‘rsatadi. Eski standart qiymatlar startda `'auto'`ga migratsiya qilinadi. Test: `test/transcribe.test.js` (pickBest).
 - **Ilova UI:** sarlavhada akkaunt chip (`#btnAccount`), “Suhbatni boshlash” tagida sarf qatori (`#usageLine`),
   birinchi ochilishda `#welcome` (kirish/ro‘yxat yoki o‘z kalitlari), Sozlamalar tablarda: Akkaunt · Ovoz · Qurilma ·
   Umumiy · Murakkab (`#setTabs`, `.pane[data-pane]`). O‘z kalitlari kartasi akkaunt bilan kirganda yig‘ilgan.
@@ -576,4 +591,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi) · **1.13.11** eshitilgan gap darhol (partial caption) ko‘rsatiladi · **1.13.12** vocabHint shaxsiy lug‘atdan to‘g‘ri shaklni (meant) beradi — o‘rganilgan ismlarni STT to‘g‘ri yozadi.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi) · **1.13.11** eshitilgan gap darhol (partial caption) ko‘rsatiladi · **1.13.12** vocabHint shaxsiy lug‘atdan to‘g‘ri shaklni (meant) beradi — o‘rganilgan ismlarni STT to‘g‘ri yozadi. · **1.13.13** doimiy buyruqlar xotirasi (`mem.commands` — “o‘shani/yana/anaqa” eski suhbatlardan topiladi), muvaffaqiyatli vazifadan ham lug‘at o‘rganadi, bo‘sh-eshitishda “yana ayting” javobi, avtomatik model tanlash (`pickBest` — pullik kalit eng yangi modelni oladi).

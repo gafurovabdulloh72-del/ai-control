@@ -454,7 +454,11 @@
         const wav = encodeWav(chunks, 16000);
         const r = await this.brain(b64FromBuffer(wav), this.history, null);
         if (!this.active) return;
-        if (!r.ok) { if (!r.silent) this.fail(r.error); return; }
+        if (!r.ok) {
+          if (r.reprompt) { await this.reprompt(r.error); return; }
+          if (!r.silent) this.fail(r.error);
+          return;
+        }
         if (r.userSaid) {
           this.c.pushTranscript('user', r.userSaid);
           this.history.push({ role: 'user', text: r.userSaid });
@@ -471,6 +475,21 @@
         // back to the idle orb.
         if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); }
       }
+    }
+    /**
+     * He spoke but nothing transcribed. Not an error to toast, not silence either — a short, gentle
+     * "say that again" so the app never feels dead. Spoken + captioned, but kept out of the transcript
+     * and history (it is not a real turn). A barge-in (speakGen bump) silences a stale prompt.
+     */
+    async reprompt(text) {
+      const t = String(text || 'Eshitolmadim, yana bir marta ayting.').trim();
+      if (!this.active) return;
+      if (this.c.settings().showCaptions) this.c.caption('ai', t, false);
+      const gen = this.speakGen;
+      try {
+        const r = await this.c.api.tts.speak(t, 'uz');
+        if (r && r.ok && this.active && gen === this.speakGen) await this.c.player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+      } catch (_) {}
     }
     /** A failed turn: a money or key problem ends the session with its cause; anything else is a toast. */
     fail(error) {

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('hamdard', {
   },
   gemini: {
     listModels: () => ipcRenderer.invoke('gemini:listModels'),
+    autoModels: () => ipcRenderer.invoke('gemini:autoModels'),
     testKey: (apiKey) => ipcRenderer.invoke('gemini:testKey', apiKey),
     chatAudio: (wavBase64, history, text) => ipcRenderer.invoke('gemini:chatAudio', { wavBase64, history, text }),
     liveSystemPrompt: (engine) => ipcRenderer.invoke('gemini:liveSystemPrompt', { engine }),

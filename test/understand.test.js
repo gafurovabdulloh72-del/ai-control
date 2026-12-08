@@ -191,6 +191,55 @@ t('vocabHint lug‘at va ismlarni o‘z ichiga oladi', () => {
   assert.ok(!/premyer/.test(h), 'xato shakl (said) hint‘ga tushib qolgan');
 });
 
+console.log('\nlib/memory.js — doimiy buyruqlar xotirasi');
+
+t('addCommand: buyruqni yozadi, ketma-ket bir xilni takrorlamaydi', () => {
+  let m = memory.empty();
+  m = memory.addCommand(m, { said: 'premyerni och', goal: 'Premiere Pro dasturini ochish', app: 'Adobe Premiere Pro 2025' });
+  m = memory.addCommand(m, { said: 'premyerni och', goal: 'Premiere Pro dasturini ochish', app: 'Adobe Premiere Pro 2025' });
+  assert.strictEqual(m.commands.length, 1, 'ketma-ket bir xil ish takror yozilmasligi kerak');
+  m = memory.addCommand(m, { said: 'telegramga yoz', goal: 'Telegramда Sanjarga xabar yozish', app: 'Telegram', place: ['Sanjar'] });
+  assert.strictEqual(m.commands.length, 2);
+  assert.strictEqual(m.commands[1].app, 'Telegram');
+  assert.deepStrictEqual(m.commands[1].place, ['Sanjar']);
+  // goal bo‘sh bo‘lsa — yozilmaydi
+  m = memory.addCommand(m, { said: 'hmm', goal: '' });
+  assert.strictEqual(m.commands.length, 2);
+});
+
+t('buyruqlar xotirasi MAX_COMMANDS dan oshmaydi', () => {
+  let m = memory.empty();
+  for (let i = 0; i < memory.MAX_COMMANDS + 10; i++) m = memory.addCommand(m, { goal: 'ish ' + i });
+  assert.strictEqual(m.commands.length, memory.MAX_COMMANDS);
+  assert.strictEqual(m.commands[m.commands.length - 1].goal, 'ish ' + (memory.MAX_COMMANDS + 9));
+});
+
+t('normalize eski xotirani buzmaydi va commands maydonini qo‘shadi', () => {
+  const old = { version: 2, facts: [{ id: 'f1', text: 'ishi montajchi' }] };
+  const m = memory.normalize(old);
+  assert.ok(Array.isArray(m.commands) && m.commands.length === 0);
+  assert.strictEqual(m.facts.length, 1);
+});
+
+t('mergeImport: buyruqlar birlashtiriladi (takrorsiz)', () => {
+  let a = memory.addCommand(memory.empty(), { goal: 'A ishi', at: '2026-01-01T00:00:00Z' });
+  let b = memory.addCommand(memory.empty(), { goal: 'B ishi', at: '2026-02-01T00:00:00Z' });
+  b = memory.addCommand(b, { goal: 'A ishi', at: '2026-01-01T00:00:00Z' });  // a bilan bir xil
+  const m = memory.mergeImport(a, b);
+  assert.strictEqual(m.commands.length, 2, 'bir xil (at+goal) ikki marta tushmasligi kerak');
+});
+
+t('buildPrompt: oxirgi buyruqlar prompt‘ga tushadi (ishoralar uchun)', () => {
+  const m = memory.addCommand(memory.empty(), { goal: 'videoni Premiere’da kesish', app: 'Adobe Premiere Pro 2025' });
+  const prompt = u.buildPrompt({
+    text: 'anaqa qil', history: [], ctx: { apps: APPS },
+    hints: u.localHints('anaqa qil', { apps: APPS }),
+    profile: { facts: [], people: [], lexicon: [], commands: m.commands },
+  });
+  assert.ok(/OXIRGI BUYRUQLAR/.test(prompt), 'oxirgi buyruqlar sarlavhasi yo‘q');
+  assert.ok(/videoni Premiere’da kesish/.test(prompt), 'buyruq matni prompt‘da yo‘q');
+});
+
 console.log('\nlib/mac-system.js — qurilma vositalari (sof qismlar)');
 
 t('parseBattery: zaryadlanmoqda / batareya', () => {

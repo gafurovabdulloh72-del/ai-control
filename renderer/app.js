@@ -28,6 +28,36 @@
     ['claude-opus-5-5', 'Opus 5.5 — eng aqlli, sekinroq'],
     ['claude-haiku-5-5', 'Haiku 5.5 — eng tez va arzon'],
   ];
+  // Gemini model tanlovi. 'auto' — kalit uchun eng yaxshi model o‘zi topiladi (main.js). Qolganlari
+  // aniq tanlash uchun; ro‘yxatda bo‘lmagan model 404 bo‘lsa, zanjir avtomatik tushib ketadi.
+  const GEMINI_MODELS = {
+    text: ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+    lite: ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'],
+    live: ['gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025'],
+  };
+  function fillModelSelect(el, kind, value) {
+    if (!el) return;
+    const names = [...GEMINI_MODELS[kind]];
+    const v = value || 'auto';
+    if (v !== 'auto' && !names.includes(v)) names.unshift(v);     // qo‘lda kiritilgan eski qiymat yo‘qolmasin
+    el.innerHTML = '';
+    const items = [['auto', 'Avtomatik — eng yaxshisi (tavsiya)'], ...names.map(n => [n, n])];
+    for (const [val, label] of items) { const o = document.createElement('option'); o.value = val; o.textContent = label; el.appendChild(o); }
+    el.value = v;
+  }
+  function liveModelOf(s) {
+    return (s.liveModel && s.liveModel !== 'auto') ? s.liveModel : (s.autoLiveModel || 'gemini-3.1-flash-live-preview');
+  }
+  async function showAutoModels() {
+    const el = $('#sAutoModels'); if (!el) return;
+    el.textContent = '';
+    try {
+      const a = await api.gemini.autoModels();
+      if (a && (a.text || a.lite || a.live)) {
+        el.textContent = `Avtomatik tanlangan: matn — ${a.text || '—'}; eshitish — ${a.lite || '—'}; live — ${a.live || '—'}.`;
+      }
+    } catch (_) {}
+  }
   const EDGE_UZ = [['uz-UZ-SardorNeural', 'Sardor (erkak)'], ['uz-UZ-MadinaNeural', 'Madina (ayol)']];
   const EDGE_EN = [
     ['en-US-AndrewMultilingualNeural', 'Andrew (male, warm)'], ['en-US-AvaMultilingualNeural', 'Ava (female, friendly)'],
@@ -392,7 +422,7 @@
         const hybrid = settings.engine === 'hybrid';
         const systemPrompt = await api.gemini.liveSystemPrompt(hybrid ? 'hybrid' : 'live');
         session = new LiveSession({
-          apiKey: settings.apiKey, model: settings.liveModel, fallbackModel: settings.liveModelFallback,
+          apiKey: settings.apiKey, model: liveModelOf(settings), fallbackModel: settings.liveModelFallback,
           voice: settings.liveVoice, systemPrompt, textOut: hybrid,
           language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
           tools: await liveTools(),
@@ -837,9 +867,10 @@
     $('#ownKeysCard').classList.toggle('folded', !!acct.loggedIn && !settings.apiKey && !settings.claudeKey);
     $('#sCaptions').checked = !!settings.showCaptions;
     $('#sMemory').checked = !!settings.memoryEnabled;
-    $('#sLiveModel').value = settings.liveModel || '';
-    $('#sTextModel').value = settings.textModel || '';
-    $('#sLiteModel').value = settings.liteModel || '';
+    fillModelSelect($('#sTextModel'), 'text', settings.textModel || 'auto');
+    fillModelSelect($('#sLiteModel'), 'lite', settings.liteModel || 'auto');
+    fillModelSelect($('#sLiveModel'), 'live', settings.liveModel || 'auto');
+    showAutoModels();
     $('#sPersona2').value = settings.personaExtra || '';
     $('#sFarewell').checked = !!settings.autoEndOnFarewell;
     $('#sFallback').checked = !!settings.autoFallback;
@@ -896,9 +927,9 @@
       edgeVoiceEn: $('#sEdgeEn').value,
       showCaptions: $('#sCaptions').checked,
       memoryEnabled: $('#sMemory').checked,
-      liveModel: $('#sLiveModel').value.trim() || 'gemini-3.1-flash-live-preview',
-      textModel: $('#sTextModel').value.trim() || 'gemini-3.8-flash',
-      liteModel: $('#sLiteModel').value.trim() || 'gemini-3.5-flash-lite',
+      liveModel: $('#sLiveModel').value || 'auto',
+      textModel: $('#sTextModel').value || 'auto',
+      liteModel: $('#sLiteModel').value || 'auto',
       personaExtra: $('#sPersona2').value,
       micDeviceId: $('#sMic').value || '',
       outputDeviceId: $('#sOut').value || '',
@@ -951,6 +982,19 @@
     const live = r.models.filter(m => m.methods.includes('bidiGenerateContent')).map(m => m.name);
     const gen = r.models.filter(m => m.methods.includes('generateContent') && /flash/i.test(m.name) && !/tts|image|live|audio/i.test(m.name)).map(m => m.name);
     out.textContent = `LIVE:\n${live.join('\n') || '—'}\n\nMATN:\n${gen.join('\n') || '—'}`;
+    // Topilgan haqiqiy modellarni tanlov ro‘yxatlariga ham qo‘shamiz (auto birinchi bo‘lib qoladi).
+    const lite = r.models.filter(m => m.methods.includes('generateContent') && /flash-lite|lite/i.test(m.name) && !/tts|image|audio/i.test(m.name)).map(m => m.name);
+    const inject = (el, kind, extra) => {
+      if (!el) return;
+      const cur = el.value;
+      const merged = [...new Set([...extra, ...GEMINI_MODELS[kind]])];
+      GEMINI_MODELS[kind] = merged;
+      fillModelSelect(el, kind, cur);
+    };
+    inject($('#sTextModel'), 'text', gen);
+    inject($('#sLiteModel'), 'lite', lite.length ? lite : gen);
+    inject($('#sLiveModel'), 'live', live);
+    showAutoModels();
   });
   function bestEngine() {
     const gem = !!$('#sApiKey').value.trim();

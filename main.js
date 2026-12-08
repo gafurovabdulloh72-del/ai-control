@@ -115,6 +115,40 @@ log.info('main', `${APP_NAME} ${app.getVersion()} ishga tushdi (${process.platfo
 if (migrated || store.getSettings().aiName === 'Hamdard') store.setSettings({ aiName: APP_NAME });
 
 // Which provider handles text tasks (memory extraction, mood, weekly summary)
+// Model tanlash: foydalanuvchi qo'lda model yozgan bo'lsa — o'sha; 'auto' bo'lsa — kalit uchun
+// topilgan eng yangi model (keshdan), u ham bo'lmasa oxirgi ma'lum standart. generate() baribir
+// zanjir bo'ylab tushib ketadi, shuning uchun kesh biroz eskirsa ham xavfsiz.
+const AUTO_FALLBACK = { text: gemini.TEXT_FALLBACKS[0], lite: gemini.LITE_FALLBACKS[0], live: 'gemini-3.1-flash-live-preview' };
+function modelFor(s, kind) {
+  const pref = kind === 'text' ? s.textModel : kind === 'lite' ? s.liteModel : s.liveModel;
+  if (pref && pref !== 'auto') return pref;
+  const cached = kind === 'text' ? s.autoTextModel : kind === 'lite' ? s.autoLiteModel : s.autoLiveModel;
+  return cached || AUTO_FALLBACK[kind];
+}
+
+// Kalit AYNAN qo'llab-quvvatlaydigan eng yaxshi modellarni topib keshga yozamiz. Faqat o'z (proxy
+// bo'lmagan) Gemini kaliti uchun — akkaunt rejimida modelni server tanlaydi. 6 soatda bir yangilanadi.
+let modelProbe = { key: '', at: 0, busy: false };
+async function refreshBestModels(force = false) {
+  try {
+    const s = store.getSettings();
+    const key = account.geminiKeyFor(s);
+    if (!key || gemini.isProxyKey(key)) return;             // proxy/akkaunt — server hal qiladi
+    const needAuto = [s.textModel, s.liteModel, s.liveModel].some(v => !v || v === 'auto');
+    if (!needAuto) return;                                   // hammasi qo'lda — kerak emas
+    if (modelProbe.busy) return;
+    if (!force && modelProbe.key === key && Date.now() - modelProbe.at < 6 * 3600 * 1000) return;
+    modelProbe.busy = true;
+    const models = await gemini.listModels(key);
+    modelProbe = { key, at: Date.now(), busy: false };
+    const patch = {};
+    const t = gemini.pickBest(models, 'text'); if (t) patch.autoTextModel = t;
+    const l = gemini.pickBest(models, 'lite'); if (l) patch.autoLiteModel = l;
+    const v = gemini.pickBest(models, 'live'); if (v) patch.autoLiveModel = v;
+    if (Object.keys(patch).length) { store.setSettings(patch); log.info('model', 'avto tanlandi: ' + JSON.stringify(patch)); }
+  } catch (e) { modelProbe.busy = false; log.warn('model', 'avto tanlash xato: ' + e.message); }
+}
+
 function textProvider(s = store.getSettings()) {
   const pinned = s.textProvider;
   const claudeEngine = /^claude-/.test(s.engine || '');
@@ -134,7 +168,7 @@ function textProvider(s = store.getSettings()) {
     const m = s.claudeModel || claude.DEFAULT_MODEL;
     return { provider: 'claude', apiKey: ck, model: m, liteModel: m };
   }
-  return { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: s.textModel, liteModel: s.liteModel };
+  return { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: modelFor(s, 'text'), liteModel: modelFor(s, 'lite') };
 }
 
 // Which language to speak a reply in. Uzbek has telltale letters and very common short words.
@@ -315,7 +349,7 @@ function earProvider(s = store.getSettings()) {
   // O'z kaliti yo'q, lekin akkaunt bor — quloq ham server orqali (kalit serverda).
   const gk = account.geminiKeyFor(s);
   // Transkripsiya aniqligi tezlikdan muhim: lite model o‘zbekchani turkcha deb eshitardi — asosiy model birinchi.
-  if (gk) return { provider: 'gemini', apiKey: gk, model: s.textModel || undefined };
+  if (gk) return { provider: 'gemini', apiKey: gk, model: modelFor(s, 'text') };
   return null;
 }
 
@@ -342,7 +376,7 @@ async function understandContext() {
 function understandAsk(s) {
   let p = null;
   // Tezlik hal qiluvchi: lite model + minimal o'ylash ≈ 1 soniya (katta model 3–6 soniya).
-  if (account.geminiKeyFor(s)) p = { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: s.liteModel || s.textModel || undefined };
+  if (account.geminiKeyFor(s)) p = { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: modelFor(s, 'lite') };
   else {
     const ck = account.claudeKeyFor(s);
     if (ck) p = { provider: 'claude', apiKey: ck, model: 'claude-haiku-5-5' };
@@ -368,17 +402,25 @@ async function understandCommand(s, text, history, opts = {}) {
     const ctx = await understandContext();
     const result = await understand.understand({
       text, history, ctx, ask: understandAsk(s),
-      profile: { facts: mem.facts, people: mem.people, lexicon: mem.lexicon },
+      profile: { facts: mem.facts, people: mem.people, lexicon: mem.lexicon, commands: mem.commands },
       ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
       ...(opts.fastLocal ? { fastLocal: true } : {}),
     });
-    // Foydalanuvchi tuzatsa — shaxsiy lug'atga yoziladi, keyingi safar shu xato takrorlanmaydi.
+    // O'rganish: foydalanuvchi tuzatganda HAM, muvaffaqiyatli vazifada HAM "shunday deydi = aslida bu"
+    // juftini shaxsiy lug'atga yozamiz — bir marta tushuntirilgan nom/so'z keyin darhol tanaladi.
     const ai = result.ai;
-    if (ai && ai.kind === 'correction' && ai.confidence >= 0.7 && ai.learn.length) {
+    if (ai && ai.confidence >= 0.7 && ai.learn.length && (ai.kind === 'correction' || ai.kind === 'task')) {
       let m = store.getMemory();
       for (const l of ai.learn.slice(0, 3)) m = memoryLib.addLexicon(m, l.said, l.meant);
       store.setMemory(m);
       log.info('understand', 'lug‘atga yozildi: ' + ai.learn.map(l => `${l.said}=${l.meant}`).join('; '));
+    }
+    // Bajarilgan vazifani DOIMIY buyruqlar xotirasiga yozamiz — keyin "o'shani/yana/anaqa" shunga ishora
+    // qiladi, sessiya tarixi o'chsa ham kompyuterda saqlanib qoladi.
+    if (ai && ai.kind === 'task' && ai.goal && ai.confidence >= 0.5) {
+      store.setMemory(memoryLib.addCommand(store.getMemory(), {
+        said: ai.fixed || text, goal: ai.goal, app: ai.app, place: ai.place_path,
+      }));
     }
     log.info('understand', `${result.source}${ai ? ` [${ai.kind} ${Math.round(ai.confidence * 100)}%] ${ai.app} › ${ai.place_path.join(' › ')}` : ''}${result.error ? ' xato: ' + result.error : ''}`);
     return { block: understand.renderBlock(result), result };
@@ -634,6 +676,16 @@ else {
     setupAccount();
     applyLoginItem();
     applyHotkey();
+    // Migratsiya: ilgari standart (hech o'zgartirilmagan) model qiymatlarini 'auto'ga o'tkazamiz —
+    // shunda eski o'rnatmalar ham yangilanishdan keyin eng yaxshi modelni o'zi topadi.
+    try {
+      const s0 = store.getSettings(); const mp = {};
+      if (s0.textModel === 'gemini-3.8-flash') mp.textModel = 'auto';
+      if (s0.liteModel === 'gemini-3.5-flash-lite') mp.liteModel = 'auto';
+      if (s0.liveModel === 'gemini-3.1-flash-live-preview') mp.liveModel = 'auto';
+      if (Object.keys(mp).length) store.setSettings(mp);
+    } catch (_) {}
+    refreshBestModels().catch(() => {});   // kalitdagi eng yaxshi modelni fon rejimida topib qo'yamiz
     app.on('activate', () => { showWindow(); });
   });
 
@@ -657,6 +709,11 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if (before.launchAtLogin !== after.launchAtLogin) applyLoginItem();
   if (before.globalHotkey !== after.globalHotkey) applyHotkey();
   if (before.reminderEnabled !== after.reminderEnabled || before.reminderTime !== after.reminderTime) refreshTray();
+  // Kalit o'zgargan bo'lsa yoki model 'auto'ga qaytarilgan bo'lsa — eng yaxshi modelni qayta topamiz.
+  if (before.apiKey !== after.apiKey || before.textModel !== after.textModel
+    || before.liteModel !== after.liteModel || before.liveModel !== after.liveModel) {
+    refreshBestModels(before.apiKey !== after.apiKey).catch(() => {});
+  }
   return after;
 });
 
@@ -790,7 +847,17 @@ ipcMain.handle('gemini:listModels', async () => {
 ipcMain.handle('gemini:testKey', async (_e, apiKey) => {
   // A real call, not only the model list: an unfunded project lists models fine and
   // answers every generate with 402.
-  try { const r = await gemini.testKey(apiKey); return { ok: true, count: r.count }; } catch (e) { return { ok: false, error: e.message }; }
+  try {
+    const r = await gemini.testKey(apiKey);
+    refreshBestModels(true).catch(() => {});   // kalit ishladi — eng yaxshi modelni darhol aniqlab qo'yamiz
+    return { ok: true, count: r.count };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+// Avtomatik rejimda topilgan modellarni (UI ko'rsatishi uchun) qaytaradi.
+ipcMain.handle('gemini:autoModels', async () => {
+  await refreshBestModels().catch(() => {});
+  const s = store.getSettings();
+  return { text: s.autoTextModel || '', lite: s.autoLiteModel || '', live: s.autoLiveModel || '' };
 });
 ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
   const settings = store.getSettings();
@@ -806,7 +873,7 @@ ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
         + '“qila olmayman” dema; Sozlamalardan “Gemini Live” yoki “Claude” rejimiga o‘tsa '
         + 'bajarishingni ayt.';
     }
-    const reply = await gemini.chatWithAudio({ apiKey: account.geminiKeyFor(settings), model: settings.textModel, systemPrompt, history, wavBase64, text });
+    const reply = await gemini.chatWithAudio({ apiKey: account.geminiKeyFor(settings), model: modelFor(settings, 'text'), systemPrompt, history, wavBase64, text });
     return { ok: true, ...reply };
   } catch (e) { log.error('backup', e.message); return { ok: false, error: e.message }; }
 });
@@ -857,7 +924,8 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       });
       said = (t.text || '').trim();
       sttModel = t.model;
-      if (!said) return { ok: false, silent: true, error: 'Hech narsa eshitilmadi' };
+      // Gapirdi-yu, matnga aylanmadi (shovqin, noaniq) — jim qolmaymiz: yumshoq qaytarib so'raymiz.
+      if (!said) return { ok: false, reprompt: true, error: 'Eshitolmadim, yana bir marta ayting.' };
       // Eshitilган gapni DARHOL (tuzatilgan holda) ko‘rsat — egasi to‘g‘ri yozilganini shu zahoti ko‘radi.
       sendToRenderer('hamdard:heard', { text: understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said });
     }

@@ -407,7 +407,7 @@
       <div class="pane hidden" data-pane="murakkab">
         <div class="card">
           <h3 class="card-title">Modellar</h3>
-          <div class="help">Odatda tegmang — hammasi o‘zi sozlangan. Faqat muammo bo‘lsa o‘zgartiring.</div>
+          <div class="help">“Avtomatik” — kalitingiz qo‘llab-quvvatlaydigan eng yaxshi (eng yangi) modelni o‘zi tanlaydi. Pullik Gemini kaliti aynan shunda bepuldan farq qiladi. Odatda shuni qoldiring; faqat kerak bo‘lsa aniq model tanlang.</div>
           <div class="grid2">
             <div class="field"><label>Claude modeli</label><select id="sClaudeModel"></select></div>
             <div class="field">
@@ -418,10 +418,11 @@
                 <option value="claude">Claude (eng aniq)</option>
               </select>
             </div>
-            <div class="field"><label>Live model</label><input id="sLiveModel" type="text" spellcheck="false"></div>
-            <div class="field"><label>Matn / xotira modeli</label><input id="sTextModel" type="text" spellcheck="false"></div>
-            <div class="field"><label>Yengil model (eshitish)</label><input id="sLiteModel" type="text" spellcheck="false"></div>
+            <div class="field"><label>Matn / xotira / eshitish modeli</label><select id="sTextModel"></select></div>
+            <div class="field"><label>Yengil model (tezkor zaxira)</label><select id="sLiteModel"></select></div>
+            <div class="field"><label>Live model</label><select id="sLiveModel"></select></div>
           </div>
+          <div id="sAutoModels" class="help"></div>
         </div>
         <div class="card">
           <h3 class="card-title">Asboblar</h3>

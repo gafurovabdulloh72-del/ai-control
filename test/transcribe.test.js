@@ -71,6 +71,40 @@ const KEY = 'proxy|http://x|tok';
     assert.ok(calls <= 3, 'ko‘p urinish: ' + calls);
   });
 
+  // ---------- pickBest: avtomatik model tanlash ----------
+  const MODELS = [
+    { name: 'gemini-2.5-flash', methods: ['generateContent'] },
+    { name: 'gemini-2.5-flash-lite', methods: ['generateContent'] },
+    { name: 'gemini-2.5-pro', methods: ['generateContent'] },
+    { name: 'gemini-3.5-flash', methods: ['generateContent'] },
+    { name: 'gemini-3.5-flash-lite', methods: ['generateContent'] },
+    { name: 'gemini-3.1-flash-live-preview', methods: ['bidiGenerateContent'] },
+    { name: 'gemini-2.5-flash-preview-tts', methods: ['generateContent'] },
+    { name: 'text-embedding-004', methods: ['embedContent'] },
+    { name: 'imagen-3.0', methods: ['generateContent'] },
+  ];
+  await ok('pickBest text — eng yangi flash (lite/pro/tts/live emas)', async () => {
+    assert.strictEqual(gem.pickBest(MODELS, 'text'), 'gemini-3.5-flash');
+  });
+  await ok('pickBest lite — eng yangi flash-lite', async () => {
+    assert.strictEqual(gem.pickBest(MODELS, 'lite'), 'gemini-3.5-flash-lite');
+  });
+  await ok('pickBest live — live model', async () => {
+    assert.strictEqual(gem.pickBest(MODELS, 'live'), 'gemini-3.1-flash-live-preview');
+  });
+  await ok('pickBest pro — eng yaxshi pro', async () => {
+    assert.strictEqual(gem.pickBest(MODELS, 'pro'), 'gemini-2.5-pro');
+  });
+  await ok('pickBest — faqat eski bo‘lsa o‘shani, bo‘sh bo‘lsa ""', async () => {
+    assert.strictEqual(gem.pickBest([{ name: 'gemini-2.5-flash', methods: ['generateContent'] }], 'text'), 'gemini-2.5-flash');
+    assert.strictEqual(gem.pickBest([], 'text'), '');
+    assert.strictEqual(gem.pickBest([{ name: 'text-embedding-004' }], 'text'), '');
+  });
+  await ok('pickBest — tts/embedding/imagen/vision chetlab o‘tiladi', async () => {
+    const r = gem.pickBest(MODELS, 'text');
+    assert.ok(!/tts|embedding|imagen/.test(r), r);
+  });
+
   global.fetch = realFetch;
   console.log(`transcribe: ${pass} o‘tdi, ${fail} yiqildi`);
   process.exit(fail ? 1 : 0);

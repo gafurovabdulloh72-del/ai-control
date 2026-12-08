@@ -117,6 +117,34 @@ ta('xalal berilsa — navbatdagi jarayon izohi aytilmaydi', async () => {
   assert.strictEqual(player.played.length, 1, 'xalaldan keyin ham gapirishda davom etdi');
 });
 
+ta('bo‘sh eshitish — jim qolmay, qisqa “yana ayting”ni ovozda aytadi', async () => {
+  const player = makePlayer();
+  const s = new BackupSession({}, makeCtx(player));
+  const p = s.reprompt('Eshitolmadim, yana bir marta ayting.');
+  await delay(15);
+  // speak() navbatidan farqli — bitta qisqa jumla, transcript/history’ga yozilmaydi.
+  assert.strictEqual(player.played.length, 1, 'qaytarib so‘rash ovozi o‘ynalmadi');
+  assert.strictEqual(s.history.length, 0, 'reprompt tarixga tushib qolgan (tushmasligi kerak)');
+  player.finish();
+  await p;
+});
+
+ta('bo‘sh eshitish — xalal berilsa (barge-in) qaytarib so‘ramaydi', async () => {
+  const player = makePlayer();
+  const s = new BackupSession({}, makeCtx(player));
+  const p = s.reprompt('Eshitolmadim');
+  s.speakGen++; player.stop();                 // o‘sha zahoti gapira boshladi
+  await p;
+  assert.strictEqual(player.played.length, 0, 'xalaldan keyin ham qaytarib so‘radi');
+});
+
+t('process() bo‘sh-eshitishda reprompt chaqiradi, fail emas (manba)', () => {
+  const eng = read('renderer/engines.js');
+  const cls = eng.slice(eng.indexOf('class BackupSession'));
+  assert.ok(/if \(r\.reprompt\) \{ await this\.reprompt\(r\.error\); return; \}/.test(cls), 'process reprompt’ni chaqirmaydi');
+  assert.ok(/async reprompt\(text\)/.test(cls), 'reprompt metodi yo‘q');
+});
+
 // The Player side (app.js) runs only in the browser, so lock its wiring by source: playMp3 must
 // register a resolver and stop() must release every pending one.
 t('Player.stop() osilib qolgan playMp3 vaʼdalarini boʻshatadi (app.js)', () => {

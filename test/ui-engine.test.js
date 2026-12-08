@@ -20,7 +20,7 @@ function stub(settings) {
         deleteFact: noop, addFact: noop, deletePerson: noop, doneFollowUp: noop, addFollowUp: noop,
         clear: noop, exportFile: noop, importFile: noop, learn: noop },
       sessions: { list: async () => ({ ok: true, items: [], stats: {} }), get: noop, remove: noop, exportTxt: noop, relearn: noop },
-      gemini: { listModels: async () => ({ ok: false }), testKey: async () => ({ ok: false }), chatAudio: noop,
+      gemini: { listModels: async () => ({ ok: false }), autoModels: async () => ({ text: '', lite: '', live: '' }), testKey: async () => ({ ok: false }), chatAudio: noop,
         liveSystemPrompt: async () => '', ttsPreview: noop },
       claude: { testKey: async () => ({ ok: true, model: 'claude-sonnet-5-5' }), listModels: async () => ({ ok: true, models: [] }), turn: noop },
       jarvis: {
