@@ -113,7 +113,8 @@ t('mikrofon mashinada boshqa chegara bilan ishlaydi', () => {
 t('"to‘xta" tushunish va ijro yo‘lidan O‘TMAYDI', () => {
   const i = mainSrc.indexOf("ipcMain.handle('claude:turn'");
   const block = mainSrc.slice(i, mainSrc.indexOf('async function claudeTurn'));
-  const ctl = block.indexOf('carvoice.parseControl(said)');
+  // 1.16.6 dan beri chaqiruv `parseControl(said, { blocked })` ko'rinishida.
+  const ctl = block.indexOf('carvoice.parseControl(said');
   const add = block.indexOf('navbatAdd(said');
   assert.ok(ctl > 0, 'parseControl chaqirilmaydi');
   assert.ok(add > 0 && ctl < add, 'boshqaruv gapi navbatga tushib ketyapti');

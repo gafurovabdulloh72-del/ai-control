@@ -45,6 +45,22 @@ function saveIndex(ix) {
   try { fs.writeFileSync(indexPath(), JSON.stringify(ix), 'utf8'); } catch (e) { log.error('index', e.message); }
 }
 
+// TO'SIQ XOTIRASI (1.16.6). Bir ish sozlama tufayli bajarilmasa shu yerda qoladi:
+// (a) egasi "o'sha sozlamani yoq / qilaver / ruxsat ber" desa lokal `allow_now` tanaladi
+//     (carvoice.parseControl `blocked: true` bilan) — "Qaysi sozlama?" degan savol yo'q;
+// (b) javobda "qildim" degan yolg'on da'vo bo'lsa `understand.guardDone` uni to'xtatadi.
+// 10 daqiqadan eski to'siq hisobga olinmaydi — eski gapga javoban rejim o'chib ketmasin.
+let lastBlock = null;
+const BLOCK_TTL = 10 * 60 * 1000;
+function noteBlock(why, label) { lastBlock = { why, label: label || '', at: Date.now() }; }
+function activeBlock() {
+  if (!lastBlock) return null;
+  if (Date.now() - lastBlock.at > BLOCK_TTL) { lastBlock = null; return null; }
+  if (lastBlock.why === 'handsfree' && !carOn()) { lastBlock = null; return null; }
+  return lastBlock;
+}
+function clearBlock() { lastBlock = null; }
+
 /** Run one tool for the agent, applying the user's autonomy setting. */
 async function runTool(name, args, s = store.getSettings()) {
   // QO'LSIZ REJIM: ekran yoki klaviatura talab qiladigan vosita BAJARILMAYDI — egasi
@@ -54,11 +70,19 @@ async function runTool(name, args, s = store.getSettings()) {
     const label = macActions.describe(name, args) || name;
     navbat.add({ said: label, kind: 'screen', needsScreen: true, label });
     navbatSave(); navbatPush();
+    noteBlock('handsfree', label);
     log.info('qolsiz', `${name} — ekran kerak, keyinga surildi`);
     return {
-      ok: false,
-      error: 'Qo‘lsiz rejim: buni keyin, to‘xtaganingizda qilaman — ekranga qaramasdan bu '
-        + 'ishni bajarib bo‘lmaydi. Boshqa yo‘li bo‘lsa shuni sina.',
+      ok: false, deferred: true, blockedBy: 'handsfree',
+      // Egasining sinovida model shu holatda "Qaysi sozlamani yoqishni xohlaysiz?" deb
+      // so'radi va oxirida "yozdim" deb YOLG'ON aytdi. Shuning uchun rad javobi endi
+      // sozlamaning NOMINI ham, keyingi qadamni ham o'zi aytadi (1.16.6).
+      error: 'BAJARILMADI — QO‘LSIZ (MASHINA) REJIMI yoqiq, ekran kerak bo‘lgan ish '
+        + 'keyinga surildi. Egasiga AYNAN shuni ayt: “Qo‘lsiz rejim yoqiq — shuni '
+        + 'o‘chirsam hozir qilaman”. “Qaysi sozlama?” deb SO‘RAMA — sozlama bitta, nomi '
+        + 'qo‘lsiz (mashina) rejimi. Egasi rozi bo‘lsa (“ha”, “o‘chir”, “qilaver”, '
+        + '“ruxsat ber”) — hands_free_mode({on:false}) ni chaqirib ishni QAYTA bajar. '
+        + 'Bajarmaguningcha “qildim/yozdim/yubordim” DEMA.',
     };
   }
   // 'full' is the user's standing instruction: if he asked for it, do it — no confirm card.
@@ -1272,7 +1296,25 @@ async function runControl(ctl, s) {
     case 'car_off':
       store.setSettings({ carMode: false });
       carStop();
+      clearBlock();
+      navbatPump();
       return say('Qo‘lsiz rejim o‘chdi.');
+
+    // "O'sha sozlamani yoqib qo'y" / "qilaver" / "ruxsat ber" — egasi TO'SIQNI olishni
+    // so'rayapti. Qaysi sozlama ekanini SO'RAMAYMIZ: to'siqni biz qo'ygandik, nomi bizda.
+    case 'allow_now': {
+      const b = activeBlock();
+      if (!b) return null;                       // to'siq yo'q — gap AI'ga ketsin
+      if (b.why === 'handsfree') {
+        store.setSettings({ carMode: false });
+        carStop();
+        clearBlock();
+        const n = navbat.status().pending;
+        navbatPump();
+        return say(`Qo‘lsiz rejim o‘chdi${n ? `, kutib turgan ${n} ta ishni bajaryapman` : ''}.`);
+      }
+      return null;
+    }
 
     case 'stop_now': {
       // Eng muhim yo'l: gapirishni ham, ishni ham to'xtatadi.
@@ -1438,7 +1480,7 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
   }
 
   // 3) Boshqaruv gapi AI'ga BORMAYDI: "to'xta" javob kutib turmasligi kerak.
-  const ctl = carvoice.parseControl(said);
+  const ctl = carvoice.parseControl(said, { blocked: !!activeBlock() });
   if (ctl) {
     const out = await runControl(ctl, s);
     if (out) return { ...out, userSaid: shown, sttModel };
@@ -1559,6 +1601,13 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
       else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
       lastSpokenReply = understand.fixReply(r.reply.trim());   // "yana ayt" uchun
+      // Shu navbatda ish sozlama tufayli KEYINGA SURILGAN bo'lsa, javobdagi "yozdim/
+      // yubordim" da'vosi yolg'on bo'ladi (1.16.6, egasining sinovida aynan shu bo'ldi).
+      lastSpokenReply = understand.guardDone(lastSpokenReply, {
+        deferred: !!activeBlock(),
+        why: activeBlock() && activeBlock().why === 'handsfree'
+          ? 'qo‘lsiz (mashina) rejimi yoqiq, ekran kerak bo‘lgan ish keyinga surildi' : '',
+      });
       return {
         ok: true, userSaid: shownSaid, reply: lastSpokenReply, lang: guessLang(r.reply),
         model: r.model, sttModel, toolsUsed: r.toolsUsed,
@@ -1638,7 +1687,7 @@ ipcMain.handle('handsfree:preset', (_e, mode) => handsfree.micPreset(mode));
 ipcMain.handle('handsfree:micLost', () => (carOn() ? car.micLost() : null));
 // Live dvigatel transkriptini ham boshqaruv tekshiruvidan o'tkazish uchun.
 ipcMain.handle('carvoice:control', async (_e, said) => {
-  const c = carvoice.parseControl(String(said || ''));
+  const c = carvoice.parseControl(String(said || ''), { blocked: !!activeBlock() });
   return c ? await runControl(c, store.getSettings()) : null;
 });
 

@@ -302,7 +302,8 @@ for (const [cmd, list] of Object.entries(cv.CONTROL)) {
   t(`${cmd}: ${list.length} ibora, har misoli o‘z buyrug‘ida`, () => {
     assert.ok(list.length >= 6, `${cmd} uchun ${list.length} ibora — kamida 6 kerak`);
     for (const [, example] of list) {
-      const r = cv.parseControl(example);
+      // allow_now faqat TO'SIQ turganda tanaladi (1.16.6) — shu sababli `blocked: true`.
+      const r = cv.parseControl(example, { blocked: cmd === 'allow_now' });
       assert.ok(r, `"${example}" tanilmadi`);
       assert.strictEqual(r.cmd, cmd, `"${example}" → ${r.cmd}, kutilgan ${cmd}`);
     }
@@ -545,11 +546,32 @@ t('eksportlar REJA’dagidek', () => {
   assert.deepStrictEqual(Object.keys(cv).sort(),
     ['CLAUDE_VERBS', 'CONTROL', 'SPEAK_RULES', 'fixSpokenNumbers', 'parseClaudeTask', 'parseControl']);
 });
-t('12 ta boshqaruv buyrug‘i bor', () => {
+t('13 ta boshqaruv buyrug‘i bor', () => {
   assert.deepStrictEqual(Object.keys(cv.CONTROL).sort(), [
-    'cancel_all', 'cancel_task', 'car_off', 'car_on', 'louder', 'queue_list', 'quieter',
+    'allow_now', 'cancel_all', 'cancel_task', 'car_off', 'car_on', 'louder', 'queue_list', 'quieter',
     'repeat', 'shorter', 'skip', 'stop_now', 'what_doing',
   ]);
+});
+
+// 1.16.6 — "o'sha sozlamani yoqib qo'y" (egasining sinovidagi aniq gap).
+console.log('\n1.16.6: to‘siq turganda “o‘sha sozlamani yoq”');
+t('to‘siq yo‘q paytda bu gap boshqaruv EMAS (AI‘ga ketadi)', () => {
+  assert.strictEqual(cv.parseControl('o‘sha sozlamani yoqib qo‘y'), null);
+  assert.strictEqual(cv.parseControl('qilaver'), null);
+});
+t('to‘siq turganda allow_now bo‘ladi', () => {
+  for (const g of ['o‘sha sozlamani yoqib qo‘y', 'o‘sha rejimni o‘chir', 'ruxsat ber',
+                   'qilaver', 'hozir qil', 'to‘siqni ol', 'rejimni yechib tashla']) {
+    const r = cv.parseControl(g, { blocked: true });
+    assert.ok(r && r.cmd === 'allow_now', `"${g}" → ${r && r.cmd}`);
+  }
+});
+t('to‘siq turganda ham “qorong‘i rejimni yoq” boshqaruv emas', () => {
+  assert.strictEqual(cv.parseControl('qorong‘i rejimni yoq', { blocked: true }), null);
+});
+t('to‘siq turganda ham “to‘xta” hamon stop_now', () => {
+  const r = cv.parseControl('to‘xta', { blocked: true });
+  assert.ok(r && r.cmd === 'stop_now', JSON.stringify(r));
 });
 // 1.16.1: sinovda navbatda 9 ta ish yig‘ilib qoldi va ularni bitta gap bilan tozalab
 // bo‘lmasdi — "hammasini bekor qil" faqat bittasini bekor qilardi.

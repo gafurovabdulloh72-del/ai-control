@@ -534,6 +534,8 @@
   // birinchi buyruq bo'ladi. Standart O'CHIQ — yoqilsa har qisqa gapni transkripsiya qiladi (sarf).
   const wakeMic = new Mic();
   let wakeOn = false, wakeBusy = false, wakeRec = null, wakeRecMs = 0, wakePre = [];
+  // "Eshitdim, lekin uyg'otuvchi so'z emas" xabari bir marta ko'rsatiladi (g'ovlamasin).
+  let wakeMissNoted = false;
   async function startWakeListener() {
     if (wakeOn || session) return;
     try { if (!settings) settings = await api.settings.get(); } catch (_) {}
@@ -551,17 +553,25 @@
     wakeOn = false; wakeBusy = false; wakeRec = null; wakeRecMs = 0; wakePre = [];
     try { wakeMic.stop(); } catch (_) {}
   }
+  // UYG'OTUVCHI SO'Z: gapning boshi (1.16.6).
+  // Egasi: "suhbat rejimi yonganda men suhbat desam ishga tushmayapti". Uyg'otuvchi so'z —
+  // gapning BIRINCHI so'zi, ya'ni gate ochilgunicha o'tgan 200–800 ms aynan o'sha so'zning
+  // o'zi. Zaxira 3 kadr (300 ms) edi: "suhbat" serverga "hbat" bo'lib borardi va tabiiyki
+  // mos kelmasdi. Endi 8 kadr (800 ms) — Live yo'lidagi `look` navbati bilan bir xil.
+  const WAKE_PRE = 8;
+  // "suhbat, telegramni och" — 3.2 s dan uzun bo'lsa BUTUN gap tashlanardi. Endi 6 s.
+  const WAKE_MAX_MS = 6000;
   function onWakeChunk(d) {
     if (!wakeOn || session || wakeBusy) return;
     if (!wakeRec) {
-      wakePre.push(d.pcm); if (wakePre.length > 3) wakePre.shift();
+      wakePre.push(d.pcm); if (wakePre.length > WAKE_PRE) wakePre.shift();
       if (d.started || d.speaking) { wakeRec = wakePre.slice(); wakePre = []; wakeRecMs = wakeRec.length * 100; }
       return;
     }
     wakeRec.push(d.pcm); wakeRecMs += 100;
-    if (d.ended || !d.speaking || wakeRecMs > 3200) {
+    if (d.ended || !d.speaking || wakeRecMs > WAKE_MAX_MS) {
       const chunks = wakeRec, ms = wakeRecMs; wakeRec = null; wakeRecMs = 0;
-      if (ms >= 300 && ms <= 3200) checkWake(chunks);   // uyg'otuvchi so'z qisqa bo'ladi
+      if (ms >= 300 && ms <= WAKE_MAX_MS) checkWake(chunks);   // uyg'otuvchi so'z qisqa bo'ladi
     }
   }
   async function checkWake(chunks) {
@@ -576,7 +586,21 @@
         const rest = (r.rest || '').trim();
         if (rest) await runCommand(rest);   // seansni boshlaydi va buyruqni ishonchli yuboradi (retry bilan)
         else await startSession();
+        return;
       }
+      // Eshitdi-yu mos kelmadi — ILGARI JIM O'TARDI va egasi "ishlamayapti" deb o'ylardi.
+      // Endi nima eshitilgani jurnalga yoziladi va bir marta ekranda ko'rsatiladi:
+      // shunda egasi STT uni qanday yozganini ko'radi ("sohbat", "suvhat…").
+      if (r && r.ok && !r.hit) {
+        const heard = (r.text || '').trim();
+        if (heard) {
+          logR('info', `uyg‘otuvchi so‘z emas, eshitilgani: “${heard}”`);
+          if (!wakeMissNoted) {
+            wakeMissNoted = true;
+            toast(`Eshitdim: “${heard.slice(0, 40)}” — uyg‘otuvchi so‘z emas. “Suhbat” deng.`, 'ok');
+          }
+        } else logR('info', 'uyg‘otuvchi so‘z: ovoz eshitildi, matnga aylanmadi');
+      } else if (r && !r.ok) logR('warn', 'wake check ishlamadi' + (r.error ? ': ' + r.error : ''));
     } catch (e) { logR('warn', 'wake check: ' + e.message); }
     finally { wakeBusy = false; }
   }
@@ -1750,8 +1774,70 @@
     renderAutopilot();
   }
 
+  // ---------- TAYYORLIK: bitta ro'yxatda hamma to'siq (1.16.6) ----------
+  // Egasining savoli: "men barcha ruxsatlarni berganman — buni qanday qilaman?". Ruxsatlar
+  // rostdan berilgan edi; ishni to'xtatgan narsa QO'LSIZ REJIM sozlamasi edi, lekin buni
+  // hech qayerda ko'rsatmasdik. Endi ruxsat ham, sozlama ham bitta joyda va har birini
+  // shu yerdan bitta bosishda tuzatsa bo'ladi.
+  function readyRows(perms) {
+    const rows = [];
+    const eng = (settings && settings.engine) || '';
+    if (settings && settings.jarvis === false) {
+      rows.push({ k: 'no', t: 'Jarvis rejimi o‘chiq',
+        d: 'Ilova kompyuterda hech qanday ish bajara olmaydi.', b: 'Yoqish', act: 'jarvis' });
+    }
+    if (settings && settings.carMode) {
+      rows.push({ k: 'no', t: 'Qo‘lsiz (mashina) rejimi yoqiq',
+        d: 'Ekran kerak bo‘lgan ish (Telegramda qidirish, yozish, bosish) BAJARILMAYDI — '
+           + 'navbatga suriladi.', b: 'O‘chirish', act: 'car' });
+    }
+    if (settings && settings.jarvisAutonomy === 'suggest') {
+      rows.push({ k: 'no', t: 'Mustaqillik: “hech narsa qilmasin”',
+        d: 'Faqat aytadi, bajarmaydi.', b: 'Qilsin', act: 'autonomy' });
+    }
+    if (eng === 'backup' || eng === 'claude-text') {
+      rows.push({ k: 'unk', t: 'Zaxira dvigatel',
+        d: 'Bu rejimda vositalar (dastur ochish, yozish) ishlamaydi — “Gemini Live” yoki '
+           + '“Claude (ovozli)” rejimini tanlang.', b: 'Sozlamalar', act: 'engine' });
+    }
+    for (const it of (perms && perms.items) || []) {
+      if (it.granted === true) continue;
+      rows.push({ k: it.granted === false ? 'no' : 'unk',
+        t: (it.title || it.id) + (it.granted === false ? ' — berilmagan' : ' — aniqlanmadi'),
+        d: it.why || '', b: 'Ochish', act: 'pane:' + it.id });
+    }
+    return rows;
+  }
+  function renderReady(perms) {
+    const host = $('#jReady'); if (!host) return;
+    const rows = readyRows(perms);
+    if (!rows.length) {
+      host.innerHTML = '<div class="perm-row ok"><span class="perm-mark">' + PERM_ICON.ok
+        + '</span><span class="perm-main"><b>Hammasi joyida</b><span class="help">Ruxsatlar berilgan, '
+        + 'hech qanday sozlama ishni to‘xtatmayapti.</span></span></div>';
+      return;
+    }
+    host.innerHTML = rows.map((r, i) => `<div class="perm-row ${r.k}">
+      <span class="perm-mark">${PERM_ICON[r.k]}</span>
+      <span class="perm-main"><b>${r.t}</b><span class="help">${r.d}</span></span>
+      <button class="small" data-ready="${i}">${r.b}</button>
+    </div>`).join('');
+    host.querySelectorAll('[data-ready]').forEach(btn => btn.addEventListener('click', async () => {
+      const r = rows[Number(btn.dataset.ready)];
+      if (!r) return;
+      if (r.act === 'jarvis') { await api.settings.set({ jarvis: true }); settings.jarvis = true; $('#jEnabled').checked = true; }
+      else if (r.act === 'car') { await api.qolsiz.set(false); settings = await api.settings.get(); if ($('#jCarMode')) $('#jCarMode').checked = false; }
+      else if (r.act === 'autonomy') { await api.settings.set({ jarvisAutonomy: 'full' }); settings.jarvisAutonomy = 'full'; $('#jAutonomy').value = 'full'; }
+      else if (r.act === 'engine') { closePanel('jarvisPanel'); openPanel('settingsPanel'); return; }
+      else if (r.act.startsWith('pane:')) { api.jarvis.openPane(r.act.slice(5)); return; }
+      toast('Tuzatildi', 'ok');
+      renderPerms({ force: false });
+    }));
+  }
+
   async function renderPerms({ force = false } = {}) {
     const p = await api.jarvis.permissions({ force });
+    try { renderReady(p); } catch (e) { logR('warn', 'tayyorlik: ' + e.message); }
     if (p.platform !== 'darwin') { $('#jPerms').innerHTML = `<div class="help">${p.note || ''}</div>`; return; }
     $('#jPerms').innerHTML = (p.items || []).map(it => {
       const k = it.granted === true ? 'ok' : it.granted === false ? 'no' : 'unk';
@@ -1893,6 +1979,14 @@
       + (r.ok ? '<br><b>Hammasi joyida.</b>' : '<br><b>XATO belgilangan qadamda muammo bor.</b>');
   });
   $('#jRecheck').addEventListener('click', () => renderPerms({ force: true }));
+  // "Hammasini tekshirish" — ruxsatlarni ham, to'sqinlik qilayotgan sozlamalarni ham
+  // qaytadan o'qiydi (1.16.6). Sozlama ilova ichidan yoki ovoz bilan o'zgargan bo'lishi
+  // mumkin, shuning uchun avval settings yangilanadi.
+  if ($('#jReadyCheck')) $('#jReadyCheck').addEventListener('click', async () => {
+    const b = $('#jReadyCheck'); b.disabled = true; b.textContent = 'Tekshiryapman…';
+    try { settings = await api.settings.get(); await renderPerms({ force: true }); }
+    finally { b.disabled = false; b.textContent = 'Hammasini tekshirish'; }
+  });
   $('#jRelaunch').addEventListener('click', () => api.jarvis.relaunch());
 
   // live feedback while the agent works
