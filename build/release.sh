@@ -69,4 +69,5 @@ const all=fs.readdirSync('public/downloads').filter(n=>/^AI-Suhbat-.*\\.pkg\$/.t
 all.slice(3).forEach(n=>fs.unlinkSync('public/downloads/'+n));
 " "$TITLE"
 ls -la dist/AI-Suhbat-$VER.pkg dist/ai-suhbat-manba-$VER.zip
+echo "ESLATMA (CLAUDE.md 1.11): .pkg faylining O'ZINI suhbatga tashlang — yo'l aytib qo'yish kifoya emas."
 echo "tayyor: dist/AI-Suhbat-$VER.pkg — Desktop'ga ko'chiring, eskisini _eski-qadoqlar/ ga"

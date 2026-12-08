@@ -28,6 +28,10 @@ Bular egasining talablari. Har qanday o‘zgarish shularga mos bo‘lishi shart.
 9. **Dastur o‘zidan ovoz chiqarmaydi.** Chime yo‘q, bildirishnomalar `silent: true`.
 10. Yetkazish: `~/Desktop/AI-Suhbat-<versiya>.pkg` + `ai-suhbat-manba-<versiya>.zip`; eskisi
     `~/Desktop/_eski-qadoqlar/` ga ko‘chadi.
+11. **Har yig‘ilgan `.pkg` suhbatga tashlanadi.** Egasi so‘rab o‘tirmaydi: `release.sh`
+    tugagach qadoq fayli to‘g‘ridan-to‘g‘ri suhbatga yuboriladi (yo‘l aytib qo‘yish emas —
+    faylning o‘zi). Saytdagi havola va ilovaning o‘z yangilanishi bundan mustasno emas,
+    ularning ustiga qo‘shimcha.
 
 ---
 
@@ -566,6 +570,8 @@ Build skriptlari loyiha ichida, `build/`:
   `dist/`. Testlardan biri yiqilsa qadoq yig‘ilmaydi va versiya raqami sarflanmaydi. Har qadoq o‘ziga xos nom oladi
   (`AI-Suhbat-<versiya>.pkg`, brauzer “(1)” qo‘shmaydi). Qadoq saytga ham qo‘yiladi: `public/downloads/` (oxirgi 3 ta)
   + `api/_lib/releases.json`; sayt havolalari `/yuklash` (→ `api/_lib/yuklash.js` via `api/version.js?x=yuklash`) orqali eng yangisiga yo‘naladi.
+  **Yig‘ilgandan keyin `.pkg` faylining o‘zi suhbatga yuboriladi** (1-bo‘lim, 11-qoida) — fayl yo‘lini
+  aytib qo‘yish kifoya emas, chunki egasi uzoqdagi konteynerga kira olmaydi.
 - `mkpkg-update.py` — yangilanish `.pkg` (preinstall + postinstall, pastda)
 - `mkpkg_proven.py` — sof Python xar + BOM + cpio yozuvchi (Xcode/pkgbuild shart emas)
 - `verify_asar.py` — asar ichida har bare `require` va har `dependencies` yozuvi bor-yo‘qligi
