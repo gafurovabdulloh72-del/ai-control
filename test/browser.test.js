@@ -109,5 +109,21 @@ t('bir yo‘l ishlamasa, ikkinchisi sinaladi — so‘ralmaydi', () => {
   assert.ok(/qaysi tugmani bosay/.test(block), 'aynan shu savolni berish taqiqlanmagan');
 });
 
+t('JS yoqilgandan keyingi qayta urinish yiqilmaydi', () => {
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'lib/mac-browser.js'), 'utf8');
+  // `osa(script, ...)` — bu funksiyada `script` degan o'zgaruvchi yo'q edi:
+  // sozlama yoqilgandan keyin qayta urinish ReferenceError bilan yiqilardi.
+  assert.ok(!/if \(on\.ok\) return String\(await osa\(script/.test(src), 'eski ReferenceError qolib ketgan');
+  assert.ok(/if \(on\.ok\) return String\(await osaArgs\(body, \[app, code\]/.test(src), 'qayta urinish to‘g‘ri emas');
+});
+
+t('o‘qilmagan qidiruv "muvaffaqiyatli" deb aytilmaydi', () => {
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'lib/mac-browser.js'), 'utf8');
+  assert.ok(!/return \{ ok: true, query, note: 'Sahifa ochildi/.test(src), 'eski yolg‘on ok qolgan');
+  assert.ok(/ok: false, query/.test(src), 'xato holati belgilanmagan');
+  assert.ok(/TO‘QIMA/.test(src), 'to‘qishga qarshi ogohlantirish yo‘q');
+  assert.ok(/duckduckgo\.com\/html/.test(src), 'oddiy HTML qidiruv manbasi yo‘q');
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
