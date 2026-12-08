@@ -153,13 +153,22 @@
     return out.buffer;
   }
 
+  // Mikrofon sezgirligi: yon-atrofdagi (uzoq) ovozni rad etish uchun balandlik chegarasi.
+  // “qattiq” — shovqinli joy: faqat yaqin, baland ovoz; auto-gain ham o‘chiriladi (uzoq ovozni kuchaytirmasin).
+  const MIC_SENS = {
+    sensitive: { minLoud: 0.010, noiseMult: 2.5, agc: true },
+    normal: { minLoud: 0.012, noiseMult: 3, agc: true },
+    strict: { minLoud: 0.030, noiseMult: 4.5, agc: false },
+  };
+
   class Mic {
     constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; this.onLost = null; }
-    async start(onChunk, deviceId, rate = 16000) {
+    async start(onChunk, deviceId, rate = 16000, sensitivity = 'normal') {
       this.onChunk = onChunk;
       this.rate = rate;
-      this.gate = new SpeechGate();
-      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: rate };
+      const sens = MIC_SENS[sensitivity] || MIC_SENS.normal;
+      this.gate = new SpeechGate({ minLoud: sens.minLoud, noiseMult: sens.noiseMult });
+      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: sens.agc, sampleRate: rate };
       if (deviceId) audio.deviceId = { exact: deviceId };
       try { this.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
       catch (e) {
@@ -398,7 +407,7 @@
       mic.stop();
       await new Promise(r => setTimeout(r, 300));
       if (!session) return;
-      await mic.start(micHandler, '');          // bo‘sh = standart qurilma
+      await mic.start(micHandler, '', 16000, settings.micSensitivity);   // bo‘sh = standart qurilma
       mic.onLost = handleMicLost;
       if (!micMuted) { setOrb('listening'); session.idleStatus(); }
       updateMicInfo();
@@ -532,7 +541,7 @@
           language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
           tools: await liveTools(),
         }, engineCtx);
-        await mic.start(micHandler, settings.micDeviceId);
+        await mic.start(micHandler, settings.micDeviceId, 16000, settings.micSensitivity);
         mic.onLost = handleMicLost;
         updateMicInfo();
         player.ensure();
@@ -546,7 +555,7 @@
         }) : null;
         const textOnly = isTextOnly(settings.engine);
         session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
-        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId); mic.onLost = handleMicLost; updateMicInfo(); }
+        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId, 16000, settings.micSensitivity); mic.onLost = handleMicLost; updateMicInfo(); }
         player.ensure();
         if (textOnly) {
           typingOn = true;
@@ -1000,6 +1009,7 @@
     $('#sHotkey').checked = !!settings.globalHotkey;
     $('#sReminder').checked = !!settings.reminderEnabled;
     $('#sReminderTime').value = settings.reminderTime || '21:00';
+    if ($('#sMicSens')) $('#sMicSens').value = settings.micSensitivity || 'normal';
     $('#sKeyStatus').textContent = ''; $('#sKeyStatus').className = 'help';
     $('#sClaudeStatus').textContent = ''; $('#sClaudeStatus').className = 'help';
     $('#sModelsOut').textContent = '';
@@ -1053,6 +1063,7 @@
       liteModel: $('#sLiteModel').value || 'auto',
       personaExtra: $('#sPersona2').value,
       micDeviceId: $('#sMic').value || '',
+      micSensitivity: ($('#sMicSens') && $('#sMicSens').value) || 'normal',
       outputDeviceId: $('#sOut').value || '',
       autoEndOnFarewell: $('#sFarewell').checked,
       autoFallback: $('#sFallback').checked,

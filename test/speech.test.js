@@ -185,5 +185,18 @@ console.log('\nGate: synthetic frames');
   check('custom hang time is honoured (500 ms)', stillOpen && e.ended);
 }
 
+// ---------- sezgirlik: "qattiq" rejim yon (sekinroq) ovozni rad etadi ----------
+{
+  // O'rta balandlikdagi ovoz-shaklli kadr (yondagi odam): voiceShaped + zcrOk, lekin unchalik baland emas.
+  const far = { rms: 0.02, band: 0.6, zcr: 1500 };
+  const normal = new SpeechGate();                                   // minLoud 0.012 — 0.02 o'tadi
+  const strict = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5 }); // minLoud 0.030 — 0.02 o'tmaydi
+  check('normal rejim o‘rtacha ovozni eshitadi', normal.looksVoiced(far) === true);
+  check('qattiq rejim o‘rtacha (yon) ovozni rad etadi', strict.looksVoiced(far) === false);
+  // Yaqin, baland ovoz qattiq rejimda ham o'tadi
+  const near = { rms: 0.06, band: 0.6, zcr: 1500 };
+  check('qattiq rejim yaqin baland ovozni eshitadi', strict.looksVoiced(near) === true);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

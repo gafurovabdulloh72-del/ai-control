@@ -363,6 +363,15 @@
         <div class="card">
           <h3 class="card-title">Mikrofon va karnay</h3>
           <div class="field"><label>Mikrofon</label><select id="sMic"></select></div>
+          <div class="field">
+            <label>Ovoz sezgirligi</label>
+            <select id="sMicSens">
+              <option value="sensitive">Sezgir — jim xona, past ovoz</option>
+              <option value="normal">O‘rtacha (tavsiya)</option>
+              <option value="strict">Qattiq — shovqinli joy, faqat yaqin ovoz</option>
+            </select>
+            <small class="hint">Yoningizdagilarning ovozi kirib qolsa — “Qattiq” ni tanlang: faqat mikrofonga yaqin, baland ovoz eshitiladi.</small>
+          </div>
           <div class="field"><label>Ovoz chiqishi</label><select id="sOut"></select></div>
           <div class="row">
             <button id="micTest" class="small">Mikrofonni sinash</button>

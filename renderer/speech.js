@@ -21,12 +21,16 @@
    * room and the gate shuts until something clearly louder than it comes along.
    */
   class SpeechGate {
-    constructor({ hangMs = 700, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.006 } = {}) {
+    constructor({ hangMs = 700, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.006, minLoud = 0.012, noiseMult = 3 } = {}) {
       this.hangMs = hangMs;
       this.onsetFrames = onsetFrames;
       this.maxSpeechMs = maxSpeechMs;
       this.noise = floor;         // adaptive noise floor (rms)
       this.minFloor = floor;
+      // Sezgirlik: yaqin ovozni uzoq (yon-atrofdagi) ovozdan ajratish uchun balandlik chegarasi.
+      // minLoud — mutlaq quyi chegara; noiseMult — xona shovqinidan necha baravar baland bo‘lsin.
+      this.minLoud = minLoud;
+      this.noiseMult = noiseMult;
       this.speaking = false;
       this.voicedRun = 0;
       this.quietMs = 0;
@@ -39,7 +43,7 @@
 
     /** Does one frame look like a human voice, given the current room? */
     looksVoiced({ rms = 0, band = 0, zcr = 0 }) {
-      const loudEnough = rms > Math.max(0.012, this.noise * 3);
+      const loudEnough = rms > Math.max(this.minLoud, this.noise * this.noiseMult);
       // Speech keeps most of its energy in the voice band; flat noise does not.
       const voiceShaped = band >= 0.45;
       // Zero crossings per second. Voiced speech sits around 1–3 k, fricatives up to ~5 k;
