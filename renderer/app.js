@@ -462,11 +462,9 @@
       if (r && r.ok && r.hit && !session) {
         logR('info', 'uyg‘otuvchi so‘z eshitildi' + (r.rest ? ': ' + r.rest : ''));
         stopWakeListener();
-        await startSession();
         const rest = (r.rest || '').trim();
-        if (rest && session && typeof session.sendTypedText === 'function') {
-          setTimeout(() => { if (session && typeof session.sendTypedText === 'function') session.sendTypedText(rest); }, 500);
-        }
+        if (rest) await runCommand(rest);   // seansni boshlaydi va buyruqni ishonchli yuboradi (retry bilan)
+        else await startSession();
       }
     } catch (e) { logR('warn', 'wake check: ' + e.message); }
     finally { wakeBusy = false; }
@@ -714,12 +712,15 @@
   }
 
   // ---------- Typed input ----------
-  function sendTyped() {
+  async function sendTyped() {
     const inp = $('#typedInput'); const t = inp.value.trim();
     if (!t) return;
     if (!session) { toast('Avval suhbatni boshlang'); return; }
-    const ok = session.sendTypedText(t);
+    // sendTypedText async bo‘lishi mumkin (Claude) — natijani KUTAMIZ, faqat yuborilsa tozalaymiz.
+    let ok = false;
+    try { ok = await session.sendTypedText(t); } catch (_) { ok = false; }
     if (ok) inp.value = '';
+    else toast('Hozir yuborib bo‘lmadi — suhbat band, biroz kutib qayta urining', 'err');
   }
   $('#typedSend').addEventListener('click', sendTyped);
   $('#typedInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendTyped(); } });

@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.22",
-    "url": "/downloads/AI-Suhbat-1.13.22.pkg",
-    "notes": "Bosh ekran chiplari tuzatildi + takrorlash + niyat normalizatsiyasi"
+    "version": "1.13.23",
+    "url": "/downloads/AI-Suhbat-1.13.23.pkg",
+    "notes": "Yozma kiritish va uyg‘otuvchi so‘z yo‘llari ishonchli yuboradi"
   },
   "win": null
 }
