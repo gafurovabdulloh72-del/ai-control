@@ -14,9 +14,16 @@ function t(name, fn) {
   try { fn(); console.log('  ok   ' + name); pass++; }
   catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); fail++; }
 }
-async function ta(name, fn) {
-  try { await fn(); console.log('  ok   ' + name); pass++; }
-  catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); fail++; }
+// Async testlar navbat bilan yuguradi va yakuniy hisobdan OLDIN tugaydi.
+// Ilgari ular `await` qilinmagani uchun "75 ok" hisobi ular tugamasdan chiqib
+// ketardi — ya'ni test o'zi ham yolg'on hisobot berardi.
+const queue = [];
+function ta(name, fn) { queue.push([name, fn]); }
+async function runQueue() {
+  for (const [name, fn] of queue) {
+    try { await fn(); console.log('  ok   ' + name); pass++; }
+    catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); fail++; }
+  }
 }
 
 const mc = require('../lib/mac-claude');
@@ -186,11 +193,13 @@ t('buildArgs non-interactive oqimli rejimni beradi', () => {
   assert.ok(a.includes('--verbose'), 'stream-json uchun --verbose kerak');
 });
 
-t('buildArgs standart holda FAQAT O‘QISH vositalarini beradi', () => {
+t('buildArgs standart holda plan rejimi + faqat o‘qish vositalari', () => {
   const a = mc.buildArgs({ folder: '/p' });
-  const i = a.indexOf('--tools');
-  assert.ok(i >= 0, '--tools yo‘q');
-  assert.strictEqual(a[i + 1], 'Read,Grep,Glob');
+  // `plan` fayl yozishni butunlay bloklaydi (CLI v2.1.339 da sinab ko‘rilgan).
+  assert.ok(a.join(' ').includes('--permission-mode plan'), 'plan rejimi yo‘q');
+  const i = a.indexOf('--allowedTools');
+  assert.ok(i >= 0, '--allowedTools yo‘q');
+  assert.strictEqual(a[i + 1], 'Read,Glob,Grep');
   // Bash bo‘lsa "faqat o‘qish" va’dasi yolg‘on bo‘lardi: u bilan fayl yozib yuborish mumkin.
   assert.ok(!/Bash|Edit|Write/.test(a[i + 1]), 'o‘qish rejimida yozish vositasi bor');
 });
@@ -198,7 +207,60 @@ t('buildArgs standart holda FAQAT O‘QISH vositalarini beradi', () => {
 t('buildArgs allowWrite bilan tahrir rejimiga o‘tadi', () => {
   const a = mc.buildArgs({ folder: '/p', allowWrite: true });
   assert.ok(a.join(' ').includes('--permission-mode acceptEdits'), 'tahrir rejimi yo‘q');
-  assert.ok(!a.includes('--tools'), 'yozish rejimida vositalar cheklanmaydi');
+  assert.ok(!a.join(' ').includes('--permission-mode plan'), 'plan rejimi qolib ketgan');
+});
+
+t('buildArgs yozish rejimida ham qaytarib bo‘lmaydigan buyruqlarni taqiqlaydi', () => {
+  // Egasi haydab turganda `rm`, `git push` yoki `sudo` ni tasdiqlab beradigan odam yo‘q.
+  const a = mc.buildArgs({ folder: '/p', allowWrite: true });
+  const i = a.indexOf('--disallowedTools');
+  assert.ok(i >= 0, '--disallowedTools yo‘q');
+  for (const pat of ['Bash(rm *)', 'Bash(git push *)', 'Bash(sudo *)']) {
+    assert.ok(a[i + 1].includes(pat), 'taqiq yo‘q: ' + pat);
+  }
+});
+
+t('buildArgs yozish rejimida testni yugurtirishga ruxsat beradi', () => {
+  // SINAB TOPILGAN xato: faqat `acceptEdits` berilganda Bash butunlay rad etilgan va
+  // Claude tuzatgan faylni QAYTA TEKSHIRA olmagan — ya'ni "testlarni tuzatib qo'ysin"
+  // ishining eng muhim yarmi bajarilmagan. Shuning uchun xavfsiz buyruqlar ochiq.
+  const a = mc.buildArgs({ folder: '/p', allowWrite: true });
+  const i = a.indexOf('--allowedTools');
+  assert.ok(i >= 0, 'yozish rejimida vosita ro‘yxati yo‘q');
+  for (const pat of ['Bash(node *)', 'Bash(npm test*)', 'Edit', 'Write']) {
+    assert.ok(a[i + 1].includes(pat), 'ruxsat yo‘q: ' + pat);
+  }
+  // Ochilgan Bash naqshlari keng bo‘lmasligi kerak: yalang‘och `Bash` yoki `Bash(*)` yo‘q.
+  assert.ok(!/Bash\(\*\)|,Bash,|,Bash$/.test(a[i + 1]), 'Bash juda keng ochilgan: ' + a[i + 1]);
+});
+
+t('summarizeResult rad etilgan buyruqlarni YASHIRMAYDI', () => {
+  const s = mc.summarizeResult({ ok: true, seconds: 60, changed: ['/p/a.js'], denials: [1, 2], text: 'tuzatdim' });
+  assert.ok(/2 ta buyruqqa ruxsat berilmadi/.test(s), 'rad etish aytilmadi: ' + s);
+  // Rad etish bo‘lmasa bu gap chiqmasligi kerak.
+  assert.ok(!/ruxsat berilmadi/.test(mc.summarizeResult({ ok: true, seconds: 60, changed: [], denials: [] })));
+});
+
+t('buildArgs HECH QACHON --dangerously-skip-permissions bermaydi', () => {
+  for (const arg of [{ folder: '/p' }, { folder: '/p', allowWrite: true }]) {
+    const line = mc.buildArgs(arg).join(' ');
+    assert.ok(!/dangerously/.test(line), 'himoyasiz bayroq chiqdi: ' + line);
+  }
+  assert.ok(!/dangerously/.test(read('lib/mac-claude.js').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')),
+    'kodda himoyasiz bayroq bor (izohdan tashqari)');
+});
+
+t('buildArgs kontekstni saqlash uchun session id va resume beradi', () => {
+  assert.ok(mc.buildArgs({ folder: '/p', sessionId: 'u-1' }).join(' ').includes('--session-id u-1'));
+  assert.ok(mc.buildArgs({ folder: '/p', resume: 'u-1' }).join(' ').includes('--resume u-1'));
+  // Ikkisi birga berilsa qaysi birini CLI olishi aniq emas — faqat resume ketadi.
+  const both = mc.buildArgs({ folder: '/p', sessionId: 'a', resume: 'b' }).join(' ');
+  assert.ok(both.includes('--resume b') && !both.includes('--session-id'), both);
+});
+
+t('buildArgs --cwd bermaydi (bunday bayroq YO‘Q, papka jarayon cwd’si bilan beriladi)', () => {
+  assert.ok(!mc.buildArgs({ folder: '/p' }).includes('--cwd'));
+  assert.ok(/cwd: fc\.folder/.test(read('lib/mac-claude.js')), 'papka jarayon cwd’si bilan berilmayapti');
 });
 
 t('buildArgs so‘rov chiqaradigan ishni avtomat rad etadi', () => {
@@ -219,11 +281,14 @@ t('buildArgs pul chegarasi va modelni uzatadi', () => {
   assert.ok(a.join(' ').includes('--model sonnet'));
 });
 
-t('buildArgs’da foydalanuvchi matni YO‘Q (shell injection oldini olish)', () => {
-  // Prompt stdin orqali boradi. Agar u bu yerga tushsa, qo‘shtirnoq/`$`/`;`
-  // belgilari buyruqqa aylanib ketishi mumkin bo‘lardi.
-  const a = mc.buildArgs({ folder: '/p', allowWrite: true, budgetUsd: 1, model: 'opus' });
-  assert.ok(!a.some(x => /prompt|topshiriq/i.test(String(x))), 'argumentlarda matn bor');
+t('buildArgs foydalanuvchi matnini umuman QABUL QILMAYDI (shell injection oldini olish)', () => {
+  // Prompt stdin orqali boradi. Agar u argumentga tushsa, qo‘shtirnoq/`$`/`;`
+  // belgilari buyruqqa aylanib ketishi mumkin bo‘lardi. Shuning uchun buildArgs
+  // umuman `prompt` nomli parametr OLMAYDI — matn bu yo‘ldan o‘tishi imkonsiz.
+  assert.ok(!/prompt/.test(mc.buildArgs.toString().split(')')[0]), 'buildArgs prompt qabul qilyapti');
+  // Hatto noto‘g‘ri chaqirilsa ham matn chiqmaydi: ortiqcha maydon jim tashlanadi.
+  const a = mc.buildArgs({ folder: '/p', allowWrite: true, prompt: 'rm -rf / ; echo ``' });
+  assert.ok(!a.some(x => /rm -rf|echo/.test(String(x))), 'argumentlarga matn tushdi: ' + a.join(' '));
 });
 
 // ---------------------------------------------------------------------------
@@ -272,6 +337,22 @@ t('progressFrom matnni qisqartiradi', () => {
 t('progressFrom tugashni va xatoni ajratadi', () => {
   assert.ok(/tugatdi/.test(mc.progressFrom({ type: 'result', is_error: false }).text));
   assert.ok(/xato/.test(mc.progressFrom({ type: 'result', is_error: true }).text));
+});
+
+t('progressFrom CLI’ning o‘z qisqa izohini (task_summary) oladi', () => {
+  const p = mc.progressFrom({ type: 'system', subtype: 'task_summary', detail: 'Testlarni yugurtiryapman' });
+  assert.strictEqual(p.phase, 'step');
+  assert.ok(/Testlarni/.test(p.text), p.text);
+});
+
+t('progressFrom needs_action bo‘lsa egasiga savolni yetkazadi', () => {
+  const p = mc.progressFrom({ type: 'system', subtype: 'post_turn_summary', needs_action: 'qaysi faylni tanlaymi?' });
+  assert.strictEqual(p.phase, 'ask');
+  assert.ok(/so‘rayapti/.test(p.text) && /qaysi faylni/.test(p.text), p.text);
+});
+
+t('progressFrom bo‘sh needs_action haqida gapirmaydi', () => {
+  assert.strictEqual(mc.progressFrom({ type: 'system', subtype: 'post_turn_summary', needs_action: '' }), null);
 });
 
 t('progressFrom keraksiz hodisalarda null (jim)', () => {
@@ -373,6 +454,12 @@ t('summarizeResult muvaffaqiyatda fayl nomlarini aytadi', () => {
   assert.ok(!/\/p\/lib/.test(s), 'to‘liq yo‘l ovozda o‘qilmasin: ' + s);
 });
 
+t('summarizeResult ovozli xulosaga markdown/kod tushmaydi', () => {
+  // Backtick va yulduzcha ovozda o‘qilsa g‘alati chiqadi.
+  const s = mc.summarizeResult({ ok: true, seconds: 60, changed: [], text: '`1 + ;` — **xato**' });
+  assert.ok(!/[`*#]/.test(s), 'belgilar ovozga ketyapti: ' + s);
+});
+
 t('summarizeResult ~30 so‘zdan oshmaydi (ovozda o‘qiladi)', () => {
   const cases = [
     { ok: true, seconds: 300, changed: ['/p/a.js'], text: Array.from({ length: 80 }, (_, i) => 'soz' + i).join(' ') },
@@ -413,7 +500,7 @@ t('shortAnswer bo‘sh matnda bo‘sh satr', () => {
 });
 
 // ---------------------------------------------------------------------------
-console.log('\nHaqiqiy chaqiruvlar: xato holatlar Mac’siz ham tekshiriladi');
+console.log('\nHaqiqiy chaqiruvlar: xato holatlar Mac’siz ham tekshiriladi (quyida, navbat bilan)');
 
 ta('runTask bo‘sh topshiriqda ish boshlamaydi', async () => {
   const r = await mc.runTask({ prompt: '  ', folder: root });
@@ -507,9 +594,27 @@ t('prompt stdin orqali beriladi, argumentga yopishtirilmaydi', () => {
 
 t('bayroqlar bitta CLI obyektida (CLI yangilansa bir joyda tuzatiladi)', () => {
   assert.ok(mc.CLI && mc.CLI.print === '-p', 'CLI obyekti yo‘q');
+  for (const k of ['outputFormat', 'verbose', 'planMode', 'readTools', 'editMode', 'denyTools', 'noPrompts', 'sessionId', 'resume']) {
+    assert.ok(mc.CLI[k], 'CLI’da yo‘q: ' + k);
+  }
   const src = read('lib/mac-claude.js');
-  assert.ok(/claude --help/.test(src), 'bayroq manbasi izohda yozilmagan');
+  assert.ok(/TEKSHIRILGAN \(claude v2\.1\.339/.test(src), 'tekshirilgan versiya yozilmagan');
   assert.ok(/TEKSHIRILISHI KERAK/.test(src), 'tekshirilmagan narsalar belgilanmagan');
+  assert.ok(/MAJBURIY/.test(src), '--verbose majburiyligi yozilmagan');
+});
+
+t('login shell zahirasi bor va sababi yozilgan (Electron’da PATH qisqa)', () => {
+  const src = read('lib/mac-claude.js');
+  assert.ok(/\/bin\/zsh/.test(src) && /-lic/.test(src), 'login shell zahirasi yo‘q');
+  assert.ok(/timeout: 5000/.test(src), 'login shell taymauti yo‘q — ilova qotib qolardi');
+  assert.ok(/launchd/.test(src), 'nega which ishlamasligi yozilmagan');
+});
+
+t('CLI yo‘qligini sinashda jarayon chaqirilmasligi uchun env uzatiladi', () => {
+  // Bu xato bo‘lgan: npm zahirasi env’ni chetlab o‘tib, test HAQIQIY claude’ni ishga tushirgan.
+  const src = read('lib/mac-claude.js');
+  assert.ok(/\{ timeout: 8000, env \}/.test(src), 'npm chaqiruvi env’ni olmayapti');
+  assert.ok(/loginShellPath\(env\)/.test(src), 'login shell env’ni olmayapti');
 });
 
 t('standart timeout 20 daqiqa (shartnoma)', () => {
@@ -520,6 +625,17 @@ t('allowWrite standart false va sababi izohda asoslangan', () => {
   const src = read('lib/mac-claude.js');
   assert.ok(/allowWrite = false/.test(src), 'standart yozishga ruxsat berilgan');
   assert.ok(/ekranga QARAMAYDI/.test(src), 'qarorning sababi yozilmagan');
+});
+
+t('brauzer yo‘li faqat savol-javobga yaroqli deb yozilgan', () => {
+  const src = read('lib/mac-claude.js');
+  assert.ok(/FAQAT SAVOL-JAVOBGA yaroqli/.test(src), 'cheklov izohda yo‘q');
+  assert.ok(/qo‘lsiz rejimda TAVSIYA ETILMAYDI|qo'lsiz rejimda TAVSIYA ETILMAYDI/.test(src), 'tavsiya yozilmagan');
+});
+
+t('tugadi degan gap ikki marta aytilmaydi', () => {
+  const src = read('lib/mac-claude.js');
+  assert.ok(/if \(!result\) say\('done'/.test(src), 'takroriy “tugatdi” qo‘riqlanmayapti');
 });
 
 t('shartnoma interfeysi o‘zgarmagan', () => {
@@ -535,5 +651,7 @@ t('taqiqlangan fayllarga tegilmagan', () => {
   assert.ok(/require\(['"]\.\/mac-browser['"]\)/.test(src), 'mavjud brauzer moduli ishlatilmagan');
 });
 
-console.log(`\n${pass} ok, ${fail} fail`);
-process.on('exit', () => process.exitCode = fail ? 1 : 0);
+runQueue().then(() => {
+  console.log(`\n${pass} ok, ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+});
