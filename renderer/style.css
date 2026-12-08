@@ -450,6 +450,7 @@ body.in-session .greet, body:has(#captions .line) .greet { display: none; }
 #captions {
   flex: 1 1 auto; width: 100%; max-width: var(--col); min-height: 0;
   margin: var(--s3) 0; overflow-y: auto; padding: var(--s2) 2px var(--s3);
+  scrollbar-gutter: stable both-edges;
   display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 2;
   font-size: var(--t-base); line-height: 1.55; scroll-behavior: smooth;
   mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 14px), transparent);
@@ -512,6 +513,12 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
   font-family: var(--mono); letter-spacing: .02em;
 }
 .mic-info:empty { display: none; }
+.mic-info { display: inline-flex; align-items: center; gap: 6px; }
+.mic-info .mi-ic { flex: 0 0 auto; display: inline-flex; }
+.mic-info .mi-ic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.mic-info .mi-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mic-info.off { color: var(--muted); }
+.mic-info.off .mi-ic { color: var(--danger); }
 
 /* ---------- Tugmalar ---------- */
 .big {
@@ -549,6 +556,10 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
 /* Maydon yonidagi tugma — o'sha maydonning bir qismi: bir xil balandlik. */
 .row:has(> input) > .small, .row:has(> select) > .small { height: 36px; }
 .small:focus-visible, .big:focus-visible, .icon-btn:focus-visible { box-shadow: var(--focus); }
+/* Tugma ichidagi belgi: matn bilan bir qatorda, bir xil rangda. */
+.g-ic { width: 12px; height: 12px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#btnStopTask .g-ic, #pvUz .g-ic, #pvEn .g-ic, .icon-only .g-ic { fill: currentColor; stroke: none; }
+.small.icon-only { width: 36px; padding: 0; }
 
 /* Asosiy chaqiruv tugmasi */
 #btnCall.big.primary {
@@ -595,7 +606,8 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
   margin: 0; font-size: var(--t-base); font-weight: 600; letter-spacing: .12em;
   text-transform: uppercase; color: var(--text); font-family: var(--mono);
 }
-.panel-head .close { -webkit-app-region: no-drag; font-size: var(--t-lg); line-height: 1; }
+.panel-head .close { -webkit-app-region: no-drag; line-height: 1; }
+.panel-head .close svg { width: 15px; height: 15px; }
 .panel-body {
   flex: 1; overflow-y: auto; overflow-x: hidden;
   padding: var(--s4) var(--s4) var(--s6);
@@ -604,6 +616,7 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
 .panel-foot {
   flex: 0 0 auto; padding: var(--s3) var(--s5) var(--s4);
   border-top: 1px solid var(--line); background: rgba(7,10,18,.9);
+  box-shadow: 0 -16px 26px -16px rgba(0,0,0,.95);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   display: flex; justify-content: center;
 }
@@ -658,12 +671,16 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
   background: var(--hud-d); order: -1;
 }
 .card-title.foldable { cursor: pointer; user-select: none; }
+/* Burchak sarlavhaning O'NG chetida tursin: order yo'q paytda u matndan oldin
+   joylashib, margin-left:auto bilan sarlavhani o'ngga surib yuborardi. */
 .card-title.foldable::before {
-  content: '▾'; font-size: 9px; color: var(--faint); margin-left: auto;
-  transition: transform .15s var(--ease);
+  content: ''; order: 9; width: 6px; height: 6px; margin: -3px 2px 0 auto; flex: 0 0 auto;
+  border-right: 1.5px solid var(--faint); border-bottom: 1.5px solid var(--faint);
+  transform: rotate(45deg); transition: transform .18s var(--ease), border-color .15s var(--ease);
 }
 .card-title.foldable:hover { color: var(--text); }
-.card.folded > .card-title.foldable::before { transform: rotate(-90deg); }
+.card.folded > .card-title.foldable::before { transform: rotate(-45deg) translate(-1px, 1px); }
+.card-title.foldable:hover::before { border-color: var(--hud); }
 .card.folded > *:not(.card-title) { display: none; }
 
 .field { display: flex; flex-direction: column; gap: 5px; }
@@ -671,10 +688,14 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
 .field > .hint, small.hint {
   font-size: var(--t-xs); color: var(--faint); line-height: 1.5; display: block;
 }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); align-items: end; }
+/* Ikki ustun faqat ustun yetarlicha keng bo'lsa. 440px oynada model nomlari
+   "Sonnet 5.5 — mu…" bo'lib kesilardi — qaysi model tanlangani ko'rinmasdi. */
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); align-items: end; }
 .help { font-size: var(--t-sm); color: var(--faint); line-height: 1.55; }
 .help.ok { color: var(--ok); }
 .help.err { color: #ff9aa4; }
+.help.bad { color: var(--warn); }
+.help.bad::before { content: ''; display: inline-block; width: 4px; height: 4px; border-radius: 1px; background: currentColor; margin: 0 7px 2px 0; vertical-align: middle; }
 .help a { color: var(--hud); }
 .mono {
   font-family: var(--mono); font-size: var(--t-sm); white-space: pre-wrap;
@@ -707,8 +728,14 @@ body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
 .check input { width: auto; margin-top: 1px; }
 details summary { cursor: pointer; color: var(--muted); font-size: var(--t-md); list-style: none; }
 details summary::-webkit-details-marker { display: none; }
-details summary::before { content: '▸ '; color: var(--faint); }
-details[open] summary::before { content: '▾ '; }
+details summary { display: flex; align-items: center; gap: 8px; }
+details summary::before {
+  content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin-left: 2px;
+  border-right: 1.5px solid var(--faint); border-bottom: 1.5px solid var(--faint);
+  transform: rotate(-45deg); transition: transform .18s var(--ease);
+}
+details[open] summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+details summary:hover::before { border-color: var(--hud); }
 details > *:not(summary) { margin-top: var(--s3); }
 
 h3 {
@@ -745,9 +772,17 @@ input[type=checkbox].switch:checked::after { transform: translateX(18px); backgr
   display: flex; justify-content: space-between; gap: var(--s2); align-items: flex-start;
   -webkit-user-select: text; user-select: text;
 }
-.list li .del { color: var(--faint); padding: 0 var(--s1); flex: 0 0 auto; }
-.list li .del:hover { color: var(--danger); }
-.list li .done { color: var(--ok); padding: 0 var(--s1); flex: 0 0 auto; }
+/* Qatordagi amal tugmasi: belgi chizilgan (shrift belgisi emas), teginish maydoni to'liq. */
+.li-act {
+  flex: 0 0 auto; width: 24px; height: 24px; margin: -2px -4px -2px 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r1); color: var(--faint);
+  transition: color .15s var(--ease), background .15s var(--ease);
+}
+.li-act svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.li-act.del:hover { color: var(--danger); background: rgba(255,90,106,.1); }
+.li-act.done { color: var(--ok); }
+.li-act.done:hover { background: rgba(70,224,160,.12); }
 .list li .meta { color: var(--faint); font-size: var(--t-xs); }
 .list li.empty { color: var(--faint); justify-content: center; border-style: dashed; }
 .list li.clickable { cursor: pointer; transition: border-color .15s var(--ease); }
@@ -907,13 +942,20 @@ input.ap-time, select.ap-time, .ap-span input[type=time] { flex: 0 0 auto; width
 }
 .chip-avatar { width: 22px; height: 22px; font-size: 11px; }
 .acc-chip.out .chip-avatar { background: var(--raised); color: var(--faint); }
+.chip-avatar.anon, .acc-avatar.anon { background: var(--raised); color: var(--muted); }
+.chip-avatar.anon svg, .acc-avatar.anon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .acc-chip.out { color: var(--hud); border-color: rgba(82,199,245,.3); }
 
 .hero-title { font-size: var(--t-xl) !important; color: var(--text) !important; text-transform: none !important; letter-spacing: -.02em !important; margin: 0 !important; font-family: inherit !important; opacity: 1 !important; }
 .hero-card { background: linear-gradient(180deg, rgba(82,199,245,.06), rgba(82,199,245,0) 70%), var(--surface); border-color: rgba(82,199,245,.22); }
 .perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: var(--t-md); color: var(--muted); }
 .perks li { padding-left: 22px; position: relative; }
-.perks li::before { content: '✓'; position: absolute; left: 0; color: var(--hud); font-weight: 700; }
+/* Chizilgan belgi: shrift belgisi har Mac'da boshqa shaklda chiqadi. */
+.perks li::before {
+  content: ''; position: absolute; left: 1px; top: 6px; width: 9px; height: 5px;
+  border-left: 1.6px solid var(--hud); border-bottom: 1.6px solid var(--hud);
+  transform: rotate(-45deg);
+}
 .perks b { color: var(--text); font-weight: 600; }
 .linkbtn { color: var(--hud); font-size: var(--t-md); padding: 6px var(--s2); border-radius: var(--r1); }
 .linkbtn:hover { background: rgba(82,199,245,.08); }

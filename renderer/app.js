@@ -438,11 +438,20 @@
   }
 
   // Asosiy ekranda qaysi mikrofon faol ekanini ko‘rsatamiz (seans davomida).
+  const MIC_ON_SVG = '<svg viewBox="0 0 16 16"><rect x="6" y="2" width="4" height="7" rx="2"/>'
+    + '<path d="M3.6 7.4a4.4 4.4 0 0 0 8.8 0M8 11.8V14"/></svg>';
+  const MIC_OFF_SVG = '<svg viewBox="0 0 16 16"><path d="M6 3.6A2 2 0 0 1 10 4v2.6M6 6.2V7a2 2 0 0 0 2.9 1.8"/>'
+    + '<path d="M3.6 7.4a4.4 4.4 0 0 0 6.6 3.5M12.4 7.4v.3M8 11.8V14M2.6 2.6l10.8 10.8"/></svg>';
   function updateMicInfo() {
     const el = $('#micInfo'); if (!el) return;
-    if (!session || micMuted) { el.textContent = micMuted ? '🔇 Mikrofon o‘chiq' : ''; return; }
-    const label = (mic.actual && mic.actual.label) || 'Standart mikrofon';
-    el.textContent = '🎙 ' + label;
+    el.innerHTML = '';
+    el.classList.toggle('off', micMuted);
+    if (!session && !micMuted) return;              // seans yo'q, mikrofon ham o'chirilmagan — yozuv kerak emas
+    const ic = document.createElement('i'); ic.className = 'mi-ic';
+    ic.innerHTML = micMuted ? MIC_OFF_SVG : MIC_ON_SVG;
+    const tx = document.createElement('span'); tx.className = 'mi-tx';
+    tx.textContent = micMuted ? 'Mikrofon o‘chiq' : ((mic.actual && mic.actual.label) || 'Standart mikrofon');
+    el.append(ic, tx);
   }
 
   // ---------- "Hey Suhbat" uyg'otuvchi so'z (ixtiyoriy) ----------
@@ -670,14 +679,22 @@
   }
 
   // ---------- Session summary card ----------
-  function fillList(ul, items, render, onRemove, removeLabel = '✕') {
+  const LIST_ICON = {
+    del: '<svg viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>',
+    done: '<svg viewBox="0 0 16 16"><path d="M3.2 8.5l3.1 3.1L12.8 5"/></svg>',
+  };
+  function fillList(ul, items, render, onRemove, removeKind = 'del') {
     ul.innerHTML = '';
     for (const it of items) {
       const li = document.createElement('li');
       const span = document.createElement('span'); span.append(...render(it));
       li.appendChild(span);
       if (onRemove) {
-        const b = document.createElement('button'); b.className = removeLabel === '✓' ? 'done' : 'del'; b.textContent = removeLabel; b.title = removeLabel === '✓' ? 'Bajarildi' : 'O‘chirish';
+        const kind = removeKind === 'done' ? 'done' : 'del';
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'li-act ' + kind; b.innerHTML = LIST_ICON[kind];
+        b.title = kind === 'done' ? 'Bajarildi' : 'O‘chirish';
+        b.setAttribute('aria-label', b.title);
         b.addEventListener('click', async () => { await onRemove(it); li.remove(); });
         li.appendChild(b);
       }
@@ -762,6 +779,8 @@
 
   // ---------- Akkaunt (sayt bilan ulanish) ----------
   let acct = { loggedIn: false };
+  const AVATAR_SVG = '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.7" r="2.5"/>'
+    + '<path d="M3 13.6a5 5 0 0 1 10 0"/></svg>';
   const initialOf = (t) => (String(t || '?').trim().charAt(0) || '?');
   const planName = (p) => (p === 'pro' ? 'Pro' : p === 'ega' ? 'Cheksiz' : 'Bepul');
   const sinovText = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h >= 1 ? `${h} soat ${m % 60} daqiqa` : `${m} daqiqa`; };
@@ -770,7 +789,9 @@
     const on = !!acct.loggedIn;
     const shown = acct.name || String(acct.email || '').split('@')[0];
     $('#btnAccount').classList.toggle('out', !on);
-    $('#chipAvatar').textContent = on ? initialOf(shown) : '?';
+    const av = $('#chipAvatar');
+    if (on) { av.classList.remove('anon'); av.textContent = initialOf(shown); }
+    else { av.classList.add('anon'); av.innerHTML = AVATAR_SVG; }
     $('#chipText').textContent = on ? shown : 'Kirish';
     $('#accLoggedOut').classList.toggle('hidden', on);
     $('#accLoggedIn').classList.toggle('hidden', !on);
@@ -982,7 +1003,26 @@
     const body = document.querySelector('#settingsPanel .panel-body'); if (body) body.scrollTop = 0;
   }
   document.querySelectorAll('#setTabs button').forEach(b => b.addEventListener('click', () => openSettingsTab(b.dataset.tab)));
-  function openPanel(id) { $('#' + id).classList.remove('hidden'); if (id === 'settingsPanel') { openSettingsTab('akkaunt'); fillSettings(); fillAccount(); } if (id === 'memoryPanel') renderMemory(); if (id === 'historyPanel') renderHistory(); if (id === 'jarvisPanel') renderJarvis(); }
+  // Panel ichini to'ldirish xato bersa — panel jim o'lmasin. Ilgari bitta yo'q
+  // maydon butun bo'limni bo'sh qoldirardi va sababi hech qayerda ko'rinmasdi.
+  function panelFail(e) {
+    logR('err', 'panel to\u2018lmadi: ' + ((e && e.message) || e));
+    toast('Bo\u2018lim to\u2018liq ochilmadi \u2014 qaytadan urinib ko\u2018ring', 'err');
+  }
+  function fillPanel(id) {
+    if (id === 'settingsPanel') { openSettingsTab('akkaunt'); return Promise.all([fillSettings(), fillAccount()]); }
+    if (id === 'memoryPanel') return renderMemory();
+    if (id === 'historyPanel') return renderHistory();
+    if (id === 'jarvisPanel') return renderJarvis();
+    return null;
+  }
+  function openPanel(id) {
+    $('#' + id).classList.remove('hidden');
+    try {
+      const r = fillPanel(id);
+      if (r && typeof r.catch === 'function') r.catch(panelFail);
+    } catch (e) { panelFail(e); }
+  }
   function closePanel(id) { $('#' + id).classList.add('hidden'); }
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
   $('#btnSettings').addEventListener('click', () => openPanel('settingsPanel'));
@@ -1439,7 +1479,15 @@
   // ---------- Memory panel ----------
   function matches(q, ...fields) { if (!q) return true; const n = q.toLowerCase(); return fields.some(f => String(f || '').toLowerCase().includes(n)); }
   async function renderMemory() {
-    const m = await api.memory.get();
+    // Xotira obyekti eski yoki chala kelsa ham panel ishlashi SHART: bitta yo'q maydon
+    // ilgari butun panelni jim o'ldirardi (kartalar sarlavhadan boshqa hech narsasiz qolardi).
+    const raw = (await api.memory.get()) || {};
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    const m = {
+      facts: arr(raw.facts), people: arr(raw.people), followUps: arr(raw.followUps),
+      journal: arr(raw.journal), moods: arr(raw.moods), lexicon: arr(raw.lexicon),
+      commands: arr(raw.commands), stats: raw.stats || {},
+    };
     const q = ($('#mSearch').value || '').trim();
     $('#mStats').innerHTML = [[m.facts.length, 'fakt'], [m.people.length, 'odam'], [m.followUps.length, 'ochiq masala'], [m.stats.sessions || 0, 'suhbat']]
       .map(([n, l]) => `<div class="stat-tile"><b>${n}</b><span>${l}</span></div>`).join('');
@@ -1459,7 +1507,7 @@
 
     const follow = $('#mFollow');
     if (!m.followUps.length) { follow.innerHTML = '<li class="empty">Hozircha yo‘q</li>'; }
-    else fillList(follow, [...m.followUps].reverse(), u => { const d = document.createElement('div'); d.textContent = u.text; const s = document.createElement('div'); s.className = 'meta'; s.textContent = u.date; return [d, s]; }, async u => { await api.memory.doneFollowUp(u.id); renderMemory(); }, '✓');
+    else fillList(follow, [...m.followUps].reverse(), u => { const d = document.createElement('div'); d.textContent = u.text; const s = document.createElement('div'); s.className = 'meta'; s.textContent = u.date; return [d, s]; }, async u => { await api.memory.doneFollowUp(u.id); renderMemory(); }, 'done');
 
     const facts = $('#mFacts');
     if (!m.facts.length) { facts.innerHTML = '<li class="empty">Hozircha bo‘sh — birinchi suhbatdan keyin to‘ladi</li>'; }
@@ -1582,7 +1630,7 @@
       $('#jIndexStatus').textContent = 'Hali o‘rganilmagan. “O‘rgan” tugmasini bosing — bir necha daqiqa oladi.';
     }
     $('#jProjects').innerHTML = (st.roots || []).map(r => `<div class="mono">· ${r}</div>`).join('');
-    $('#jTools').innerHTML = `<b>${st.toolCount}</b> ta vosita: fayllar, dasturlar, ekran, brauzer va Gmail, Telegram, `
+    $('#jTools').innerHTML = `<b>${Number(st.toolCount) || 0}</b> ta vosita: fayllar, dasturlar, ekran, brauzer va Gmail, Telegram, `
       + `Premiere Pro va After Effects, kalendar, eslatmalar, Notes, kontaktlar, xabarlar, klaviatura.`;
     renderPerms();
     renderAutopilot();
@@ -1591,12 +1639,14 @@
   async function renderPerms({ force = false } = {}) {
     const p = await api.jarvis.permissions({ force });
     if (p.platform !== 'darwin') { $('#jPerms').innerHTML = `<div class="help">${p.note || ''}</div>`; return; }
-    $('#jPerms').innerHTML = p.items.map(it => {
+    $('#jPerms').innerHTML = (p.items || []).map(it => {
       const k = it.granted === true ? 'ok' : it.granted === false ? 'no' : 'unk';
       const state = k === 'ok' ? 'Berilgan' : k === 'no' ? 'Berilmagan' : 'Aniqlanmadi';
+      // Yo'q maydon ekranda "undefined" bo'lib chiqmasin — bor qismlarni ulaymiz.
+      const line = [it.why, state + '.', it.detail].filter(Boolean).join(' — ').replace(' — .', '.');
       return `<div class="perm-row ${k}">
         <span class="perm-mark">${PERM_ICON[k]}</span>
-        <span class="perm-main"><b>${it.title}</b><span class="help">${it.why} — ${state}. ${it.detail || ''}</span></span>
+        <span class="perm-main"><b>${it.title || it.id || 'Ruxsat'}</b><span class="help">${line}</span></span>
         ${it.id === 'screen' && it.granted !== true ? '<button class="small" data-ask="screen">Ruxsat so‘rash</button>' : ''}
         <button class="small" data-pane="${it.id}">Ochish</button>
       </div>`;
@@ -1609,8 +1659,10 @@
         toast(r.note || (r.ok ? 'Berildi' : 'Berilmadi'), r.ok ? 'ok' : '');
         renderPerms({ force: true });
       }));
-    const sig = await api.jarvis.signature();
-    $('#jSignature').textContent = `Imzo: ${sig.identifier || '—'} (${sig.authority})`;
+    const sig = (await api.jarvis.signature()) || {};
+    $('#jSignature').textContent = sig.identifier || sig.authority
+      ? `Imzo: ${sig.identifier || '—'}${sig.authority ? ` (${sig.authority})` : ''}`
+      : '';
   }
 
   // ---------- Autopilot ----------
@@ -1632,7 +1684,9 @@
       if (el.type === 'checkbox') el.checked = !!c[key]; else el.value = String(c[key] ?? '');
     }
     $('#apBody').hidden = !c.enabled;
-    $('#apNext').textContent = !c.enabled ? '' : st.ready ? 'Ishlaydi: ' + st.next : '⚠️ ' + (st.why || 'Hozir ishlay olmaydi');
+    const apn = $('#apNext');
+    apn.className = 'help' + (!c.enabled || st.ready ? '' : ' bad');
+    apn.textContent = !c.enabled ? '' : st.ready ? 'Ishlaydi: ' + st.next : (st.why || 'Hozir ishlay olmaydi');
     const box = $('#apReports'); box.innerHTML = '';
     for (const r of (st.reports || [])) {
       const d = document.createElement('div'); d.className = 'ap-report';

@@ -9,7 +9,7 @@
 <body>
   <div id="titlebar">
     <button id="btnAccount" class="acc-chip" title="Akkaunt">
-      <span id="chipAvatar" class="chip-avatar">?</span>
+      <span id="chipAvatar" class="chip-avatar anon"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.7" r="2.5"/><path d="M3 13.6a5 5 0 0 1 10 0"/></svg></span>
       <span id="chipText">Kirish</span>
     </button>
     <div class="actions">
@@ -73,7 +73,7 @@
     </div>
     <div id="status">Boshlash uchun tugmani bosing.</div>
     <div id="hint"></div>
-    <button id="btnStopTask" class="small danger hidden" type="button">■ To‘xtat</button>
+    <button id="btnStopTask" class="small danger hidden" type="button"><svg viewBox="0 0 16 16" class="g-ic"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/></svg>To‘xtat</button>
 
     <div id="captions"></div>
 
@@ -115,7 +115,7 @@
         <h3>Keyingi safar so‘rayman</h3>
         <ul id="sumFollow" class="list small-list"></ul>
       </div>
-      <div class="help">Noto‘g‘ri eslab qolgan bo‘lsa ✕ bilan o‘chiring — u buni boshqa eslamaydi.</div>
+      <div class="help">Noto‘g‘ri eslab qolganini qatordagi o‘chirish tugmasi bilan olib tashlang — u buni boshqa eslamaydi.</div>
       <button id="sumClose" class="big primary">Yopish</button>
     </div>
   </section>
@@ -124,7 +124,7 @@
   <section id="jarvisPanel" class="panel hidden">
     <div class="panel-head">
       <h2>Kompyuterim</h2>
-      <button class="icon-btn close" data-close="jarvisPanel">✕</button>
+      <button class="icon-btn close" type="button" title="Yopish" aria-label="Yopish" data-close="jarvisPanel"><svg viewBox="0 0 24 24"><path d="M6.4 5l12.6 12.6-1.4 1.4L5 6.4z"/><path d="M19 6.4L6.4 19 5 17.6 17.6 5z"/></svg></button>
     </div>
     <div class="panel-body">
       <div id="jBanner" class="jarvis-banner"></div>
@@ -233,7 +233,7 @@
   <section id="settingsPanel" class="panel hidden">
     <div class="panel-head">
       <h2>Sozlamalar</h2>
-      <button class="icon-btn close" data-close="settingsPanel">✕</button>
+      <button class="icon-btn close" type="button" title="Yopish" aria-label="Yopish" data-close="settingsPanel"><svg viewBox="0 0 24 24"><path d="M6.4 5l12.6 12.6-1.4 1.4L5 6.4z"/><path d="M19 6.4L6.4 19 5 17.6 17.6 5z"/></svg></button>
     </div>
     <nav id="setTabs" class="tabs">
       <button type="button" data-tab="akkaunt" class="on">Akkaunt</button>
@@ -362,8 +362,8 @@
             <div class="field"><label>Ingliz ovozi</label><select id="sEdgeEn"></select></div>
           </div>
           <div class="row wrap">
-            <button id="pvUz" class="small">▶ O‘zbek ovozi</button>
-            <button id="pvEn" class="small">▶ Ingliz ovozi</button>
+            <button id="pvUz" class="small"><svg viewBox="0 0 16 16" class="g-ic"><path d="M5.4 3.6l6.4 4.4-6.4 4.4z"/></svg>O‘zbek ovozi</button>
+            <button id="pvEn" class="small"><svg viewBox="0 0 16 16" class="g-ic"><path d="M5.4 3.6l6.4 4.4-6.4 4.4z"/></svg>Ingliz ovozi</button>
             <button id="pvCheck" class="small">Ovozni tekshirish</button>
           </div>
           <div id="ttsDiag" class="help mono"></div>
@@ -372,16 +372,16 @@
             <div class="grid2" id="macVoiceRow">
               <div class="field">
                 <label>Mac ovozi — o‘zbekcha</label>
-                <div class="row"><select id="sMacVoiceUz"></select><button id="pvMacUz" class="small">▶</button></div>
+                <div class="row"><select id="sMacVoiceUz"></select><button id="pvMacUz" class="small icon-only" title="Eshitib ko‘rish" aria-label="Eshitib ko‘rish"><svg viewBox="0 0 16 16" class="g-ic"><path d="M5.4 3.6l6.4 4.4-6.4 4.4z"/></svg></button></div>
               </div>
               <div class="field">
                 <label>Mac ovozi — inglizcha</label>
-                <div class="row"><select id="sMacVoiceEn"></select><button id="pvMacEn" class="small">▶</button></div>
+                <div class="row"><select id="sMacVoiceEn"></select><button id="pvMacEn" class="small icon-only" title="Eshitib ko‘rish" aria-label="Eshitib ko‘rish"><svg viewBox="0 0 16 16" class="g-ic"><path d="M5.4 3.6l6.4 4.4-6.4 4.4z"/></svg></button></div>
               </div>
             </div>
             <div class="field" id="liveVoiceRow">
               <label>Live ovozi (faqat Gemini Live rejimida)</label>
-              <div class="row"><select id="sLiveVoice"></select><button id="pvLive" class="small">▶</button></div>
+              <div class="row"><select id="sLiveVoice"></select><button id="pvLive" class="small icon-only" title="Eshitib ko‘rish" aria-label="Eshitib ko‘rish"><svg viewBox="0 0 16 16" class="g-ic"><path d="M5.4 3.6l6.4 4.4-6.4 4.4z"/></svg></button></div>
             </div>
           </details>
         </div>
@@ -486,7 +486,7 @@
   <section id="memoryPanel" class="panel hidden">
     <div class="panel-head">
       <h2>Xotira</h2>
-      <button class="icon-btn close" data-close="memoryPanel">✕</button>
+      <button class="icon-btn close" type="button" title="Yopish" aria-label="Yopish" data-close="memoryPanel"><svg viewBox="0 0 24 24"><path d="M6.4 5l12.6 12.6-1.4 1.4L5 6.4z"/><path d="M19 6.4L6.4 19 5 17.6 17.6 5z"/></svg></button>
     </div>
     <div class="panel-body">
       <div class="card">
@@ -537,7 +537,7 @@
   <section id="historyPanel" class="panel hidden">
     <div class="panel-head">
       <h2>Suhbatlar tarixi</h2>
-      <button class="icon-btn close" data-close="historyPanel">✕</button>
+      <button class="icon-btn close" type="button" title="Yopish" aria-label="Yopish" data-close="historyPanel"><svg viewBox="0 0 24 24"><path d="M6.4 5l12.6 12.6-1.4 1.4L5 6.4z"/><path d="M19 6.4L6.4 19 5 17.6 17.6 5z"/></svg></button>
     </div>
     <div class="panel-body">
       <div id="hStats" class="help"></div>
@@ -545,7 +545,7 @@
       <div id="hView" class="hidden">
         <div class="card">
           <div class="row wrap">
-            <button id="hBack" class="small">← Ro‘yxat</button>
+            <button id="hBack" class="small"><svg viewBox="0 0 16 16" class="g-ic"><path d="M9.6 3.4L5 8l4.6 4.6"/></svg>Ro‘yxat</button>
             <button id="hExport" class="small">Eksport (.txt)</button>
             <button id="hRelearn" class="small">Xotiraga qayta o‘rgat</button>
             <button id="hDelete" class="small danger">O‘chirish</button>
@@ -579,7 +579,7 @@
           <li>Xotira va sozlamalar hamma qurilmada</li>
         </ul>
       </div>
-      <button id="obOwnKeys" class="linkbtn" type="button">O‘z API kalitlarim bor →</button>
+      <button id="obOwnKeys" class="linkbtn" type="button">O‘z API kalitlarim bor<svg viewBox="0 0 16 16" class="g-ic"><path d="M6.4 3.4L11 8l-4.6 4.6"/></svg></button>
       <button id="obLater" class="linkbtn faint" type="button">Keyinroq</button>
     </div>
   </section>

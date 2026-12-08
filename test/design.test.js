@@ -138,5 +138,26 @@ t('kam gapirish va qat’iylik ko‘rsatmasi bor', () => {
   assert.ok(/yumshatkichlarni tashla/.test(g), 'qat’iylik aytilmagan');
 });
 
+t('interfeysda shrift belgisi emas, chizilgan belgi ishlatiladi', () => {
+  // Emoji va geometrik belgilar (\u2715 \u2713 \u25b6 \u25a0 \u2190 \u26a0) har Mac'da boshqacha chiziladi va
+  // "soda" ko'rinadi. Interfeys belgilari SVG bo'lishi shart.
+  const glyph = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{25A0}-\u{25FF}\u{FE0F}]/u;
+  for (const [name, src] of [['index.html', html], ['app.js', app], ['style.css', css]]) {
+    const bad = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => glyph.test(l));
+    assert.equal(bad.length, 0, `${name}: shrift belgisi qoldi \u2014 ${bad.slice(0, 3).map(([n, l]) => n + ': ' + l.trim().slice(0, 60)).join(' | ')}`);
+  }
+});
+
+t('xotira paneli chala ma\u2019lumotdan ham o\u2018lmaydi', () => {
+  assert.ok(/const arr = \(v\) => \(Array\.isArray\(v\) \? v : \[\]\);/.test(app),
+    'yo\u2018q maydon butun panelni bo\u2018sh qoldiradi');
+  assert.ok(/stats: raw\.stats \|\| \{\}/.test(app), 'stats yo\u2018q bo\u2018lsa yiqiladi');
+  assert.ok(/r\.catch\(panelFail\)/.test(app), 'panel xatosi jim yutiladi');
+});
+
+t('subtitr maydonida aylantirish chizig\u2018i matn ustiga chiqmaydi', () => {
+  assert.ok(/scrollbar-gutter: stable both-edges/.test(css), 'scrollbar joyi ajratilmagan');
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
