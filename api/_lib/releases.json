@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.17",
-    "url": "/downloads/AI-Suhbat-1.13.17.pkg",
-    "notes": "O‘z-o‘zini tuzatish: “X emas Y” degan buyruqni to‘g‘ri tushunish"
+    "version": "1.13.18",
+    "url": "/downloads/AI-Suhbat-1.13.18.pkg",
+    "notes": "Lokal aniqlik: “chat” ChatGPT emas, ae/ps/pr qisqartmalar tanaladi"
   },
   "win": null
 }

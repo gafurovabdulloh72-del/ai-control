@@ -103,6 +103,15 @@ t('“ichida yangi chat och” (front=Claude) — oldindagi dastur, AI adashsa h
   assert.strictEqual(u.localHints('telegramda ichida yangi chat och', { apps: APPS, front: 'Claude' }).frontRef, false);
 });
 
+t('“chat”/“suhbat” so‘zi ChatGPT dasturiga aylanmaydi (ChatGPT o‘rnatilgan bo‘lsa ham)', () => {
+  const A = [{ name: 'Claude', path: '/Applications/Claude.app' }, { name: 'ChatGPT', path: '/Applications/ChatGPT.app' }];
+  const h = u.localHints('ichida yangi chat och', { apps: A, front: 'Claude' });
+  assert.ok(!h.mentioned.includes('ChatGPT'), '“chat” ChatGPT emas: ' + JSON.stringify(h.mentioned));
+  assert.strictEqual(h.app, 'Claude');
+  // Haqiqiy “chatgpt” hamon topiladi
+  assert.ok(u.localHints('chatgpt da yangi suhbat och', { apps: A }).mentioned.includes('ChatGPT'));
+});
+
 console.log('\nlib/understand.js — AI bilan (soxta ask)');
 
 const aiReply = (o) => async () => Object.assign({
