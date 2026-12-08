@@ -61,9 +61,17 @@
     </div>
     <div id="greet" class="greet">
       <div id="greetTitle" class="greet-title">Xayrli kun</div>
-      <div id="greetEg" class="greet-eg" role="button" tabindex="0" title="Bosing — shu buyruqni bajaraman"></div>
+      <!-- Aylanib turuvchi misol — konsol satri ko'rinishida: bosilsa o'sha buyruq bajariladi. -->
+      <div id="greetEg" class="greet-eg" role="button" tabindex="0" title="Bosing — shu buyruqni bajaraman">
+        <span class="eg-sign">&gt;</span><span class="eg-text"></span><i class="eg-caret"></i>
+      </div>
+      <div class="eg-head">
+        <span>Tayyor buyruqlar</span>
+        <button id="egMore" class="eg-more" type="button" title="Boshqa misollar" aria-label="Boshqa misollar">
+          <svg viewBox="0 0 16 16"><path d="M13.5 7a5.5 5.5 0 1 0-.7 3.4M13.5 4v3h-3"/></svg>
+        </button>
+      </div>
       <div id="egChips" class="eg-chips" aria-label="Tayyor buyruqlar"></div>
-      <button id="egMore" class="eg-more" type="button">Boshqa misollar ↻</button>
     </div>
     <div id="status">Boshlash uchun tugmani bosing.</div>
     <div id="hint"></div>

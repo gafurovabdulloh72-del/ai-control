@@ -1342,7 +1342,12 @@
     const el = $('#greetEg');
     const show = () => {
       el.classList.remove('in');
-      setTimeout(() => { egCur = EXAMPLES[egIdx % EXAMPLES.length]; el.textContent = `Masalan: “${egCur}”`; el.classList.add('in'); egIdx++; }, 350);
+      setTimeout(() => {
+        egCur = EXAMPLES[egIdx % EXAMPLES.length];
+        const tx = el.querySelector('.eg-text');
+        if (tx) tx.textContent = egCur; else el.textContent = egCur;
+        el.classList.add('in'); egIdx++;
+      }, 350);
     };
     show();
     clearInterval(egTimer);
@@ -1350,14 +1355,47 @@
     fillEgChips();
   }
 
-  // Bosilsa o‘sha buyruqni bajaradigan tayyor chiplar — odam nimalar deyishi mumkinligini ko‘radi.
+  // Tayyor buyruqlar. Bir xil kulrang pilyulyalar o‘rniga — turkumi bo‘yicha ikonkali
+  // plitka: odam bir qarashda buyruq NIMA haqida ekanini ko‘radi (xabar? ekran? fayl?).
+  // Ikonkalar chizilgan (emoji emas): o‘lcham va rang bizda, har Mac’da bir xil.
+  const CMD_ICON = {
+    xabar:   '<svg viewBox="0 0 16 16"><path d="M2 4.5h12v8H5.5L2 15z"/></svg>',
+    dastur:  '<svg viewBox="0 0 16 16"><path d="M2 3.5h12v9H2zM2 6.2h12"/></svg>',
+    ekran:   '<svg viewBox="0 0 16 16"><path d="M2 3.5h12v7.5H2zM6 14h4"/></svg>',
+    fayl:    '<svg viewBox="0 0 16 16"><path d="M2 4.5h4.4l1.3 1.6H14v7H2z"/></svg>',
+    ovoz:    '<svg viewBox="0 0 16 16"><path d="M3 6.5v3M6 4v8M9 5.5v5M12.5 7v2"/></svg>',
+    vaqt:    '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
+    tizim:   '<svg viewBox="0 0 16 16"><path d="M4.5 4.5h7v7h-7zM6.6 2v2.5M9.4 2v2.5M6.6 11.5V14M9.4 11.5V14M2 6.6h2.5M2 9.4h2.5M11.5 6.6H14M11.5 9.4H14"/></svg>',
+    veb:     '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M2.3 8h11.4M8 2.2c3 3.2 3 8.4 0 11.6-3-3.2-3-8.4 0-11.6"/></svg>',
+  };
+  // Buyruq matnidan turkum: lug‘at emas, shunchaki ko‘rinish uchun yetarli ishora.
+  const CMD_RE = [
+    [/yoz|xabar|telegram|whatsapp|gmail|xat|pochta|jo['‘’]nat|yubor/i, 'xabar'],
+    [/ekran|surat|skrinshot|rasmga/i,                                   'ekran'],
+    [/ovoz|musiqa|montaj|video|premiere|karnay|balandlat|pasaytir/i,    'ovoz'],
+    [/fayl|papka|hujjat|tartibla|topshir|saqla|qidir.*fayl/i,           'fayl'],
+    [/eslatma|reja|kalendar|uchrashuv|soat|erta(ga)?|kun(im|lik)/i,     'vaqt'],
+    [/batareya|xotira|wi-?fi|holat|tizim|quvvat|disk/i,                 'tizim'],
+    [/sayt|brauzer|google|internet|youtube|qidir/i,                     'veb'],
+  ];
+  function cmdKind(t) {
+    for (const [re, k] of CMD_RE) if (re.test(t)) return k;
+    return 'dastur';
+  }
+
   function fillEgChips() {
     const box = $('#egChips'); if (!box) return;
     const pool = (window.HamdardTemplates && window.HamdardTemplates.shuffled()) || EXAMPLES;
     box.textContent = '';
     for (const text of pool.slice(0, 6)) {
+      const kind = cmdKind(text);
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'eg-chip'; b.textContent = text;
+      b.type = 'button'; b.className = 'eg-chip'; b.dataset.kind = kind; b.title = text;
+      const ic = document.createElement('span');
+      ic.className = 'eg-ic'; ic.innerHTML = CMD_ICON[kind] || CMD_ICON.dastur;
+      const tx = document.createElement('span');
+      tx.className = 'eg-tx'; tx.textContent = text;
+      b.append(ic, tx);
       b.addEventListener('click', () => runCommand(text));
       box.appendChild(b);
     }

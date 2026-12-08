@@ -357,38 +357,92 @@ body:has(#captions .line) #orb .hud-arc { inset: -18px; }
 body:has(#captions .line) #orb::before { width: 260px; height: 260px; opacity: .6; }
 body:has(#captions .line) #status { margin-top: var(--s2); font-size: var(--t-base); }
 
-/* ---------- Salomlashuv ---------- */
-.greet { text-align: center; margin-top: var(--s5); max-width: 460px; }
+/* ---------- Salomlashuv va tayyor buyruqlar ----------
+   Avval bu joy oddiy iste'molchi ilovasidek edi: yirik sarlavha va oltita bir xil
+   kulrang pilyulya. Endi u yadroning davomi — konsol satri va turkumlangan plitkalar. */
+.greet { width: 100%; max-width: 430px; margin-top: var(--s5); }
 .greet-title {
-  font-size: 24px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2;
-  background: linear-gradient(180deg, #ffffff 24%, #7fb6d8 128%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2;
+  text-align: center; color: var(--text);
 }
+
+/* Aylanib turuvchi misol — buyruq satri: ">" belgisi, matn va o'chib-yonuvchi kursor. */
 .greet-eg {
-  margin-top: var(--s2); min-height: 20px; font-size: var(--t-base); color: var(--muted);
-  opacity: 0; transform: translateY(4px); cursor: pointer;
-  transition: opacity .35s var(--ease), transform .35s var(--ease), color .2s var(--ease);
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  margin-top: var(--s3); padding: 9px var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r2);
+  background: rgba(0,0,0,.28);
+  font-family: var(--mono); font-size: var(--t-sm); color: var(--muted);
+  opacity: 0; transform: translateY(4px);
+  transition: opacity .35s var(--ease), transform .35s var(--ease),
+              border-color .18s var(--ease), background .18s var(--ease);
 }
 .greet-eg.in { opacity: 1; transform: none; }
-.greet-eg:hover, .greet-eg:focus-visible { color: var(--hud); outline: none; }
+.greet-eg .eg-sign { color: var(--hud); font-weight: 700; flex: 0 0 auto; }
+/* Matn o'z enini oladi — kursor aynan uning oxirida turadi, o'ng chekkada emas. */
+.greet-eg .eg-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.greet-eg .eg-caret {
+  flex: 0 0 auto; width: 7px; height: 14px; margin-right: auto;
+  background: var(--hud); opacity: .8; animation: caret 1.1s steps(1) infinite;
+}
+@keyframes caret { 0%, 50% { opacity: .8; } 50.01%, 100% { opacity: 0; } }
+.greet-eg:hover, .greet-eg:focus-visible {
+  border-color: rgba(82,199,245,.45); background: rgba(82,199,245,.06);
+  color: var(--text); outline: none;
+}
 
-/* Tayyor buyruq chiplari — bosilsa o'sha buyruq bajariladi. */
-.eg-chips { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; margin-top: var(--s4); }
+/* Bo'lim sarlavhasi: plitkalarga tuzilma beradi (avval "Boshqa misollar" yolg'iz osilib turardi) */
+.eg-head {
+  display: flex; align-items: center; gap: var(--s2);
+  margin: var(--s4) 0 var(--s2);
+  font-family: var(--mono); font-size: 9px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--faint);
+}
+.eg-head span { flex: 0 0 auto; }
+.eg-head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.eg-more {
+  flex: 0 0 auto; order: 3; width: 22px; height: 22px; border-radius: var(--r1);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--faint);
+  transition: color .15s var(--ease), background .15s var(--ease);
+}
+.eg-more svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.eg-more:hover { color: var(--hud); background: rgba(82,199,245,.1); }
+
+/* Buyruq plitkalari: ikonka + matn. Turkum rangi ikonkada — matn oq qoladi,
+   shunda ro'yxat rang-barang bo'lib ketmaydi. */
+.eg-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .eg-chip {
-  font-size: var(--t-sm); color: var(--muted); background: rgba(15,22,35,.7);
-  border: 1px solid var(--line); border-radius: var(--rf); padding: 7px 14px;
-  cursor: pointer; line-height: 1.2; backdrop-filter: blur(8px);
-  transition: border-color .2s var(--ease), color .2s var(--ease), background .2s var(--ease), transform .12s var(--ease);
+  display: flex; align-items: center; gap: 9px; text-align: left;
+  padding: 8px 10px; min-height: 40px; border-radius: var(--r2);
+  background: rgba(15,22,35,.66); border: 1px solid var(--line);
+  color: var(--text); font-size: var(--t-sm); line-height: 1.3; cursor: pointer;
+  transition: border-color .18s var(--ease), background .18s var(--ease), transform .12s var(--ease);
+}
+.eg-chip .eg-ic {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--hud); background: rgba(82,199,245,.1);
+  box-shadow: 0 0 0 1px rgba(82,199,245,.2) inset;
+}
+.eg-chip .eg-ic svg {
+  width: 14px; height: 14px; fill: none; stroke: currentColor;
+  stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round;
+}
+.eg-chip .eg-tx {
+  flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
 }
 .eg-chip:hover, .eg-chip:focus-visible {
-  border-color: rgba(82,199,245,.5); color: var(--hud);
-  background: rgba(82,199,245,.08); outline: none; transform: translateY(-1px);
+  border-color: rgba(82,199,245,.42); background: rgba(82,199,245,.07);
+  outline: none; transform: translateY(-1px);
 }
-.eg-more {
-  display: inline-block; margin-top: var(--s3); font-size: var(--t-sm); color: var(--faint);
-  background: none; border: none; cursor: pointer; padding: 4px 8px; border-radius: var(--r1);
-}
-.eg-more:hover { color: var(--hud); }
+/* Turkum ranglari — faqat ikonkada, nozik farq bilan */
+.eg-chip[data-kind="xabar"] .eg-ic { color: var(--hear);   background: rgba(63,217,230,.1);  box-shadow: 0 0 0 1px rgba(63,217,230,.2) inset; }
+.eg-chip[data-kind="ekran"] .eg-ic { color: var(--speak);  background: rgba(88,180,255,.1);  box-shadow: 0 0 0 1px rgba(88,180,255,.2) inset; }
+.eg-chip[data-kind="ovoz"]  .eg-ic { color: var(--think);  background: rgba(139,123,240,.1); box-shadow: 0 0 0 1px rgba(139,123,240,.2) inset; }
+.eg-chip[data-kind="vaqt"]  .eg-ic { color: var(--warn);   background: rgba(240,178,101,.1); box-shadow: 0 0 0 1px rgba(240,178,101,.2) inset; }
+.eg-chip[data-kind="tizim"] .eg-ic { color: var(--ok);     background: rgba(70,224,160,.1);  box-shadow: 0 0 0 1px rgba(70,224,160,.2) inset; }
+
 body.in-session .greet, body:has(#captions .line) .greet { display: none; }
 
 /* ---------- Subtitrlar ---------- */
