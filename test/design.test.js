@@ -16,7 +16,9 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'u
 console.log('\ndesign — tizim va ko‘rinadigan xatolar');
 
 t('to‘rtta shkala e’lon qilingan', () => {
-  for (const v of ['--s1', '--s6', '--r1', '--rf', '--t-xs', '--t-xl', '--accent', '--teal']) {
+  // Rang shkalasi 1.14.0 da HUD palitrasiga o'tdi: --accent/--teal o'rniga
+  // --hud (tizim rangi) va holat ranglari (--hear/--think/--speak).
+  for (const v of ['--s1', '--s6', '--r1', '--rf', '--t-xs', '--t-xl', '--hud', '--hear', '--think', '--speak']) {
     assert.ok(css.includes(v + ':'), `${v} yo‘q`);
   }
 });

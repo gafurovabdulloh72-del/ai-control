@@ -34,8 +34,24 @@
       <button id="updateGo" class="small primary">Yangilash</button>
       <button id="updateLater" class="small">Keyin</button>
     </div>
+    <!-- HUD ramkasi: burchaklar, texnik yozuvlar, pastki energiya ufqi.
+         Hech narsani bosib bo'lmaydi — bu faqat "mashina ichidamiz" degan belgi. -->
+    <div id="hud" aria-hidden="true">
+      <span class="hud-cnr tl"></span><span class="hud-cnr tr"></span>
+      <span class="hud-cnr bl"></span><span class="hud-cnr br"></span>
+      <span class="hud-tag lt">AI SUHBAT</span>
+      <span class="hud-tag rt" id="hudState">SOKIN</span>
+      <span class="hud-tag lb" id="hudSys">TIZIM TAYYOR</span>
+      <span class="hud-tag rb" id="hudVer"></span>
+      <i class="hud-horizon"></i>
+    </div>
+
     <div id="orbWrap">
       <div id="orb" class="idle">
+        <div class="hud-arc"></div>
+        <div class="hud-ring hr1"></div>
+        <div class="hud-ring hr2"></div>
+        <div class="hud-ring hr3"></div>
         <div class="ring r1"></div>
         <div class="ring r2"></div>
         <div class="ring r3"></div>

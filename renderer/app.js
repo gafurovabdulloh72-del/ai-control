@@ -87,7 +87,22 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), kind === 'err' ? 6000 : 3500);
   }
   function setStatus(text, hint = '') { $('#status').textContent = text; $('#hint').textContent = hint || ''; }
-  function setOrb(state) { $('#orb').className = state; }
+  // Yadro holati = butun ekranning kayfiyati. Bitta joydan boshqariladi:
+  // yadroning o'zi, <body> dagi st-* sinfi (HUD yozuvi va pastki ufq shunga qaraydi)
+  // va o'ngdagi texnik yozuv — hammasi bir vaqtda o'zgaradi.
+  const ORB_LABEL = {
+    idle: 'SOKIN', connecting: 'ULANMOQDA', listening: 'ESHITYAPTI',
+    thinking: 'O‘YLAYAPTI', speaking: 'GAPIRYAPTI', recording: 'YOZIB OLMOQDA',
+  };
+  let orbState = 'idle';
+  function setOrb(state) {
+    orbState = state;
+    $('#orb').className = state;
+    document.body.classList.remove('st-idle', 'st-connecting', 'st-listening', 'st-thinking', 'st-speaking', 'st-recording');
+    document.body.classList.add('st-' + state);
+    const tag = $('#hudState');
+    if (tag) tag.textContent = ORB_LABEL[state] || state.toUpperCase();
+  }
   // Audio chunks arrive ~10x a second; paint on the screen's schedule, not the audio thread's.
   let pulseRms = 0, pulseQueued = false;
   function orbPulse(rms) {
@@ -98,8 +113,7 @@
       pulseQueued = false;
       const orb = $('#orb'); if (!orb) return;
       const core = orb.querySelector('.core'); if (!core) return;
-      const cls = orb.className;
-      core.style.transform = (cls === 'listening' || cls === 'recording')
+      core.style.transform = (orbState === 'listening' || orbState === 'recording')
         ? `scale(${1 + Math.min(0.35, pulseRms * 4)})` : '';
     });
   }
@@ -1187,11 +1201,19 @@
     const el = $('#ttsActive'); if (!el) return;
     let a; try { a = await api.tts.active(); } catch (_) { return; }
     if (!a.turkishInstalled) {
-      el.className = 'help err';
-      el.innerHTML = `Bu Mac’da turkcha ovoz yo‘q — o‘zbekcha matnni <b>${a.macVoice || 'inglizcha ovoz'}</b> o‘qiyapti. `
-        + `<button id="openVoices" class="small">Ovoz yuklab olish</button> → <b>Turkish → Yelda</b>.`;
-      const b = $('#openVoices');
-      if (b) b.addEventListener('click', () => api.tts.openVoiceSettings());
+      // Xabar va tugma alohida satrda: tugma matn ichida bo'lsa, satr uning
+      // atrofida sinib, o'qib bo'lmaydigan ko'rinishga keladi.
+      el.className = 'notice warn';
+      el.innerHTML = '';
+      const p = document.createElement('p');
+      const who = document.createElement('b'); who.textContent = a.macVoice || 'inglizcha ovoz';
+      const yelda = document.createElement('b'); yelda.textContent = 'Turkish → Yelda';
+      p.append('Bu Mac’da turkcha ovoz yo‘q — o‘zbekcha matnni ', who, ' o‘qiyapti. ',
+               'Tabiiy o‘zbekcha talaffuz uchun ', yelda, ' ovozini yuklang.');
+      const b = document.createElement('button');
+      b.className = 'small'; b.type = 'button'; b.textContent = 'Ovoz yuklab olish';
+      b.addEventListener('click', () => api.tts.openVoiceSettings());
+      el.append(p, b);
     } else {
       el.className = 'help';
       el.textContent = `Mac ovozi: ${a.macVoice} (${a.macLang})`;
@@ -1712,7 +1734,10 @@
       setStatus('Boshlash uchun tugmani bosing.');
     }
     // Windows’da svetofor tugmalari yo‘q — sarlavha chap bo‘sh joyi kerak emas (CSS [data-platform]).
-    api.app.info().then(i => { document.documentElement.dataset.platform = i.platform; }).catch(() => {});
+    api.app.info().then(i => {
+      document.documentElement.dataset.platform = i.platform;
+      const v = $('#hudVer'); if (v) v.textContent = 'V' + i.version;   // HUD burchagidagi versiya
+    }).catch(() => {});
     renderGreeting();
     startExamples();
     if (settings.wakeWord) startWakeListener();   // "Hey Suhbat" — yoqilgan bo'lsa idle’da tinglaydi
