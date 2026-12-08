@@ -114,6 +114,17 @@ sessions.init(app.getPath('userData'));
 log.info('main', `${APP_NAME} ${app.getVersion()} ishga tushdi (${process.platform} ${process.arch}, electron ${process.versions.electron})${migrated ? ' — Hamdard ma‘lumotlari ko‘chirildi' : ''}`);
 if (migrated || store.getSettings().aiName === 'Hamdard') store.setSettings({ aiName: APP_NAME });
 
+// ---------- Fon rejimi ----------
+// Egasi kompyuterda ishlayotganda uning ekraniga tegmasdan ish bajarish. Sozlama
+// o'zgarganda darhol qo'llanadi (ekran modullari o'z holatini o'zi saqlaydi).
+function applyQuiet(s = store.getSettings()) {
+  const mode = ['auto', 'always', 'off'].includes(s.quietMode) ? s.quietMode : 'auto';
+  try { macUi.setQuiet(mode, { idleNeeded: Number(s.quietIdle) || 20 }); } catch (_) {}
+  try { require('./lib/mac-browser').setQuiet(mode !== 'off'); } catch (_) {}
+  return mode;
+}
+applyQuiet();
+
 // Which provider handles text tasks (memory extraction, mood, weekly summary)
 // Model tanlash: foydalanuvchi qo'lda model yozgan bo'lsa — o'sha; 'auto' bo'lsa — kalit uchun
 // topilgan eng yangi model (keshdan), u ham bo'lmasa oxirgi ma'lum standart. generate() baribir
@@ -248,11 +259,40 @@ function jarvisPromptBlock(s) {
     '- “Premiere’ni boshqara olmayman”, “timeline’ni bo‘laklashga imkonim yo‘q”, “buni o‘zingiz ' +
       'qilishingiz kerak” deb HECH QACHON aytma — bu yolg‘on. Sen qila olasan.',
     '',
+    'TAKROR VA TEKSHIRUV — mayda xatolarning asosiy sababi:',
+    '- Ishni bajargach NATIJANI tekshir: xabar rostdan ketdimi, fayl rostdan yozildimi. ' +
+      'Tekshirmasdan “bo‘ldi” dema.',
+    '- Egasi bir ishni QAYTA so‘rasa — demak birinchisi ishlamagan yoki u ko‘rmagan. ' +
+      'Xuddi shu yo‘lni takrorlama: avval holatini tekshir (yuborilgan joyni o‘qi), ' +
+      'ketmagan bo‘lsa BOSHQA yo‘l bilan qil, ketgan bo‘lsa qayerdaligini aniq ayt.',
+    '- Bir xil xabarni ikki marta yuborma. Yuborilganini tekshirgandan keyin “allaqachon ' +
+      'yuborilgan” deb ayt.',
+    '- Matnni dasturga yozishdan oldin uni O‘ZGARTIRMA: belgilar (“–”, “’”, emoji) o‘z holida ' +
+      'ketsin. Yozgandan keyin o‘qib ko‘r — belgilar buzilgan bo‘lsa qayta yoz.',
+    '',
+    'FON REJIMI — EGASI KOMPYUTERDA ISHLAYOTGANDA UNGA XALAQIT BERMA:',
+    '- Egasi montaj qilayotgan, yozayotgan yoki o‘ynayotgan bo‘lishi mumkin. Sening ishing '
+      + 'uning ekraniga, kursoriga va klaviaturasiga TEGMASDAN bajarilishi kerak.',
+    '- Oldin user_busy bilan so‘ra: egasi tegayaptimi yo‘qmi. Band bo‘lsa faqat fon yo‘llari.',
+    '- FON YO‘LI (shuni ishlat): focus_app (dastur FONDA ochiladi, oldinga chiqmaydi) → '
+      + 'read_window app bilan (fonda turgan oyna ichi o‘qiladi) → click element+app bilan '
+      + '(tugma nomi bo‘yicha, kursor qimirlamaydi) → type_text app bilan (matn to‘g‘ridan-to‘g‘ri '
+      + 'maydonga yoziladi) → press_keys app bilan (tugma aynan o‘sha dasturga boradi).',
+    '- `app` ni HAR DOIM ber. `app`siz type_text va press_keys OLDINDAGI dasturga tushadi — '
+      + 'ya’ni egasining ishiga. Bu eng katta xato.',
+    '- see_screen ni ham `app` bilan ol: faqat o‘sha oyna rasmga tushadi, egasining qolgan ishi emas.',
+    '- Koordinata bilan bosish (x,y) — ENG OXIRGI chora: u kursorni egasining qo‘lidan tortib oladi. '
+      + 'Avval read_window bilan tugmaning NOMINI top.',
+    '- Dastur oldinga chiqishi SHART bo‘lsa (egasi ko‘rishi kerak) — focus_app bring_front: true; '
+      + 'u egasi tegmayotgan bo‘lsagina ishlaydi va oldingi dasturni joyiga qaytaradi.',
+    '- Fon yo‘li ishlamay qolsa yolg‘on aytma: nimani qila olmaganingni va nega (egasi band) ayt.',
+    '',
     'EKRAN — har qanday dasturni odam ishlatgandek ishlat:',
     '- Dastur dictionary’si bo‘lmasa ham (Telegram, brauzer, Figma, Premiere — nima bo‘lsa) ' +
       'quyidagi yo‘l bilan hammasini qila olasan.',
-    '- Tartib: focus_app (dasturni oldinga chiqar) → read_window yoki see_screen (nima turganini bil) ' +
-      '→ click / press_keys / type_text (ishni qil) → read_text_on_screen (natijani o‘qi).',
+    '- Tartib: focus_app (dasturni FONDA tayyorla) → read_window app bilan yoki see_screen app bilan ' +
+      '(nima turganini bil) → click element+app / press_keys app / type_text app (ishni qil) → ' +
+      'read_text_on_screen app bilan (natijani o‘qi).',
     '- read_window matn bilan koordinata beradi — bu eng ishonchli yo‘l, avval shuni sina. ' +
       'Dastur ichini ko‘rsatmasa, see_screen bilan rasmga qarab koordinata bilan bos.',
     '- Oyna ochilishini kutish kerak bo‘lsa wait ishlat. Bosgandan keyin natijani tekshirmasdan ' +
@@ -261,7 +301,7 @@ function jarvisPromptBlock(s) {
       'read_text_on_screen ishlat — u ekran rasmidan o‘qiydi, har qanday dasturda ishlaydi. ' +
       'Biror chatni yoki qatorni bosish kerak bo‘lsa find_on_screen bilan koordinatasini ol, ' +
       'keyin click’ga x,y ni ber.',
-    '- Misol — “Telegramda falonchi nima deganini top”: focus_app "Telegram" → ' +
+    '- Misol — “Telegramda falonchi nima deganini top”: focus_app "Telegram" (fonda) → ' +
       'find_on_screen (ism) → click (chiqqan x,y) → read_text_on_screen → o‘qiganini ayt. ' +
       'Chat ro‘yxatda ko‘rinmasa: press_keys "cmd+f" → type_text (ism) → press_keys "enter".',
     '- Xat yuborish — chatni ochish ishning yarmi, oxirigacha bor: ' +
@@ -709,6 +749,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if (before.launchAtLogin !== after.launchAtLogin) applyLoginItem();
   if (before.globalHotkey !== after.globalHotkey) applyHotkey();
   if (before.reminderEnabled !== after.reminderEnabled || before.reminderTime !== after.reminderTime) refreshTray();
+  if (before.quietMode !== after.quietMode || before.quietIdle !== after.quietIdle) applyQuiet(after);
   // Kalit o'zgargan bo'lsa yoki model 'auto'ga qaytarilgan bo'lsa — eng yaxshi modelni qayta topamiz.
   if (before.apiKey !== after.apiKey || before.textModel !== after.textModel
     || before.liteModel !== after.liteModel || before.liveModel !== after.liveModel) {

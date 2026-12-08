@@ -1,7 +1,7 @@
 {
   "name": "ai-suhbat",
   "productName": "AI Suhbat",
-  "version": "1.14.4",
+  "version": "1.15.0",
   "description": "AI Suhbat — ovozli suhbatdosh AI (o'zbekcha va inglizcha), xotirali, o'yinli. Gemini, OpenAI, Claude. Kompyuterni ko'radi va dasturlarni odam kabi ishlatadi.",
   "main": "main.js",
   "author": "Abdulloh G'afurov",

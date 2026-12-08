@@ -1614,6 +1614,7 @@
     const st = await api.jarvis.status();
     $('#jEnabled').checked = !!st.enabled;
     $('#jAutonomy').value = st.autonomy || 'full';
+    if ($('#jQuiet')) $('#jQuiet').value = (settings && settings.quietMode) || 'auto';
     const banner = $('#jBanner');
     if (banner) {
       banner.className = 'jarvis-banner ' + (st.enabled ? 'on' : 'off');
@@ -1734,6 +1735,10 @@
     renderJarvis();
   });
   $('#jAutonomy').addEventListener('change', async () => { settings = await api.settings.set({ jarvisAutonomy: $('#jAutonomy').value }); });
+  if ($('#jQuiet')) $('#jQuiet').addEventListener('change', async () => {
+    settings = await api.settings.set({ quietMode: $('#jQuiet').value });
+    toast($('#jQuiet').value === 'off' ? 'Kerak bo‘lsa dastur oldinga chiqadi' : 'Fon rejimi — ekraningizga tegmayman', 'ok');
+  });
   $('#jScan').addEventListener('click', async () => {
     $('#jScan').disabled = true; $('#jCancelScan').classList.remove('hidden');
     $('#jProgress').textContent = 'Skanerlanmoqda…';
@@ -1784,6 +1789,7 @@
   });
 
   const TOOL_LABEL = {
+    user_busy: 'Xalaqit bermayapmanmi, tekshiryapman',
     search_files: 'fayl qidiryapti', recent_files: 'oxirgi fayllarni ko‘ryapti', list_folder: 'papkani ochyapti',
     read_text_file: 'faylni o‘qiyapti', list_projects: 'loyihalarni ko‘ryapti', list_apps: 'dasturlarni ko‘ryapti',
     whats_open: 'nima ochiqligini qarayapti', front_document: 'oldingi oynani qarayapti',
