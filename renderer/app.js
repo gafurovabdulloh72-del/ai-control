@@ -1366,17 +1366,21 @@
     ovoz:    '<svg viewBox="0 0 16 16"><path d="M3 6.5v3M6 4v8M9 5.5v5M12.5 7v2"/></svg>',
     vaqt:    '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>',
     tizim:   '<svg viewBox="0 0 16 16"><path d="M4.5 4.5h7v7h-7zM6.6 2v2.5M9.4 2v2.5M6.6 11.5V14M9.4 11.5V14M2 6.6h2.5M2 9.4h2.5M11.5 6.6H14M11.5 9.4H14"/></svg>',
+    matn:    '<svg viewBox="0 0 16 16"><path d="M3.5 2.5h9v11h-9zM5.8 5.5h4.4M5.8 8h4.4M5.8 10.5h2.6"/></svg>',
     veb:     '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M2.3 8h11.4M8 2.2c3 3.2 3 8.4 0 11.6-3-3.2-3-8.4 0-11.6"/></svg>',
   };
-  // Buyruq matnidan turkum: lug‘at emas, shunchaki ko‘rinish uchun yetarli ishora.
+  // Buyruq matnidan turkum. Tartib muhim: yuqoridagi qoida g'olib chiqadi, shuning
+  // uchun aniqroq ishoralar oldinda turadi (masalan "YouTube'da ... qidir" — veb,
+  // garchi ichida "montaj" bo'lsa ham).
   const CMD_RE = [
-    [/yoz|xabar|telegram|whatsapp|gmail|xat|pochta|jo['‘’]nat|yubor/i, 'xabar'],
-    [/ekran|surat|skrinshot|rasmga/i,                                   'ekran'],
-    [/ovoz|musiqa|montaj|video|premiere|karnay|balandlat|pasaytir/i,    'ovoz'],
-    [/fayl|papka|hujjat|tartibla|topshir|saqla|qidir.*fayl/i,           'fayl'],
-    [/eslatma|reja|kalendar|uchrashuv|soat|erta(ga)?|kun(im|lik)/i,     'vaqt'],
-    [/batareya|xotira|wi-?fi|holat|tizim|quvvat|disk/i,                 'tizim'],
-    [/sayt|brauzer|google|internet|youtube|qidir/i,                     'veb'],
+    [/yoz|xabar|telegram|whatsapp|vatsap|gmail|xat\b|pochta|jo['‘’]nat|yubor|javob\s+(yoz|ber)|qo['‘’]ng['‘’]iroq|raqam/i, 'xabar'],
+    [/ekran|skrinshot|surat|rasm|yorqinlik/i,                                             'ekran'],
+    [/eslatma|reja|kalendar|uchrashuv|taqvim|soat\s*\d|erta(ga)?\b|bugun(gi)?\b|kunlik/i, 'vaqt'],
+    [/batareya|xotira|wi-?fi|quvvat|disk|protsessor|tizim\s+holat|kompyuterim\s+holat/i,  'tizim'],
+    [/youtube|yutub|sayt|brauzer|google|internet|ob-?havo|kurs|narx|yangilik|qidir(ib)?\s+(top|ber)?/i, 'veb'],
+    [/montaj|premiere|after\s*effects|timeline|video|klip|kadr|kesib|kes\b|musiqa|ovoz|karnay|balandlat|pasaytir/i, 'ovoz'],
+    [/fayl|papka|hujjat|tartibla|saqla|nusxa|zip|arxiv|yuklanmalar|downloads|o['‘’]chir(ib)?\s+tashla/i, 'fayl'],
+    [/tarjima|matn|so['‘’]z|yozuvni|hujjat\s+yoz|xulosa|qisqartir/i,                       'matn'],
   ];
   function cmdKind(t) {
     for (const [re, k] of CMD_RE) if (re.test(t)) return k;

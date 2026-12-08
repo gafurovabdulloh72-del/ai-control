@@ -41,8 +41,6 @@
       <span class="hud-cnr bl"></span><span class="hud-cnr br"></span>
       <span class="hud-tag lt">AI SUHBAT</span>
       <span class="hud-tag rt" id="hudState">SOKIN</span>
-      <span class="hud-tag lb" id="hudSys">TIZIM TAYYOR</span>
-      <span class="hud-tag rb" id="hudVer"></span>
       <i class="hud-horizon"></i>
     </div>
 
@@ -90,7 +88,13 @@
         <span id="micInfo" class="mic-info"></span>
       </div>
       <button id="btnCall" class="big primary">Suhbatni boshlash</button>
-      <div id="usageLine" class="usage-line"></div>
+      <!-- Pastki ko'rsatkich satri. Ilgari bu yozuvlar mutlaq joylashgan edi va
+           kontent uzaysa tugma ustiga chiqib ketardi — endi haqiqiy qator. -->
+      <div class="hud-foot">
+        <span id="hudSys">TIZIM TAYYOR</span>
+        <span id="usageLine" class="usage-line"></span>
+        <span id="hudVer"></span>
+      </div>
     </div>
   </main>
 

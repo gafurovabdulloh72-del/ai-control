@@ -129,16 +129,14 @@ input[type=checkbox]:checked::after {
 }
 .hud-cnr.tl { top: 12px;    left: 14px;  border-right: 0; border-bottom: 0; }
 .hud-cnr.tr { top: 12px;    right: 14px; border-left: 0;  border-bottom: 0; }
-.hud-cnr.bl { bottom: 12px; left: 14px;  border-right: 0; border-top: 0; }
-.hud-cnr.br { bottom: 12px; right: 14px; border-left: 0;  border-top: 0; }
+.hud-cnr.bl { bottom: 4px; left: 14px;  border-right: 0; border-top: 0; }
+.hud-cnr.br { bottom: 4px; right: 14px; border-left: 0;  border-top: 0; }
 .hud-tag {
   position: absolute; font-family: var(--mono); font-size: 9px; letter-spacing: .18em;
   text-transform: uppercase; color: rgba(125,139,165,.5); white-space: nowrap;
 }
 .hud-tag.lt { top: 15px;    left: 38px; }
 .hud-tag.rt { top: 15px;    right: 38px; color: rgba(82,199,245,.55); }
-.hud-tag.lb { bottom: 15px; left: 38px; }
-.hud-tag.rb { bottom: 15px; right: 38px; }
 /* Holat yozuvi yadro bilan bir xil rangda yonadi. */
 body.st-listening .hud-tag.rt { color: rgba(63,217,230,.85); }
 body.st-thinking  .hud-tag.rt { color: rgba(139,123,240,.85); }
@@ -178,10 +176,10 @@ body.st-recording .hud-horizon { background: radial-gradient(closest-side, rgba(
    ========================================================================== */
 #main {
   height: calc(100% - 52px); display: flex; flex-direction: column; align-items: center;
-  padding: 0 var(--s5) var(--s5); position: relative;
+  padding: 0 var(--s5) var(--s4); position: relative;
 }
 #orbWrap {
-  flex: 1 1 auto; min-height: 170px; display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 110px; display: flex; flex-direction: column;
   align-items: center; justify-content: flex-end; position: relative; z-index: 2;
 }
 body:has(#captions.hidden) #orbWrap { justify-content: center; }
@@ -194,7 +192,8 @@ body:has(#captions.hidden) #orbWrap { justify-content: center; }
      .ring     — ovozga javob beruvchi to'lqinlar (JS bulardan foydalanadi)
      .core     — markaz: "yoy reaktori"                                        */
 #orb {
-  position: relative; width: 208px; height: 208px;
+  /* Bo'yi derazaga moslashadi: ikki qatorli plitkalar bilan ham hech narsa chiqib ketmaydi. */
+  position: relative; width: clamp(126px, 21vh, 208px); height: clamp(126px, 21vh, 208px);
   display: flex; align-items: center; justify-content: center;
 }
 /* Atrofdagi nur maydoni — qorong'i deraza bo'sh ko'rinmasin. */
@@ -360,7 +359,7 @@ body:has(#captions .line) #status { margin-top: var(--s2); font-size: var(--t-ba
 /* ---------- Salomlashuv va tayyor buyruqlar ----------
    Avval bu joy oddiy iste'molchi ilovasidek edi: yirik sarlavha va oltita bir xil
    kulrang pilyulya. Endi u yadroning davomi — konsol satri va turkumlangan plitkalar. */
-.greet { width: 100%; max-width: 430px; margin-top: var(--s5); }
+.greet { width: 100%; max-width: 430px; margin-top: var(--s4); }
 .greet-title {
   font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2;
   text-align: center; color: var(--text);
@@ -441,6 +440,8 @@ body:has(#captions .line) #status { margin-top: var(--s2); font-size: var(--t-ba
 .eg-chip[data-kind="ekran"] .eg-ic { color: var(--speak);  background: rgba(88,180,255,.1);  box-shadow: 0 0 0 1px rgba(88,180,255,.2) inset; }
 .eg-chip[data-kind="ovoz"]  .eg-ic { color: var(--think);  background: rgba(139,123,240,.1); box-shadow: 0 0 0 1px rgba(139,123,240,.2) inset; }
 .eg-chip[data-kind="vaqt"]  .eg-ic { color: var(--warn);   background: rgba(240,178,101,.1); box-shadow: 0 0 0 1px rgba(240,178,101,.2) inset; }
+.eg-chip[data-kind="matn"]  .eg-ic { color: #9fb4d0;      background: rgba(159,180,208,.1); box-shadow: 0 0 0 1px rgba(159,180,208,.2) inset; }
+.eg-chip[data-kind="veb"]   .eg-ic { color: var(--hud);   background: rgba(82,199,245,.1);  box-shadow: 0 0 0 1px rgba(82,199,245,.2) inset; }
 .eg-chip[data-kind="tizim"] .eg-ic { color: var(--ok);     background: rgba(70,224,160,.1);  box-shadow: 0 0 0 1px rgba(70,224,160,.2) inset; }
 
 body.in-session .greet, body:has(#captions .line) .greet { display: none; }
@@ -455,6 +456,9 @@ body.in-session .greet, body:has(#captions .line) .greet { display: none; }
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 14px), transparent);
 }
 #captions:empty, #captions:not(:has(.line)) { flex: 1 1 auto; margin: 0; min-height: 0; padding: 0; }
+/* Suhbat boshlanmaguncha bo'sh subtitr maydoni bo'y talashmaydi: pastdagi joy
+   tayyor buyruqlarga kerak, aks holda sarf satri ekrandan chiqib ketadi. */
+body:not(.in-session) #captions:not(:has(.line)) { flex: 0 0 auto; }
 /* Suhbat pastga yopishsin: bo'shliq tepada qolsin, so'nggi gap boshqaruv yonida
    tursin. (justify-content: flex-end o'rniga — u yuqoriga aylantirganda kesadi.) */
 #captions > .line:first-child { margin-top: auto; }
@@ -561,8 +565,16 @@ body.in-session .greet, body:has(#captions .line) .greet { display: none; }
 #btnCall.big.danger:hover { background: rgba(255,90,106,.2); border-color: rgba(255,90,106,.65); }
 #btnStopTask { align-self: center; margin-top: var(--s2); }
 
-.usage-line { font-size: var(--t-sm); color: var(--faint); min-height: 16px; text-align: center; }
-.usage-line:empty { display: none; }
+/* Ko'rsatkich satri: chapda tizim holati, o'rtada sarf, o'ngda versiya.
+   Haqiqiy qator bo'lgani uchun hech qachon tugma ustiga chiqmaydi. */
+.hud-foot {
+  width: 100%; display: flex; align-items: center; gap: var(--s3);
+  font-family: var(--mono); font-size: 9px; letter-spacing: .14em;
+  text-transform: uppercase; color: rgba(85,99,124,.75); min-height: 14px;
+}
+.hud-foot #hudSys, .hud-foot #hudVer { flex: 0 0 auto; }
+.hud-foot .usage-line { flex: 1; min-width: 0; }
+.usage-line { font-size: 9px; color: var(--faint); text-align: center; }
 .usage-line.warn { color: var(--warn); }
 .usage-line.full { color: var(--danger); }
 
