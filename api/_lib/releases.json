@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.21",
-    "url": "/downloads/AI-Suhbat-1.13.21.pkg",
-    "notes": "Ruscha/kirill buyruqlar lokal tanaladi (ovoz, ochish, yopish)"
+    "version": "1.13.22",
+    "url": "/downloads/AI-Suhbat-1.13.22.pkg",
+    "notes": "Bosh ekran chiplari tuzatildi + takrorlash + niyat normalizatsiyasi"
   },
   "win": null
 }

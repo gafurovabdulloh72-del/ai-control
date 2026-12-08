@@ -1322,11 +1322,25 @@
   }
 
   // Buyruqni ishga tushir: suhbat ochiq bo‘lsa yuboradi, bo‘lmasa avval boshlaydi.
+  // sendTypedText — async va seans tayyor bo‘lmasa `false` qaytaradi (ulanyapti/band), shuning uchun
+  // natijani KUTIB tekshiramiz va bir necha marta qayta urinamiz; umuman boshlanmasa — sabab aytiladi.
   async function runCommand(text) {
     const t = String(text || '').trim(); if (!t) return;
-    if (!session) { try { await startSession(); } catch (_) {} }
-    const send = () => { if (session && typeof session.sendTypedText === 'function') return session.sendTypedText(t); return false; };
-    if (!send()) setTimeout(send, 450);   // sessiya hali band bo‘lsa, bir oz kutib qayta urin
+    if (!session) {
+      try { await startSession(); } catch (_) {}
+      // startSession kirish/kalit bo‘lmasa welcome ko‘rsatib qaytadi — seans ochilmaydi.
+      if (!session) { toast('Buyruqni bajarish uchun avval kiring yoki o‘z kalitingizni kiriting', 'err'); return; }
+    }
+    const trySend = async () => {
+      if (session && typeof session.sendTypedText === 'function') { try { return await session.sendTypedText(t); } catch (_) { return false; } }
+      return false;
+    };
+    for (let i = 0; i < 6; i++) {               // ~6×0.4s: seans ulanib/bo‘shaguncha kutamiz
+      if (await trySend()) return;
+      if (!session) { toast('Suhbat yopildi — buyruq yuborilmadi', 'err'); return; }
+      await new Promise(r => setTimeout(r, 400));
+    }
+    toast('Buyruqni hozir yuborib bo‘lmadi — suhbat band. Biroz kutib qayta bosing.', 'err');
   }
   (function wireExamples() {
     const eg = $('#greetEg');

@@ -26,6 +26,20 @@ t('“claude code bo‘limiga kirib ai control chatiga kirib ber” — Claude �
   assert.ok(h.notes.some(n => /Telegram/.test(n)));
 });
 
+t('“takrorla / yana shu” — xotiradan oxirgi buyruqni oladi', () => {
+  const A = [{ name: 'Telegram', path: '/Applications/Telegram.app' }];
+  const commands = [{ id: 1, said: 'telegramni och', goal: 'Telegramni ochish', app: 'Telegram', at: Date.now() }];
+  for (const say of ['takrorla', 'yana shu', "o'shani qaytar", 'yana']) {
+    const h = u.localHints(say, { apps: A, commands });
+    assert.ok(h.repeat && /Telegram/.test(h.repeat.goal), say + ' → ' + JSON.stringify(h.repeat));
+    assert.strictEqual(h.app, 'Telegram');
+  }
+  // Uzun gap ichidagi “yana” — takror emas
+  assert.ok(!u.localHints('yana bitta chat och', { apps: A, commands }).repeat);
+  // Xotira bo‘sh bo‘lsa — xato bermaydi
+  assert.ok(!u.localHints('takrorla', { apps: A, commands: [] }).repeat);
+});
+
 t('“Sanjarga yoz” — dastur aytilmasa, fakt/odatiy messenjerga bog‘lanadi', () => {
   const A = [{ name: 'Telegram', path: '/Applications/Telegram.app' }, { name: 'WhatsApp', path: '/Applications/WhatsApp.app' }];
   // Fakt Telegram deydi — WhatsApp ochiq bo‘lsa ham Telegram tanlanadi
