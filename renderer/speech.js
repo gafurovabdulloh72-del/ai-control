@@ -122,11 +122,24 @@
         this.noise = r < this.noise ? this.noise * 0.8 + r * 0.2 : this.noise * 0.97 + r * 0.03;
       }
 
+      let forceOpen = false;
       if (!this.speaking) {
         // "Sal yetmadi": shakli ovoz, lekin balandligi chegaradan pastroq. Odam gapiryapti,
         // biz eshitmayapmiz — shunday kadrlar yig'ilsa chegarani o'zi pasaytiradi.
-        if (!voiced && this.voiceShaped(f) && rms > this.thresh() * 0.35) {
-          if (++this.near >= 8) this._sens(0.75, 'past ovoz eshitilmay qoldi');
+        // `rms > noise * 1.3` sharti muhim: 45 s xavfsizlik kesimidan keyin xonaning
+        // o'zi shu darajada o'rganilgan bo'ladi — o'sha tovush gate'ni qayta ochmasin.
+        if (!voiced && this.voiceShaped(f) && rms > this.thresh() * 0.35 && rms > this.noise * 1.3) {
+          if (++this.near >= 6) {
+            this._sens(0.7, 'past ovoz eshitilmay qoldi');
+            // 1.16.5 — chegarani pasaytirish KELGUSI gap uchun foyda qiladi, bu gap esa
+            // shu payt ketyapti. 600 ms davomida shakli ovoz keldi: odam ALLAQACHON
+            // gapiryapti. Kutmaymiz — gate'ni shu yerda ochamiz, aks holda butun gap
+            // ("Meni eshityapsanmi?") serverga umuman bormaydi. Dvigateldagi 800 ms
+            // zaxira tufayli gapning boshi ham yo'qolmaydi.
+            // Qattiq/mashina rejimida (allowSoft: false) bu yo'l yopiq — u yerda past
+            // ovoz ko'pincha radio yoki yondagi odam bo'ladi.
+            if (this.allowSoft) forceOpen = true;
+          }
         } else if (!voiced && this.near > 0) {
           // Jim kadr — hisob so'niydi: bitta-yarim kadr emas, GAP (ketma-ket kadrlar)
           // sezgirlikni o'zgartirsin.
@@ -141,6 +154,10 @@
           this.near = 0;
           this.speechMs = this.voicedRun * ms; this.quietMs = 0;
           this.speechRms = rms * this.voicedRun; this.speechFrames = this.voicedRun;
+        } else if (forceOpen) {
+          this.speaking = true; started = true;
+          this.speechMs = ms; this.quietMs = 0;
+          this.speechRms = rms; this.speechFrames = 1;
         }
       } else {
         this.speechMs += ms;

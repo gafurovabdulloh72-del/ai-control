@@ -198,6 +198,12 @@
       // tugashi bilan tartibi bilan yuboriladi.
       this.preRoll = [];
       this.PRE_MAX = 100;          // ~10 s; undan oshsa eng yangilari qoladi
+      // GAPNING BOSHI (1.16.5). Gate ochilgunicha (2 kadr = 200 ms + chegaradan o'tish)
+      // o'tgan kadrlar ilgari JIMLIK bo'lib ketardi, shuning uchun Gemini "Telegramga kir"
+      // o'rniga "ga kir" eshitardi. Endi jim kadr darhol ketmaydi — LOOK_MAX kadr navbatda
+      // kutadi; shu vaqt ichida gate ochilsa, ular ASL ovoz bo'lib, tartibi bilan ketadi.
+      this.look = [];
+      this.LOOK_MAX = 8;           // 800 ms — bitta so'zning boshi bemalol sig'adi
       this.preText = [];           // ulanishdan oldin yozilgan/bosilgan buyruqlar
       // Mikrofon past bo'lsa kadrlarni jo'natishdan oldin kuchaytiramiz.
       this.gain = new AutoGain();
@@ -473,16 +479,29 @@
         if (this.preRoll.length > this.PRE_MAX) this.preRoll.shift();
         return;
       }
-      let buf = pcmBuffer;
-      if (!speaking) {
-        if (!this.silence || this.silence.byteLength !== pcmBuffer.byteLength) this.silence = new ArrayBuffer(pcmBuffer.byteLength);
-        buf = this.silence;
-        this.gain.reset();
-      } else {
-        try { buf = this.gain.frame(buf); } catch (_) {}
+      if (speaking) {
+        // Gate endi ochildi — navbatda turgan kadrlar aynan gapning BIRINCHI so'zi.
+        if (this.look.length) {
+          const held = this.look; this.look = [];
+          for (const b of held) this._emit(this._amp(b));
+        }
+        this._emit(this._amp(pcmBuffer));
+        return;
       }
+      // Jim kadr: darhol jimlik bo'lib ketmaydi, avval navbatda kutadi.
+      this.gain.reset();
+      this.look.push(pcmBuffer);
+      while (this.look.length > this.LOOK_MAX) this._emitSilence(this.look.shift());
+    }
+    _amp(buf) { try { return this.gain.frame(buf); } catch (_) { return buf; } }
+    _emit(buf) {
       this.sentFrames++;
       this.send({ realtimeInput: { audio: { data: b64FromBuffer(buf), mimeType: 'audio/pcm;rate=16000' } } });
+    }
+    /** Shovqin serverga jimlik bo'lib ketadi (gate tashqarisidagi kadr). */
+    _emitSilence(like) {
+      if (!this.silence || this.silence.byteLength !== like.byteLength) this.silence = new ArrayBuffer(like.byteLength);
+      this._emit(this.silence);
     }
     /**
      * Live umuman ulanmadi va zaxira dvigatelga o'tilyapti — ulanishdan oldin aytilgan gap
@@ -538,7 +557,7 @@
     }
     close() {
       this.active = false; this.closing = true;
-      this.preRoll = []; this.preText = [];
+      this.preRoll = []; this.preText = []; this.look = [];
       this.ttsGen++; this.ttsQueue = [];
       this.flushUser();
       if (this.pendingAi) this.pushAi(this.pendingAi);

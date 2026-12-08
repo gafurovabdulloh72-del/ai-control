@@ -299,6 +299,38 @@ console.log('\n1.16.2: gate o‘zini sozlaydi');
   check('...lekin 1 dan oshmaydi', n.sens <= 1);
 }
 
+
+// ---------- 1.16.5 — past ovozli gap butunlay yo'qolmasin ----------
+// Egasining videosi (IMG_5709): «Meni eshityapsanmi?» — ekranda hech narsa chiqmadi,
+// «Telegramga kir» esa «ga kir» bo'lib tushdi. Gate chegaradan sal past ovozni 8 kadr
+// kuzatib, faqat SEZGIRLIKNI pasaytirardi — o'sha gapning o'zi esa o'tib ketardi.
+console.log('\n1.16.5: eshitilmagan past gap');
+{
+  const cold = (o) => { const x = new SpeechGate(o); for (let i = 0; i < 16; i++) x.push({ rms: 0.0004, band: 0.2, zcr: 9000 }); return x; };
+  // Chegaradan past, lekin xonadan ancha baland, shakli — ovoz.
+  const past = { rms: 0.0072, band: 0.5, zcr: 1400 };
+  let g = cold();
+  check('bunday kadr "hard" emas', !g.looksVoiced(past));
+  const ev = [];
+  for (let i = 0; i < 8; i++) ev.push(g.push(past));
+  const ochildi = ev.findIndex(e => e.started);
+  check('past gap baribir eshitiladi (gate ochiladi)', ochildi >= 0, 'ochilmadi');
+  check('...700 ms ichida ochiladi', ochildi >= 0 && ochildi <= 6, 'kadr=' + ochildi);
+  check('...sezgirlik ham pasayadi (keyingi gap oson o‘tadi)', g.sens < 1, 'sens=' + g.sens);
+
+  // Qattiq / mashina rejimida bu yo'l yopiq: u yerda past ovoz = radio, yondagi odam.
+  g = cold({ minLoud: 0.022, noiseMult: 3.6, allowSoft: false, autoSens: false });
+  for (let i = 0; i < 20; i++) g.push(past);
+  check('qattiq rejimda majburiy ochilish yo‘q', !g.speaking);
+
+  // Xonaning o'z shovqini (tagi bilan bir xil daraja) ochmaydi.
+  g = new SpeechGate();
+  for (let i = 0; i < 200; i++) g.push({ rms: 0.012, band: 0.5, zcr: 1400 });
+  const tinch = [];
+  for (let i = 0; i < 30; i++) tinch.push(g.push({ rms: 0.012, band: 0.5, zcr: 1400 }));
+  check('o‘rganilgan xona shovqini gate’ni qayta ochmaydi', !tinch.some(e => e.started), 'noise=' + g.noise.toFixed(4));
+}
+
 console.log('\n1.16.2: modelga ketadigan yozuv kuchaytiriladi');
 {
   const { boostPcm16, gainFor, AutoGain, FOREIGN_SCRIPT } = require('../renderer/engines.js');

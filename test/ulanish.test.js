@@ -183,5 +183,81 @@ t('mikrofon qayta yoqilsa iliqlanish qaytadan boshlanadi', () => {
   assert.ok(g.warm > 0, 'warmUp ishlamadi');
 });
 
+
+// ---------------------------------------------------------------------------
+// GAPNING BOSHI (1.16.5)
+//
+// Egasining videosi (IMG_5709, v1.16.4): «Telegramga kir» dedi — ekranda transkript
+// «ga kir» bo'lib chiqdi. Ya'ni gapning birinchi so'zi serverga umuman bormagan.
+// Sabab: gate ochilgunicha (2 kadr onset + chegara) o'tgan kadrlar `sendAudio` da
+// JIMLIKKA almashtirilardi. Endi ular navbatda kutadi va gate ochilsa asl ovoz
+// bo'lib yuboriladi.
+// ---------------------------------------------------------------------------
+console.log('\nulanish — gapning birinchi so‘zi');
+
+const ready = () => { const r = newSession(); r.s.handleMessage({ setupComplete: {} }); r.sent.length = 0; return r; };
+const payload = (m) => Buffer.from(m.realtimeInput.audio.data, 'base64');
+const loud = (m) => payload(m).some(b => b !== 0);
+
+t('jim kadr darhol ketmaydi — navbatda kutadi', () => {
+  const { s, sent } = ready();
+  for (let i = 0; i < 5; i++) s.sendAudio(frame(0.02), false);
+  assert.strictEqual(audioFrames(sent).length, 0, 'jim kadr darrov yuborib yuborildi');
+  assert.strictEqual(s.look.length, 5, 'navbat to‘lmadi');
+});
+
+t('navbat to‘lsa eski kadr serverga JIMLIK bo‘lib ketadi (xona o‘tmaydi)', () => {
+  const { s, sent } = ready();
+  for (let i = 0; i < 12; i++) s.sendAudio(frame(0.02), false);
+  const a = audioFrames(sent);
+  assert.strictEqual(a.length, 4, 'chiqqan kadrlar soni noto‘g‘ri: ' + a.length);
+  assert.ok(a.every(m => !loud(m)), 'xona shovqini serverga asl holda ketdi');
+  assert.strictEqual(s.look.length, s.LOOK_MAX, 'navbat chegarasi ishlamadi');
+});
+
+t('gate ochilganda navbatdagi kadrlar ASL OVOZ bo‘lib, tartibi bilan ketadi', () => {
+  const { s, sent } = ready();
+  for (let i = 0; i < 6; i++) s.sendAudio(frame(0.2), false);  // «Telegram» — gate hali ochilmagan
+  assert.strictEqual(audioFrames(sent).length, 0);
+  s.sendAudio(frame(0.2), true);                               // gate ochildi
+  const a = audioFrames(sent);
+  assert.strictEqual(a.length, 7, 'gapning boshi yo‘qoldi: ' + a.length + ' kadr');
+  assert.ok(a.every(loud), 'navbatdagi kadrlar jimlik bo‘lib ketdi');
+  assert.strictEqual(s.look.length, 0, 'navbat bo‘shatilmadi');
+});
+
+t('«Telegramga kir» to‘liq ketadi — birinchi so‘z kesilmaydi', () => {
+  const { s, sent } = ready();
+  // Gate chegarasi past ovozli «Te-le-gram» ni o‘tkazmadi (6 kadr = 600 ms),
+  // «-ga kir» da ochildi (4 kadr).
+  for (let i = 0; i < 6; i++) s.sendAudio(frame(0.05), false);
+  for (let i = 0; i < 4; i++) s.sendAudio(frame(0.25), true);
+  const a = audioFrames(sent);
+  assert.strictEqual(a.length, 10, 'serverga yetgan kadr: ' + a.length + ' (10 bo‘lishi kerak)');
+  assert.ok(a.every(loud), 'gapning bir qismi jimlikka almashdi');
+});
+
+t('gap tugagach navbat yana ishlaydi (keyingi gapning boshi ham saqlanadi)', () => {
+  const { s, sent } = ready();
+  for (let i = 0; i < 3; i++) s.sendAudio(frame(0.25), true);
+  sent.length = 0;
+  for (let i = 0; i < 4; i++) s.sendAudio(frame(0.2), false);
+  assert.strictEqual(audioFrames(sent).length, 0, 'tinchlikdan keyin navbat ishlamadi');
+  s.sendAudio(frame(0.25), true);
+  assert.strictEqual(audioFrames(sent).length, 5, 'ikkinchi gapning boshi yo‘qoldi');
+});
+
+t('close() navbatni tozalaydi', () => {
+  const { s } = ready();
+  for (let i = 0; i < 4; i++) s.sendAudio(frame(0.2), false);
+  s.close();
+  assert.strictEqual(s.look.length, 0);
+});
+
+t('800 ms zaxira — bitta so‘zning boshi sig‘adi', () => {
+  const { s } = ready();
+  assert.ok(s.LOOK_MAX * 100 >= 800, 'zaxira juda qisqa: ' + s.LOOK_MAX * 100 + ' ms');
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
