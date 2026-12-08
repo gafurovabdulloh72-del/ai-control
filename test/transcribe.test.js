@@ -128,6 +128,14 @@ const KEY = 'proxy|http://x|tok';
     const r = gem.cleanTranscript({ text: 'menga yordam ber Thanks for watching.', lang: 'uz' }, 'm');
     assert.strictEqual(r.text, 'menga yordam ber');
   });
+  await ok('cleanTranscript: 3+ ketma-ket takror bittaga tushadi, 2 ta tegilmaydi', async () => {
+    const c = (t) => gem.cleanTranscript({ text: t, lang: 'uz' }, 'm').text;
+    assert.strictEqual(c('och och och'), 'och');
+    assert.strictEqual(c('telegramni telegramni telegramni och'), 'telegramni och');
+    assert.strictEqual(c('yo‘q yo‘q yo‘q'), 'yo‘q');
+    assert.strictEqual(c('tez tez yoz'), 'tez tez yoz');       // 2 marta — urg‘u, saqlanadi
+    assert.strictEqual(c('menga yordam ber'), 'menga yordam ber');
+  });
 
   global.fetch = realFetch;
   console.log(`transcribe: ${pass} o‘tdi, ${fail} yiqildi`);
