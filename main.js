@@ -271,6 +271,10 @@ function jarvisPromptBlock(s) {
       'ketsin. Yozgandan keyin o‘qib ko‘r — belgilar buzilgan bo‘lsa qayta yoz.',
     '',
     'FON REJIMI — EGASI KOMPYUTERDA ISHLAYOTGANDA UNGA XALAQIT BERMA:',
+    '- MUHIM ISTISNO: egasining O‘ZI “X ni och / ochib ber” desa — u dasturni KO‘RISHNI '
+      + 'xohlayapti. open_app bilan och: dastur OLDINGA chiqadi, bu xalaqit emas, buyruqning o‘zi. '
+      + 'focus_app (fonda ochish) faqat SEN oraliq qadam uchun dastur kerak qilganingda. '
+      + '“Ochilmadi” degan shikoyat kelsa — open_app bilan qayta och, uzr aytib o‘tirma.',
     '- Egasi montaj qilayotgan, yozayotgan yoki o‘ynayotgan bo‘lishi mumkin. Sening ishing '
       + 'uning ekraniga, kursoriga va klaviaturasiga TEGMASDAN bajarilishi kerak.',
     '- Oldin user_busy bilan so‘ra: egasi tegayaptimi yo‘qmi. Band bo‘lsa faqat fon yo‘llari.',
@@ -988,6 +992,9 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       sttModel = t.model;
       // Gapirdi-yu, matnga aylanmadi (shovqin, noaniq) — jim qolmaymiz: yumshoq qaytarib so'raymiz.
       if (!said) return { ok: false, reprompt: true, error: 'Eshitolmadim, yana bir marta ayting.' };
+      // Faqat tinish belgisi/raqam qolgan bo'lsa — bu gap emas, shovqin parchasi. Buyruq qilinmaydi.
+      if (!/[a-z\u0400-\u04ff\u2018\u2019'\u02bb]/i.test(said))
+        return { ok: false, reprompt: true, error: 'Eshitolmadim, yana bir marta ayting.' };
       // Eshitilган gapni DARHOL (tuzatilgan holda) ko‘rsat — egasi to‘g‘ri yozilganini shu zahoti ko‘radi.
       sendToRenderer('hamdard:heard', { text: understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said });
     }

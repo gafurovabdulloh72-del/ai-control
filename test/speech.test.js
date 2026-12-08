@@ -198,5 +198,44 @@ console.log('\nGate: synthetic frames');
   check('qattiq rejim yaqin baland ovozni eshitadi', strict.looksVoiced(near) === true);
 }
 
+// ---------- yumshoq yo'l: JIM xonada past ovoz ham eshitiladi ----------
+{
+  // Past, lekin shakli aniq ovoz: minLoud*noiseMult (0.018) ga yetmaydi, soft chegaradan (0.012) o'tadi.
+  const soft = { rms: 0.015, band: 0.6, zcr: 1500 };
+  let g = new SpeechGate();
+  check("past ovoz bitta kadrda 'hard' emas", !g.looksVoiced(soft));
+  check("...lekin jim xonada 'soft' hisoblanadi", g.softVoiced(soft) === true);
+  const ev = [];
+  for (let i = 0; i < 6; i++) ev.push(g.push(soft));
+  check('past ovoz 2 kadrda OCHMAYDI (ehtiyot)', !ev[1].speaking);
+  check('...4-kadrda ochiladi', ev[3].started === true && g.speaking, ev.map(e => +e.speaking).join(''));
+
+  // strict (allowSoft: false) — yumshoq yo'l butunlay o'chiq
+  g = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5, allowSoft: false });
+  for (let i = 0; i < 10; i++) g.push(soft);
+  check('qattiq rejimda yumshoq yo‘l yo‘q', !g.speaking);
+
+  // Shovqinli xona: tagi ko'tarilgach soft yo'l o'zi yopiladi
+  g = new SpeechGate();
+  for (let i = 0; i < 100; i++) g.push({ rms: 0.02, band: 0.2, zcr: 8000 });
+  check('shovqinli xonada soft o‘chadi', g.softVoiced(soft) === false, 'noise=' + g.noise.toFixed(4));
+  for (let i = 0; i < 10; i++) g.push(soft);
+  check('...va past ovoz gate’ni ochmaydi', !g.speaking);
+
+  // Juda past shivir (0.005 amp) soft yo'ldan ham o'tmaydi
+  g = new SpeechGate();
+  check('chuqur shivir baribir eshitilmaydi', g.softVoiced({ rms: 0.005, band: 0.6, zcr: 1500 }) === false);
+
+  // minLoud ko'tarilgan rejimda (mashina/ofis) soft yo'l o'z-o'zidan o'chiq
+  g = new SpeechGate({ minLoud: 0.045, noiseMult: 5, floor: 0.012 });
+  check('mashina rejimida soft yo‘l yo‘q (minLoud baland)', g.softVoiced({ rms: 0.07, band: 0.6, zcr: 1500 }) === false);
+
+  // Baland ovoz avvalgidek 2 kadrda ochadi (soft yo'l uni sekinlatmaydi)
+  g = new SpeechGate();
+  g.push({ rms: 0.1, band: 0.7, zcr: 1500 });
+  g.push({ rms: 0.1, band: 0.7, zcr: 1500 });
+  check('baland ovoz hamon 2 kadrda ochadi', g.speaking);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

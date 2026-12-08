@@ -21,7 +21,7 @@
    * room and the gate shuts until something clearly louder than it comes along.
    */
   class SpeechGate {
-    constructor({ hangMs = 700, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.006, minLoud = 0.012, noiseMult = 3 } = {}) {
+    constructor({ hangMs = 700, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.006, minLoud = 0.012, noiseMult = 3, allowSoft = true } = {}) {
       this.hangMs = hangMs;
       this.onsetFrames = onsetFrames;
       this.maxSpeechMs = maxSpeechMs;
@@ -31,8 +31,12 @@
       // minLoud — mutlaq quyi chegara; noiseMult — xona shovqinidan necha baravar baland bo‘lsin.
       this.minLoud = minLoud;
       this.noiseMult = noiseMult;
+      // Yumshoq yo'l: JIM xonada past ovoz minLoud'ga yetmaydi, lekin shakli aniq ovoz.
+      // strict rejimda o'chiq (u ataylab faqat baland, yaqin ovozni oladi).
+      this.allowSoft = allowSoft;
       this.speaking = false;
       this.voicedRun = 0;
+      this.hardRun = 0;
       this.quietMs = 0;
       this.speechMs = 0;
       this.speechRms = 0;         // sum of rms over the current segment, for the safety net
@@ -52,6 +56,19 @@
       return loudEnough && voiceShaped && zcrOk;
     }
 
+    /** Past, lekin shakli aniq ovozmi? Faqat JIM xonada ishlaydi (noise tagi pastligida):
+        balandlik sharti yumshoq (xonadan 2 barobar), buning evaziga shakl sharti qattiqroq
+        va ochilish uchun ko'proq ketma-ket kadr kerak (push ichida). */
+    softVoiced({ rms = 0, band = 0, zcr = 0 }) {
+      if (!this.allowSoft) return false;
+      // minLoud ataylab ko'tarilgan rejimlarda (mashina 0.045, ofis 0.020, qattiq 0.030)
+      // yumshoq yo'l yo'q: u yerda radio/yon odam ovozi aynan past ovoz bo'lib keladi.
+      if (this.minLoud > 0.015) return false;
+      if (this.noise > this.minFloor * 1.8) return false;
+      const loudEnough = rms > Math.max(this.minFloor * 1.5, this.noise * 2);
+      return loudEnough && band >= 0.5 && zcr >= 300 && zcr <= 5000;
+    }
+
     /**
      * Feed one frame. Returns { speaking, started, ended, voiced }.
      * @param {{rms:number, band:number, zcr:number}} f
@@ -59,7 +76,8 @@
      */
     push(f, ms = 100) {
       this.frames++;
-      const voiced = this.looksVoiced(f);
+      const hard = this.looksVoiced(f);
+      const voiced = hard || this.softVoiced(f);
       this.lastVoiced = voiced;
       let started = false, ended = false;
       const rms = f.rms || 0;
@@ -73,7 +91,10 @@
 
       if (!this.speaking) {
         this.voicedRun = voiced ? this.voicedRun + 1 : 0;
-        if (this.voicedRun >= this.onsetFrames) {
+        this.hardRun = hard ? this.hardRun + 1 : 0;
+        // Baland ovoz odatdagidek 2 kadrda ochadi; faqat yumshoq (past) ovoz 2 kadr KO'PROQ
+        // kutadi — tasodifiy shitirlash ochib yubormasin.
+        if (this.hardRun >= this.onsetFrames || this.voicedRun >= this.onsetFrames + 2) {
           this.speaking = true; started = true;
           this.speechMs = this.voicedRun * ms; this.quietMs = 0;
           this.speechRms = rms * this.voicedRun; this.speechFrames = this.voicedRun;
@@ -97,7 +118,7 @@
 
     _end() {
       this.speaking = false;
-      this.voicedRun = 0; this.quietMs = 0; this.speechMs = 0;
+      this.voicedRun = 0; this.hardRun = 0; this.quietMs = 0; this.speechMs = 0;
       this.speechRms = 0; this.speechFrames = 0;
     }
 

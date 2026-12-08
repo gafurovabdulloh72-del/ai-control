@@ -428,7 +428,9 @@
     onChunk({ pcm, speaking, started, ended }) {
       if (!this.active) return;
       if (!this.recording) {
-        this.pre.push(pcm); if (this.pre.length > 3) this.pre.shift();
+        // 500 ms oldingi kadrlar ham yozuvga kiradi: gate kech ochilsa gapning boshi
+        // ("och"ning "o"si) kesilib "poch/oce" bo'lib eshitilmasin.
+        this.pre.push(pcm); if (this.pre.length > 5) this.pre.shift();
         if (started || (speaking && !this.recording)) {
           if (this.busy && !this.c.player.playing) return;   // still answering, and he is not talking over it
           if (this.c.player.playing) { this.speakGen++; this.c.player.stop(); }  // talking over the reply: cut it off and listen

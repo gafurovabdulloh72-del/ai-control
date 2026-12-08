@@ -189,9 +189,9 @@
   // Mikrofon sezgirligi: yon-atrofdagi (uzoq) ovozni rad etish uchun balandlik chegarasi.
   // “qattiq” — shovqinli joy: faqat yaqin, baland ovoz; auto-gain ham o‘chiriladi (uzoq ovozni kuchaytirmasin).
   const MIC_SENS = {
-    sensitive: { minLoud: 0.010, noiseMult: 2.5, agc: true },
-    normal: { minLoud: 0.012, noiseMult: 3, agc: true },
-    strict: { minLoud: 0.030, noiseMult: 4.5, agc: false },
+    sensitive: { minLoud: 0.007, noiseMult: 2, agc: true, soft: true },
+    normal: { minLoud: 0.012, noiseMult: 3, agc: true, soft: true },
+    strict: { minLoud: 0.030, noiseMult: 4.5, agc: false, soft: false },
   };
 
   class Mic {
@@ -200,7 +200,7 @@
       this.onChunk = onChunk;
       this.rate = rate;
       const sens = MIC_SENS[sensitivity] || MIC_SENS.normal;
-      this.gate = new SpeechGate({ minLoud: sens.minLoud, noiseMult: sens.noiseMult });
+      this.gate = new SpeechGate({ minLoud: sens.minLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false });
       const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: sens.agc, sampleRate: rate };
       if (deviceId) audio.deviceId = { exact: deviceId };
       try { this.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
