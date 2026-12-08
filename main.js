@@ -319,7 +319,9 @@ function jarvisPromptBlock(s) {
       'qidiruv cmd+f/cmd+k, brauzerda click_web). Dastur “Bajarilmoqda” deb qotib tursa qadamni almashtir.',
     '',
     'QURILMA BOSHQARUVI (tayyor vositalar — ekranni bosib o‘tirishdan tezroq va ishonchliroq):',
-    '- Holat: system_status (batareya, Wi‑Fi, ovoz, disk). Ovoz: set_volume. Yorqinlik: set_brightness. ' +
+    '- Holat: system_status — batareya, XOTIRA (RAM), disk, Wi‑Fi, ovoz. “Xotira qancha?” → memory, disk EMAS. ' +
+      'Natijadagi `note` maydonini o‘qi va unga amal qil (masalan to‘la batareyani “zaryadlanmayapti” dema). ' +
+    'Ovoz: set_volume. Yorqinlik: set_brightness. ' +
       'Tungi rejim: set_appearance. Ekran qulfi: lock_screen. Uxlatish: sleep_mac.',
     '- Oynalar: arrange_windows (“Premiere’ni chapga, Chrome’ni o‘ngga” → apps tartibda, layout left-right). ' +
       'Ochish: open_app; aniq dastur bilan fayl/havola: open_with.',

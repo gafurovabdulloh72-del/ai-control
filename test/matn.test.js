@@ -178,5 +178,71 @@ t('javob yo‘lida qo‘llanadi', () => {
   assert.ok((m.match(/understand\.fixReply\(/g) || []).length >= 3, 'hamma javob yo‘lida emas');
 });
 
+
+console.log('\nQurilma holati: raqamlar to‘g‘ri bo‘lsin');
+
+t('disk foizi tizim jildidan emas, ma’lumot jildidan', () => {
+  const d = sys.parseDisk('Filesystem 1024-blocks      Used Available Capacity  Mounted on\n' +
+    '/dev/disk3s5  971350180 807011200 163300000    84%  /System/Volumes/Data');
+  assert.equal(d.usedPercent, 83, 'foiz noto‘g‘ri');
+  assert.ok(d.freeGB > 160 && d.freeGB < 170, 'bo‘sh joy noto‘g‘ri: ' + d.freeGB);
+  assert.ok(d.usedGB > 800, 'ishlatilgan joy noto‘g‘ri: ' + d.usedGB);
+  const src = read('lib/mac-system.js');
+  assert.ok(/System\/Volumes\/Data/.test(src), 'hali `/` dan o‘qiyapti — foiz yolg‘on chiqadi');
+});
+
+t('to‘la batareya “zaryadlanmayapti” deb aytilmaydi', () => {
+  const full = sys.parseBattery("Now drawing from 'AC Power'\n -InternalBattery-0\t100%; AC attached; not charging present: true");
+  assert.equal(full.percent, 100);
+  assert.equal(full.plugged, true);
+  assert.equal(full.state, 'not_charging');
+  assert.ok(/TO‘LA/.test(full.note || ''), 'to‘la batareya uchun izoh yo‘q');
+  const dis = sys.parseBattery("Now drawing from 'Battery Power'\n -InternalBattery-0\t64%; discharging; 3:12 remaining present: true");
+  assert.equal(dis.state, 'discharging');
+  assert.equal(dis.plugged, false);
+  assert.equal(dis.remaining, '3:12');
+  assert.equal(dis.note, undefined, 'batareyada ishlayotganda izoh kerak emas');
+  const ch = sys.parseBattery("Now drawing from 'AC Power'\n -InternalBattery-0\t43%; charging; 1:05 remaining present: true");
+  assert.equal(ch.charging, true);
+});
+
+t('xotira (RAM) qaytariladi — disk bilan almashmaydi', () => {
+  const m = sys.parseMemory('Mach Virtual Memory Statistics: (page size of 16384 bytes)\n' +
+    'Pages free: 100000.\nPages active: 400000.\nPages inactive: 200000.\n' +
+    'Pages wired down: 150000.\nPages occupied by compressor: 50000.', 17179869184);
+  assert.equal(m.totalGB, 17.2);
+  assert.ok(m.usedGB > 9 && m.usedGB < 11, 'ishlatilgan xotira noto‘g‘ri: ' + m.usedGB);
+  assert.equal(m.pressure, 'past');
+  assert.equal(sys.parseMemory('x', 0), null, 'hajm yo‘q bo‘lsa null');
+  assert.ok(/job\('memory'/.test(read('lib/mac-system.js')), 'holатga xotira qo‘shilmagan'.replace('а','a'));
+  assert.ok(/XOTIRA\/RAM/.test(read('lib/mac-actions.js')), 'vosita ta’rifida xotira yo‘q');
+});
+
+t('ochiq dasturlar ro‘yxati yopishib ketmaydi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/text item delimiters to linefeed/.test(src), 'ro‘yxat ajratuvchisi qo‘yilmagan');
+  assert.ok(!/\(outList as string\)/.test(src), 'eski yopishtiruvchi koersiya qolib ketgan');
+});
+
+t('ekran ruxsati bor turib “yo‘q” deyilmaydi', () => {
+  const src = read('lib/permissions.js');
+  assert.ok(!/granted: false,\s*\n\s*detail: 'Ekrandan hech narsa/.test(src), 'matn topilmasa hamon ruxsat yo‘q deyilyapti');
+  assert.ok(/ekranda matn bo‘lmasligi mumkin/.test(src), 'yangi izoh yo‘q');
+});
+
+t('yorqinlik: natija tekshiriladi, tekshirilmasa yashirilmaydi', () => {
+  const src = read('lib/mac-system.js');
+  assert.ok(/DisplayServicesSetBrightness/.test(src), 'tizim funksiyasi ishlatilmayapti');
+  assert.ok(/DisplayServicesGetBrightness/.test(src), 'natija qayta o‘qilmayapti');
+  assert.ok(/verified: false/.test(src), 'tekshirilmagan holat belgilanmagan');
+});
+
+t('uptime o‘qiladigan ko‘rinishda', () => {
+  const u = sys.parseUptime(' 19:07  up 2 days,  3:11, 2 users, load averages: 1.95 2.10 2.30');
+  assert.equal(u.days, 2);
+  assert.equal(u.hours, 3);
+  assert.equal(u.load1, 1.95);
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
