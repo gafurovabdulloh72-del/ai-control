@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('hamdard', {
     testKey: (apiKey) => ipcRenderer.invoke('gemini:testKey', apiKey),
     chatAudio: (wavBase64, history, text) => ipcRenderer.invoke('gemini:chatAudio', { wavBase64, history, text }),
     liveSystemPrompt: (engine) => ipcRenderer.invoke('gemini:liveSystemPrompt', { engine }),
+    wakeCheck: (wavBase64) => ipcRenderer.invoke('wake:check', wavBase64),
     ttsPreview: (voice) => ipcRenderer.invoke('gemini:ttsPreview', { voice }),
   },
   claude: {

@@ -62,6 +62,7 @@
     <div id="controls">
       <div id="liveBar" class="row hidden">
         <button id="btnMute" class="small">Mikrofonni o‘chirish</button>
+        <span id="micInfo" class="mic-info"></span>
       </div>
       <button id="btnCall" class="big primary">Suhbatni boshlash</button>
       <div id="usageLine" class="usage-line"></div>
@@ -386,6 +387,8 @@
           <h3 class="card-title">Suhbat paytida</h3>
           <label class="check"><input id="sCaptions" type="checkbox"> Subtitrlarni ko‘rsatish</label>
           <label class="check"><input id="sMemory" type="checkbox"> Xotira yoqilgan — suhbatlardan o‘rganadi</label>
+          <label class="check"><input id="sWakeWord" type="checkbox"> “Suhbat” deb chaqirsam o‘zi boshlasin (qo‘l tegizmay)</label>
+          <div class="help">Yoqilsa, suhbat yo‘q paytda mikrofon tinglab turadi va qisqa gaplarni tekshiradi (API sarflanadi). “Suhbat, …” yoki “Hey Suhbat” deng.</div>
           <label class="check"><input id="sTranscripts" type="checkbox"> Suhbatlarni tarixda saqlash</label>
           <label class="check"><input id="sFarewell" type="checkbox"> “Xayr” desam o‘zi yakunlasin</label>
           <label class="check"><input id="sFallback" type="checkbox"> Live ishlamasa zaxiraga o‘tsin</label>

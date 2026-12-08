@@ -21,7 +21,7 @@ function stub(settings) {
         clear: noop, exportFile: noop, importFile: noop, learn: noop },
       sessions: { list: async () => ({ ok: true, items: [], stats: {} }), get: noop, remove: noop, exportTxt: noop, relearn: noop },
       gemini: { listModels: async () => ({ ok: false }), autoModels: async () => ({ text: '', lite: '', live: '' }), testKey: async () => ({ ok: false }), chatAudio: noop,
-        liveSystemPrompt: async () => '', ttsPreview: noop },
+        liveSystemPrompt: async () => '', ttsPreview: noop, wakeCheck: async () => ({ ok: true, hit: false }) },
       claude: { testKey: async () => ({ ok: true, model: 'claude-sonnet-5-5' }), listModels: async () => ({ ok: true, models: [] }), turn: noop },
       jarvis: {
         requestScreen: async () => ({ ok: true, note: '' }),

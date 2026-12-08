@@ -853,6 +853,24 @@ ipcMain.handle('gemini:testKey', async (_e, apiKey) => {
     return { ok: true, count: r.count };
   } catch (e) { return { ok: false, error: e.message }; }
 });
+// Uyg'otuvchi so'z: qisqa audioni transkripsiya qilib "Hey Suhbat" bor-yo'qligini aytadi.
+ipcMain.handle('wake:check', async (_e, wavBase64) => {
+  try {
+    const s = store.getSettings();
+    if (!s.wakeWord) return { ok: false };
+    const ear = earProvider(s);
+    if (!ear || !wavBase64) return { ok: false };
+    const mem0 = store.getMemory();
+    const t = await gemini.transcribe({
+      ...ear, wavBase64,
+      hint: understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' }),
+    });
+    const text = (t.text || '').trim();
+    if (!text) return { ok: true, hit: false };
+    const m = understand.wakeMatch(text);
+    return { ok: true, hit: m.hit, rest: m.rest, text };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 // Avtomatik rejimda topilgan modellarni (UI ko'rsatishi uchun) qaytaradi.
 ipcMain.handle('gemini:autoModels', async () => {
   await refreshBestModels().catch(() => {});

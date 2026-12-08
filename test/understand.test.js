@@ -191,6 +191,26 @@ t('vocabHint lug‘at va ismlarni o‘z ichiga oladi', () => {
   assert.ok(!/premyer/.test(h), 'xato shakl (said) hint‘ga tushib qolgan');
 });
 
+console.log('\nlib/understand.js — uyg‘otuvchi so‘z (wake)');
+
+t('wakeMatch: “suhbat telegramni och” — hit, rest buyruq', () => {
+  const r = u.wakeMatch('Suhbat, telegramni och');
+  assert.strictEqual(r.hit, true);
+  assert.strictEqual(r.rest, 'telegramni och');
+});
+t('wakeMatch: “hey suhbat” — ikkinchi so‘zda ham tushadi', () => {
+  assert.strictEqual(u.wakeMatch('hey suhbat').hit, true);
+  assert.strictEqual(u.wakeMatch('hey suhbat qalaysan').rest, 'qalaysan');
+});
+t('wakeMatch: oddiy gap — hit emas (uzun yoki so‘z boshida emas)', () => {
+  assert.strictEqual(u.wakeMatch('bugun ob-havo qanaqa bo‘ladi ekan menimcha').hit, false);
+  assert.strictEqual(u.wakeMatch('men bilan suhbat qilib o‘tir').hit, false);  // suhbat 3-so‘z
+});
+t('wakeMatch: STT biroz xato yozsa ham (suxbat/suhba)', () => {
+  assert.strictEqual(u.wakeMatch('suxbat och').hit, true);
+  assert.strictEqual(u.wakeMatch('suhba telegram').hit, true);
+});
+
 console.log('\nlib/memory.js — doimiy buyruqlar xotirasi');
 
 t('addCommand: buyruqni yozadi, ketma-ket bir xilni takrorlamaydi', () => {

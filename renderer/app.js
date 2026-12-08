@@ -3,7 +3,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   const api = window.hamdard;
-  const { LiveSession, BackupSession, bufferFromB64, explainGemini } = window.HamdardEngines;
+  const { LiveSession, BackupSession, bufferFromB64, b64FromBuffer, encodeWav, explainGemini } = window.HamdardEngines;
   const { SpeechGate } = window.HamdardSpeech;
   const APP_NAME = 'AI Suhbat';
   const isClaude = (eng) => /^claude-/.test(eng || '');
@@ -154,7 +154,7 @@
   }
 
   class Mic {
-    constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; }
+    constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; this.onLost = null; }
     async start(onChunk, deviceId, rate = 16000) {
       this.onChunk = onChunk;
       this.rate = rate;
@@ -168,6 +168,10 @@
       }
       const track = this.stream.getAudioTracks()[0];
       this.actual = track ? { label: track.label, id: (track.getSettings() || {}).deviceId || '' } : null;
+      // Quloqchin/mikrofon ish paytida uzilsa — track "ended" beradi. Dastur sezmay "tinglayapman"da
+      // qotib qolmasin: egasini xabardor qilib, standart mikrofonga o'tishga urinamiz. (track.stop()
+      // dasturning o'zi chaqirganда "ended" bermaydi, shuning uchun oddiy tugatish buni qo'zg'atmaydi.)
+      if (track) track.addEventListener('ended', () => { if (this.onLost) try { this.onLost(); } catch (_) {} });
       if (deviceId && this.actual && this.actual.id && this.actual.id !== deviceId) {
         logR('warn', `tanlangan mikrofon ishlatilmadi, ochilgani: ${this.actual.label}`);
       }
@@ -368,8 +372,104 @@
     sessionEngine = 'backup';
     captionSys('Live ulanmadi — zaxira dvigatelda davom etamiz');
     toast('Live ishlamadi (' + (reason || '').slice(0, 60) + ') — zaxira dvigatelga o‘tildi', 'err');
-    mic.onChunk = (d) => { orbPulse(d.rms); if (session instanceof BackupSession) session.onChunk(d); };
+    mic.onChunk = micHandler;
     session.start();
+  }
+
+  // Bitta mikrofon ishlovchisi — ikkala dvigatel uchun ham (shu sabab mikrofon uzilsa shu bilan
+  // qayta ulanamiz). Live: nutqni Gemini’ga uzatadi; Backup: gate bilan yozadi.
+  function micHandler(d) {
+    orbPulse(d.rms);
+    if (!session) return;
+    if (session instanceof BackupSession) { session.onChunk(d); return; }
+    session.noteSpeech(d.speaking);
+    session.sendAudio(d.pcm, d.speaking);
+  }
+
+  // Mikrofon ish paytida uzildi (quloqchin sug‘urildi va h.k.). Jim qotmaymiz: xabar berib,
+  // standart mikrofonga o‘tishga urinamiz; u ham bo‘lmasa — qayta boshlashni so‘raymiz.
+  let micRecovering = false;
+  async function handleMicLost() {
+    if (!session || micRecovering) return;
+    micRecovering = true;
+    logR('warn', 'mikrofon uzildi — standart mikrofonga o‘tyapman');
+    toast('Mikrofon uzildi — standart mikrofonga o‘tdim', 'err');
+    try {
+      mic.stop();
+      await new Promise(r => setTimeout(r, 300));
+      if (!session) return;
+      await mic.start(micHandler, '');          // bo‘sh = standart qurilma
+      mic.onLost = handleMicLost;
+      if (!micMuted) { setOrb('listening'); session.idleStatus(); }
+      updateMicInfo();
+    } catch (e) {
+      logR('error', 'mikrofonni tiklab bo‘lmadi: ' + e.message);
+      toast('Mikrofon topilmadi — suhbatni qayta boshlang', 'err');
+      setStatus('Mikrofon yo‘q', 'Qurilmani ulab, suhbatni qayta boshlang');
+    } finally { micRecovering = false; }
+  }
+
+  // Asosiy ekranda qaysi mikrofon faol ekanini ko‘rsatamiz (seans davomida).
+  function updateMicInfo() {
+    const el = $('#micInfo'); if (!el) return;
+    if (!session || micMuted) { el.textContent = micMuted ? '🔇 Mikrofon o‘chiq' : ''; return; }
+    const label = (mic.actual && mic.actual.label) || 'Standart mikrofon';
+    el.textContent = '🎙 ' + label;
+  }
+
+  // ---------- "Hey Suhbat" uyg'otuvchi so'z (ixtiyoriy) ----------
+  // Seans yo'q paytda alohida mikrofon ochiq turadi; qisqa gap eshitilsa — uni transkripsiya qilib
+  // "Suhbat" bor-yo'qligini tekshiradi (main: wake:check). Topilsa seans boshlanadi va qolgan gap
+  // birinchi buyruq bo'ladi. Standart O'CHIQ — yoqilsa har qisqa gapni transkripsiya qiladi (sarf).
+  const wakeMic = new Mic();
+  let wakeOn = false, wakeBusy = false, wakeRec = null, wakeRecMs = 0, wakePre = [];
+  async function startWakeListener() {
+    if (wakeOn || session) return;
+    try { if (!settings) settings = await api.settings.get(); } catch (_) {}
+    if (!settings || !settings.wakeWord) return;
+    if (navigator.onLine === false) return;
+    try {
+      wakeRec = null; wakeRecMs = 0; wakePre = []; wakeBusy = false;
+      await wakeMic.start(onWakeChunk, settings.micDeviceId, 16000);
+      wakeOn = true;
+      logR('info', 'uyg‘otuvchi so‘z tinglovi yoqildi');
+    } catch (e) { logR('warn', 'wake mic: ' + e.message); }
+  }
+  function stopWakeListener() {
+    if (!wakeOn) return;
+    wakeOn = false; wakeBusy = false; wakeRec = null; wakeRecMs = 0; wakePre = [];
+    try { wakeMic.stop(); } catch (_) {}
+  }
+  function onWakeChunk(d) {
+    if (!wakeOn || session || wakeBusy) return;
+    if (!wakeRec) {
+      wakePre.push(d.pcm); if (wakePre.length > 3) wakePre.shift();
+      if (d.started || d.speaking) { wakeRec = wakePre.slice(); wakePre = []; wakeRecMs = wakeRec.length * 100; }
+      return;
+    }
+    wakeRec.push(d.pcm); wakeRecMs += 100;
+    if (d.ended || !d.speaking || wakeRecMs > 3200) {
+      const chunks = wakeRec, ms = wakeRecMs; wakeRec = null; wakeRecMs = 0;
+      if (ms >= 300 && ms <= 3200) checkWake(chunks);   // uyg'otuvchi so'z qisqa bo'ladi
+    }
+  }
+  async function checkWake(chunks) {
+    if (wakeBusy || session) return;
+    wakeBusy = true;
+    try {
+      const b64 = b64FromBuffer(encodeWav(chunks, 16000));
+      const r = await api.gemini.wakeCheck(b64);
+      if (r && r.ok && r.hit && !session) {
+        logR('info', 'uyg‘otuvchi so‘z eshitildi' + (r.rest ? ': ' + r.rest : ''));
+        stopWakeListener();
+        await startSession();
+        const rest = (r.rest || '').trim();
+        if (rest && session && typeof session.sendTypedText === 'function') {
+          setTimeout(() => { if (session && typeof session.sendTypedText === 'function') session.sendTypedText(rest); }, 500);
+        }
+      }
+    } catch (e) { logR('warn', 'wake check: ' + e.message); }
+    finally { wakeBusy = false; }
   }
 
   // Main only needs to know a conversation is live so the autopilot stays quiet. Raised only
@@ -379,6 +479,13 @@
   // ---------- Session lifecycle ----------
   async function startSession() {
     if (session) return;
+    stopWakeListener();   // seans mikrofoni bilan to'qnashmasin
+    // Internet yo‘q bo‘lsa — chalkash texnik xato o‘rniga aniq ayt (hamma rejim tarmoqqa tayanadi).
+    if (navigator.onLine === false) {
+      toast('Internetga ulanmagansiz — avval internetni yoqing', 'err');
+      setStatus('Internet yo‘q', 'Ulanishni tekshirib, qayta boshlang');
+      return;
+    }
     settings = await api.settings.get();
     const needClaude = isClaude(settings.engine);
     const loggedIn = !!settings.accountToken;
@@ -427,13 +534,9 @@
           language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
           tools: await liveTools(),
         }, engineCtx);
-        await mic.start((d) => {
-          orbPulse(d.rms);
-          if (!session) return;
-          if (session instanceof BackupSession) { session.onChunk(d); return; }
-          session.noteSpeech(d.speaking);
-          session.sendAudio(d.pcm, d.speaking);
-        }, settings.micDeviceId);
+        await mic.start(micHandler, settings.micDeviceId);
+        mic.onLost = handleMicLost;
+        updateMicInfo();
         player.ensure();
         session.connect();
       } else {
@@ -445,7 +548,7 @@
         }) : null;
         const textOnly = isTextOnly(settings.engine);
         session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
-        if (!textOnly) await mic.start((d) => { orbPulse(d.rms); if (session instanceof BackupSession) session.onChunk(d); }, settings.micDeviceId);
+        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId); mic.onLost = handleMicLost; updateMicInfo(); }
         player.ensure();
         if (textOnly) {
           typingOn = true;
@@ -473,7 +576,8 @@
     const s = session; session = null; farewellPending = false;
     markSession(false);
     try { s.close(); } catch (_) {}
-    mic.stop(); player.stop();
+    mic.onLost = null; mic.stop(); player.stop();
+    updateMicInfo();
     logR('info', `session end: reason=${reason || 'user'} turns=${transcript.length}`);
     if (reason === 'farewell') toast('Xayrlashdingiz — suhbat yakunlandi', 'ok');
     updateButtons(false);
@@ -498,6 +602,8 @@
     }
     // A conversation may have started during the await; never wipe its turns.
     if (myEnd === endSeq && !session) transcript = [];
+    // Seans tugadi — uyg'otuvchi so'z yoqilgan bo'lsa yana tinglashga qaytamiz.
+    setTimeout(() => { if (!session) startWakeListener(); }, 800);
   }
 
   let micMuted = false;
@@ -508,8 +614,20 @@
     try { mic.setMuted(micMuted); } catch (_) {}
     if (micMuted) setStatus('Mikrofon o‘chiq', 'Yoqish uchun tugmani bosing');
     else if (session) { setOrb('listening'); session.idleStatus(); }
+    updateMicInfo();
   }
   $('#btnMute').addEventListener('click', () => { micMuted = !micMuted; applyMute(); });
+
+  // Internet uzilsa/ulansa — aniq xabar (chalkash texnik xato o‘rniga).
+  window.addEventListener('offline', () => {
+    toast('Internet uzildi', 'err');
+    if (session) setStatus('Internet uzildi', 'Javob kelmasligi mumkin — ulanishni tekshiring');
+    stopWakeListener();
+  });
+  window.addEventListener('online', () => {
+    if (session && !micMuted) { setOrb('listening'); session.idleStatus(); }
+    if (!session) startWakeListener();
+  });
 
   document.querySelectorAll('.card-title.foldable').forEach(h => {
     h.closest('.card').classList.add('folded');
@@ -867,6 +985,7 @@
     $('#ownKeysCard').classList.toggle('folded', !!acct.loggedIn && !settings.apiKey && !settings.claudeKey);
     $('#sCaptions').checked = !!settings.showCaptions;
     $('#sMemory').checked = !!settings.memoryEnabled;
+    if ($('#sWakeWord')) $('#sWakeWord').checked = !!settings.wakeWord;
     fillModelSelect($('#sTextModel'), 'text', settings.textModel || 'auto');
     fillModelSelect($('#sLiteModel'), 'lite', settings.liteModel || 'auto');
     fillModelSelect($('#sLiveModel'), 'live', settings.liveModel || 'auto');
@@ -927,6 +1046,7 @@
       edgeVoiceEn: $('#sEdgeEn').value,
       showCaptions: $('#sCaptions').checked,
       memoryEnabled: $('#sMemory').checked,
+      wakeWord: $('#sWakeWord') ? $('#sWakeWord').checked : !!(settings && settings.wakeWord),
       liveModel: $('#sLiveModel').value || 'auto',
       textModel: $('#sTextModel').value || 'auto',
       liteModel: $('#sLiteModel').value || 'auto',
@@ -945,6 +1065,8 @@
     const before = settings || {};
     settings = await api.settings.set(patch);
     if (before.outputDeviceId !== settings.outputDeviceId) player.reset();
+    // Uyg'otuvchi so'z yoqildi/o'chirildi — tinglovni darhol moslaymiz.
+    if (before.wakeWord !== settings.wakeWord) { if (settings.wakeWord && !session) startWakeListener(); else stopWakeListener(); }
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
     closePanel('settingsPanel');
     toast('Saqlandi', 'ok');
@@ -1568,6 +1690,7 @@
     api.app.info().then(i => { document.documentElement.dataset.platform = i.platform; }).catch(() => {});
     renderGreeting();
     startExamples();
+    if (settings.wakeWord) startWakeListener();   // "Hey Suhbat" — yoqilgan bo'lsa idle’da tinglaydi
     setInterval(renderGreeting, 5 * 60000);
     // Sarf ko‘rsatkichi yangilanib turadi (har daqiqada, oyna ochiq bo‘lsa).
     setInterval(() => { if (!document.hidden && acct.loggedIn) fillAccount(); }, 60000);
