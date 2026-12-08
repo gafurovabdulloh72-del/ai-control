@@ -244,5 +244,92 @@ t('uptime o‘qiladigan ko‘rinishda', () => {
   assert.equal(u.load1, 1.95);
 });
 
+// ---------- 1.15.4: vaqt, bufer, dasturlar ro'yxati ----------
+const acts = require('../lib/mac-actions');
+const mindex = require('../lib/mac-index');
+
+t('vaqt mintaqadan mustaqil o‘qiladi', () => {
+  const w = acts.parseWhen('2026-12-11 09:00');
+  assert.deepEqual(w, { y: 2026, mo: 12, d: 11, hh: 9, mi: 0 });
+  assert.deepEqual(acts.parseWhen('2026-12-11T21:30'), { y: 2026, mo: 12, d: 11, hh: 21, mi: 30 });
+  // Egasining Mac'i "GB" mintaqasida: 11.12.2026 — 11-dekabr, 12-noyabr emas.
+  assert.deepEqual(acts.parseWhen('11.12.2026 9:00'), { y: 2026, mo: 12, d: 11, hh: 9, mi: 0 });
+  // Modelning amerikacha ko'rinishi ham tushunilishi kerak.
+  const us = acts.parseWhen('Friday, December 11, 2026 at 9:00:00 AM');
+  assert.equal(us.mo, 12); assert.equal(us.d, 11); assert.equal(us.hh, 9);
+});
+
+t('tushunarsiz vaqt jim o‘tmaydi', () => {
+  assert.equal(acts.parseWhen('ertaga'), null);
+  assert.equal(acts.parseWhen('2026-13-01'), null);
+  assert.equal(acts.parseWhen('2026-12-11 25:00'), null);
+  assert.equal(acts.parseWhen(''), null);
+});
+
+t('eslatma sanasi skript MATNIGA yopishtirilmaydi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(!/remind me date:\(date w\)/.test(src), 'date "..." mintaqaga qarab o‘qiladi');
+  assert.ok(/set year of .* to \(item/.test(src), 'sana raqamlar bilan qurilmayapti');
+});
+
+t('bo‘sh bufer to‘qima matnga aylanmaydi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/empty: true/.test(src), 'bo‘sh holat belgilanmagan');
+  assert.ok(/to‘qima/.test(src), 'modelga ogohlantirish yo‘q');
+});
+
+t('nusxa olish qayta o‘qib tekshiriladi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/copied: false/.test(src), 'nusxa olinmagan holat yo‘q');
+  assert.ok(/pbpaste'\]\)\);/.test(src) || /await run\('pbpaste'/.test(src), 'qayta o‘qish yo‘q');
+});
+
+t('papka ichidagi dasturlar ham topiladi', () => {
+  // /Applications/Adobe Premiere Pro 2026/Adobe Premiere Pro 2026.app
+  assert.ok(mindex.APP_ROOTS.includes('/Applications/Utilities'), 'Utilities qaralmayapti');
+  const src = read('lib/mac-index.js');
+  assert.ok(/bir qavat ichiga qaraymiz/.test(src), 'ichki papkalar o‘qilmayapti');
+  const apps = mindex.listApps();
+  assert.ok(Array.isArray(apps), 'ro‘yxat massiv emas');
+});
+
+t('o‘chirilgan fayl "topildi" deb aytilmaydi', () => {
+  const index = {
+    builtAt: new Date().toISOString(),
+    files: [
+      { p: path.join(root, 'package.json'), n: 'package.json', k: 'code', s: 1, m: Date.now() },
+      { p: path.join(root, 'yo-q-fayl-12345.json'), n: 'yo-q-fayl-12345.json', k: 'code', s: 1, m: Date.now() },
+    ],
+  };
+  const rows = mindex.search(index, 'json', { limit: 10 });
+  assert.equal(rows.length, 1, 'mavjud bo‘lmagan yo‘l ham qaytdi');
+  assert.ok(rows[0].path.endsWith('package.json'));
+});
+
+t('eskirgan indeks yoshi bilinadi', () => {
+  const old = { builtAt: new Date(Date.now() - 10 * 86400000).toISOString(), files: [] };
+  assert.ok(mindex.indexAgeDays(old) > 9.9, 'yosh hisoblanmadi');
+  assert.equal(mindex.indexAgeDays({}), null);
+});
+
+t('ovoz o‘chiq bo‘lsa daraja qo‘yish yetmaydi', () => {
+  const src = read('lib/mac-system.js');
+  assert.ok(/const unmute = mute !== true && v > 0/.test(src), 'ovoz yoqilmayapti');
+  assert.ok(/output muted of \(get volume settings\)/.test(src), 'natija tekshirilmayapti');
+});
+
+t('qulflash: haqiqiy qulf, aks holda ochiq aytiladi', () => {
+  const src = read('lib/mac-system.js');
+  assert.ok(/command down, control down/.test(src), '⌃⌘Q ishlatilmayapti');
+  assert.ok(/locked: false/.test(src), 'qulflanmagan holat yo‘q');
+  assert.ok(!/locked: true, note: 'Ekran o‘chirildi/.test(src), 'eski yolg‘on javob qolib ketgan');
+});
+
+t('joylanmagan oyna "joyladim" bo‘lib ketmaydi', () => {
+  const src = read('lib/mac-system.js');
+  assert.ok(/r\.failed = failed/.test(src), 'yiqilganlar alohida ajratilmagan');
+  assert.ok(!/done\.push\(`\$\{list\[i\]\} \(xato/.test(src), 'xato hamon arranged ichida');
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
