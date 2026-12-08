@@ -430,6 +430,69 @@ t('qidiruv natija topmasa yolg‘on fakt qaytmaydi', async () => {
   assert.ok(typeof r.note === 'string' && r.note.length > 0, 'sabab aytilmadi');
 });
 
+t('o‘rganish qatlami ilovaga ulangan (1.17.0)', () => {
+  // Zanjir: vosita (learn_how) → ctx.learn → learnTask → organ.learnHow → websearch + ask.
+  assert.ok(/require\('\.\/lib\/organ'\)/.test(mainSrc), 'organ ulanmagan');
+  assert.ok(/require\('\.\/lib\/websearch'\)/.test(mainSrc), 'websearch main.js ga ulanmagan');
+  assert.ok(/learn: \(o\) => learnTask\(o, s\)/.test(mainSrc), 'ctx.learn berilmagan');
+  assert.ok(/async function learnTask\(/.test(mainSrc), 'learnTask yo‘q');
+  const lt = mainSrc.slice(mainSrc.indexOf('async function learnTask('));
+  const body = lt.slice(0, lt.indexOf('\n}\n'));
+  assert.ok(/organ\.learnHow\(/.test(body), 'organ.learnHow chaqirilmaydi');
+  assert.ok(/websearch\.search\(/.test(body), 'internetdan qidirilmaydi');
+  assert.ok(/learnAsk\(s\)/.test(body), 'qadamlarni ajratadigan model berilmagan');
+  assert.ok(/modelFor\(s, 'text'\)/.test(mainSrc.slice(mainSrc.indexOf('function learnAsk('), mainSrc.indexOf('async function learnTask('))), 'qadamlar lite modelga berilyapti');
+  assert.ok(/store\.setMemory\(organ\.addRecipe\(/.test(body), 'o‘rganilgani xotiraga yozilmaydi');
+  assert.ok(/organ\.useRecipe\(/.test(body), 'xotiradan ishlatilgani belgilanmaydi');
+  // Zaxira yo'l: qidiruv sayti javob bermasa modelning o'z qidiruvi.
+  assert.ok(/ground: account\.geminiKeyFor\(s\)/.test(body), 'zaxira qidiruv ulanmagan');
+  assert.ok(/gemini\.groundedSearch\(/.test(body), 'groundedSearch chaqirilmaydi');
+});
+
+t('learn_how vositasi bor va ctx.learn ga boradi', () => {
+  const { TOOLS, impl } = require('../lib/mac-actions');
+  const def = TOOLS.find(x => x.name === 'learn_how');
+  assert.ok(def, 'learn_how vositasi ro‘yxatda yo‘q');
+  assert.ok(/task/.test(JSON.stringify(def.parameters || {})), 'task parametri yo‘q');
+  assert.strictEqual(typeof impl.learn_how, 'function', 'learn_how bajarilmaydi');
+  assert.ok(/imkonim yo‘q/.test(def.description), 'modelga “imkonim yo‘q dema” aytilmagan');
+});
+
+t('learn_how ctx bo‘lmasa jim yiqilmaydi, qadam TO‘QIMAYDI', async () => {
+  const { impl } = require('../lib/mac-actions');
+  const bosh = await impl.learn_how({}, {});
+  assert.strictEqual(bosh.ok, false, 'bo‘sh vazifa qabul qilindi');
+  const ulanmagan = await impl.learn_how({ task: 'premiere’da proksi yoqish' }, {});
+  assert.strictEqual(ulanmagan.ok, false, 'qatlam ulanmaganda ham ok qaytdi');
+  assert.ok(!ulanmagan.steps, 'qadamlar to‘qildi');
+  let olingan = null;
+  const ok = await impl.learn_how(
+    { task: 'premiere’da proksi yoqish', app: 'Premiere Pro' },
+    { learn: async (o) => { olingan = o; return { ok: true, steps: ['bir'], from: 'xotira' }; } },
+  );
+  assert.deepStrictEqual(olingan, { task: 'premiere’da proksi yoqish', app: 'Premiere Pro', fresh: false });
+  assert.strictEqual(ok.from, 'xotira');
+});
+
+t('“bilmasang — o‘rgan” qoidasi va retseptlar bloki promptda', () => {
+  const i = mainSrc.indexOf('BILMASANG — O‘RGAN');
+  assert.ok(i > 0, 'o‘rganish qoidasi promptda yo‘q');
+  const blok = mainSrc.slice(i, i + 1400);
+  assert.ok(/learn_how\(\{task, app\}\)/.test(blok), 'vosita nomi aytilmagan');
+  assert.ok(/say_progress/.test(blok), 'o‘rganishdan oldin ovozda aytish yo‘q');
+  assert.ok(/BAJAR/.test(blok), 'o‘rgangandan keyin bajarish talab qilinmagan');
+  assert.ok(/ok:false/.test(blok), 'topilmaganda to‘qimaslik aytilmagan');
+  assert.ok(/organ\.recipeBlock\(store\.getMemory\(\)\)/.test(blok), 'o‘rganilganlar promptga qo‘shilmaydi');
+});
+
+t('o‘rganilgan ish boshqa kompyuterga ham o‘tadi', () => {
+  const memSrc = R('lib/memory.js');
+  assert.ok(/recipes: \[\]/.test(memSrc), 'xotira modelida recipes yo‘q');
+  const mi = memSrc.indexOf('function mergeImport');
+  const mg = memSrc.slice(mi, mi + 2600);
+  assert.ok(/a\.recipes/.test(mg) && /b\.recipes/.test(mg), 'sinxronda retseptlar birlashmaydi');
+});
+
 run().then(() => {
   console.log(`\n${pass} ok, ${fail} fail`);
   process.exit(fail ? 1 : 0);

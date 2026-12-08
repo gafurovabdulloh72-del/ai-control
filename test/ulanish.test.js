@@ -54,10 +54,10 @@ const frame = (amp) => {
 };
 const audioFrames = (sent) => sent.filter(m => m.realtimeInput && m.realtimeInput.audio);
 
-function newSession() {
+function newSession(opts = {}) {
   const { FakeWS, sent } = makeWS();
   const ctx = makeCtx(FakeWS);
-  const s = new LiveSession({ apiKey: 'k', model: 'm', voice: 'v', systemPrompt: 'p' }, ctx);
+  const s = new LiveSession(Object.assign({ apiKey: 'k', model: 'm', voice: 'v', systemPrompt: 'p' }, opts), ctx);
   s.connect();
   return { s, sent, ctx };
 }
@@ -195,7 +195,9 @@ t('mikrofon qayta yoqilsa iliqlanish qaytadan boshlanadi', () => {
 // ---------------------------------------------------------------------------
 console.log('\nulanish — gapning birinchi so‘zi');
 
-const ready = () => { const r = newSession(); r.s.handleMessage({ setupComplete: {} }); r.sent.length = 0; return r; };
+// Gate yo'li — qo'lsiz (mashina) va "qattiq" mikrofon sozlamasida ishlaydi (1.17.0 dan
+// keyin standart yo'l "to'liq eshitish", pastda alohida tekshiriladi).
+const ready = (opts = { openEar: false }) => { const r = newSession(opts); r.s.handleMessage({ setupComplete: {} }); r.sent.length = 0; return r; };
 const payload = (m) => Buffer.from(m.realtimeInput.audio.data, 'base64');
 const loud = (m) => payload(m).some(b => b !== 0);
 
@@ -258,6 +260,38 @@ t('close() navbatni tozalaydi', () => {
 t('zaxira 1.2 s — tez aytilgan gapning boshi ham sig‘adi (1.16.8)', () => {
   const { s } = ready();
   assert.ok(s.LOOK_MAX * 100 >= 1200, 'zaxira juda qisqa: ' + s.LOOK_MAX * 100 + ' ms');
+});
+
+// ---------- 1.17.0: to'liq eshitish ----------
+// Gate bizning IKKINCHI qo'riqchimiz edi: Gemini Live'ning o'z VAD'i allaqachon bor.
+// Ikkitadan biri xato qilsa gap umuman bormaydi — egasining videosida aynan shunday
+// bo'ldi (39 soniya, olti gap, hech qanday javob).
+console.log('\nto‘liq eshitish (1.17.0)');
+
+t('standart holda har kadr serverga ASL ovoz bo‘lib ketadi', () => {
+  const { s, sent } = ready({});                 // openEar — standart
+  assert.strictEqual(s.openEar, true, 'standart holda to‘liq eshitish o‘chiq');
+  for (let i = 0; i < 5; i++) s.sendAudio(frame(0.02), false);   // gate "gap emas" dedi
+  const a = audioFrames(sent);
+  assert.strictEqual(a.length, 5, 'kadrlar to‘xtatildi: ' + a.length);
+  assert.ok(a.every(loud), 'kadrlar jimlik bo‘lib ketdi — model hech narsa eshitmaydi');
+  assert.strictEqual(s.look.length, 0, 'navbatda qolib ketdi');
+});
+
+t('ilova o‘zi gapirayotganda o‘z ovozini eshitib olmaydi', () => {
+  const { s, sent, ctx } = ready({});
+  ctx.player.playing = true;
+  for (let i = 0; i < 4; i++) s.sendAudio(frame(0.02), false);
+  assert.strictEqual(audioFrames(sent).length, 0, 'o‘z ovozi serverga ketdi');
+  // Egasi gapini bo‘lsa (gate "gap" dedi) — o‘sha zahoti o‘tadi.
+  s.sendAudio(frame(0.3), true);
+  assert.ok(audioFrames(sent).length > 0, 'gapini bo‘lish o‘tmadi');
+});
+
+t('qo‘lsiz (mashina) rejimida gate saqlanadi', () => {
+  const { s, sent } = ready({ openEar: false });
+  for (let i = 0; i < 5; i++) s.sendAudio(frame(0.02), false);
+  assert.strictEqual(audioFrames(sent).length, 0, 'mashinada xona ovozi serverga ketdi');
 });
 
 console.log(`\n${pass} ok, ${fail} fail`);

@@ -80,6 +80,10 @@
     frame(buf) {
       const st = pcmStats([buf]);
       if (!st.rms) return buf;
+      // 1.17.0 — "to'liq eshitish"da oqimda JIM kadrlar ham ketadi. Ularni kuchaytirish
+      // xona shovqinini 10 barobar ko'tarib, Google VAD'ga "odam gapiryapti" deb
+      // ko'rsatardi. Jimlikda koeffitsiyent ko'tarilmaydi (sekin 1 ga qaytadi).
+      if (st.rms < 0.004) { this.g = this.g > 1 ? Math.max(1, this.g * 0.8) : 1; return buf; }
       const want = gainFor(st, this.o);
       this.g = want > this.g ? this.g + (want - this.g) * 0.2 : this.g + (want - this.g) * 0.5;
       if (this.g < 1.08) return buf;
@@ -211,6 +215,14 @@
       this.gain = new AutoGain();
       // Server VAD'ning sezgirlik maydonlarini tanimasa — ularsiz qayta ulanamiz.
       this.noVadTune = false;
+      // TO'LIQ ESHITISH (1.17.0). Gate — bizning IKKINCHI qo'riqchimiz: Gemini Live'ning
+      // o'z VAD'i allaqachon bor. Ikkita qo'riqchidan biri xato qilsa gap umuman
+      // bormaydi — egasining videosida aynan shunday bo'ldi (39 soniya, olti gap,
+      // "Tinglayapman…" va hech narsa). Endi standart holda MIKROFONDAN KELGAN HAMMA
+      // NARSA serverga boradi (tenglashtirilgan holda), qaror esa Google VAD'niki.
+      // Ikkita istisno: (1) ilova O'ZI gapirayotganda (o'z ovozini eshitib olmasin),
+      // (2) qo'lsiz/mashina rejimi — u yerda radio va yo'lovchi gapi bor, gate SHART.
+      this.openEar = opts.openEar !== false;
     }
     buildSetup() {
       const gen = { responseModalities: [this.o.textOut ? 'TEXT' : 'AUDIO'] };
@@ -481,7 +493,9 @@
         if (this.preRoll.length > this.PRE_MAX) this.preRoll.shift();
         return;
       }
-      if (speaking) {
+      // To'liq eshitish: ilova jim turganda har kadr ASL ovoz bo'lib ketadi.
+      const openNow = this.openEar && !(this.c.player && this.c.player.playing);
+      if (speaking || openNow) {
         // Gate endi ochildi — navbatda turgan kadrlar aynan gapning BIRINCHI so'zi.
         if (this.look.length) {
           const held = this.look; this.look = [];

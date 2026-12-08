@@ -703,6 +703,10 @@
           voice: settings.liveVoice, systemPrompt, textOut: hybrid,
           language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
           tools: await liveTools(),
+          // TO'LIQ ESHITISH (1.17.0): qo'lsiz (mashina) rejimida va "qattiq" mikrofon
+          // sozlamasida gate SAQLANADI — u yerda radio/yondagi odam ovozi bor. Qolgan
+          // hamma holatda qaror Google VAD'niki: biz hech narsani to'smaymiz.
+          openEar: !settings.carMode && settings.micSensitivity !== 'strict',
         }, engineCtx);
         await mic.start(micHandler, settings.micDeviceId, 16000, micSens());
         mic.onLost = handleMicLost; mic.onSens = handleMicSens;

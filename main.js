@@ -27,6 +27,8 @@ const handsfree = require('./lib/handsfree');
 const carvoice = require('./lib/carvoice');
 const macClaude = require('./lib/mac-claude');
 const intents = require('./lib/intents');
+const organ = require('./lib/organ');
+const websearch = require('./lib/websearch');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -133,6 +135,9 @@ async function runTool(name, args, s = store.getSettings()) {
       logRaw: (tag, text) => log.info(tag, String(text).slice(0, 4000)),
       // “Men X deganda Y ni nazarda tutaman” — shaxsiy lug‘atga yoziladi.
       rememberPhrase: (said, meant) => { store.setMemory(memoryLib.addLexicon(store.getMemory(), said, meant)); },
+      // O'RGANISH (1.17.0): bilmagan ishni internetdan o'rganib, XOTIRAGA yozadi.
+      // Ikkinchi marta internet shart emas — qadamlar darhol xotiradan keladi.
+      learn: (o) => learnTask(o, s),
     });
     log.info('tool', `${name} ok`);
     return { ok: true, result };
@@ -281,6 +286,17 @@ function jarvisPromptBlock(s) {
     '- MUHIM: sen bu kompyuterda ROSTDAN ish bajara olasan. “Men kompyuterni boshqara olmayman” '
       + 'yoki “men faqat suhbatdoshman” deb hech qachon aytma — bu noto‘g‘ri. Foydalanuvchi ish '
       + 'so‘rasa, gapirib o‘tirma: tegishli vositani chaqir.',
+    '',
+    // O'RGANISH (1.17.0) — egasi: "bilmaganini soniyalar ichida o'rganib bajarsin".
+    'BILMASANG — O‘RGAN, TAXMIN QILMA:',
+    '- Dasturning menyusi, tugmasi yoki qadamini ANIQ bilmasang — tasodifiy bosishni boshlama va ',
+    '  “imkonim yo‘q” DEMA. learn_how({task, app}) ni chaqir: javob xotirangdan darhol keladi, ',
+    '  bo‘lmasa internetdan o‘rganiladi va XOTIRAGA yoziladi (ikkinchi marta qidirish shart emas).',
+    '- Qidirish 2–10 soniya oladi. Oldidan say_progress bilan BIR og‘iz ayt: “Bir soniya, o‘rganaman”. ',
+    '  Keyin qadamlarni BAJAR — faqat aytib qo‘yish yetarli emas.',
+    '- Bir yo‘l ikki marta ishlamasa — uchinchi marta takrorlama, learn_how bilan BOSHQA yo‘lni o‘rgan.',
+    '- learn_how `ok:false` qaytarsa qadam TOPILMADI: o‘zingdan to‘qima, egasiga ochiq ayt.',
+    organ.recipeBlock(store.getMemory()),
     '',
     'MURAKKAB ISH — qadam ko‘p bo‘lsa (3 va undan ortiq vosita), shu tartibda:',
     '- REJA: avval o‘zing uchun qisqa reja tuz — qaysi qadamlar, qaysi tartibda, har biri qanday '
@@ -496,7 +512,8 @@ function jarvisPromptBlock(s) {
     lines.push('', 'OVOZDA JAVOB BERISH (qo‘lsiz rejim — egasi ekranga qaramaydi):');
     for (const r of carvoice.SPEAK_RULES) lines.push('- ' + r);
   }
-  return lines.join('\n');
+  // `organ.recipeBlock` xotira bo'sh bo'lsa bo'sh satr qaytaradi — ikkita bo'sh qator qolmasin.
+  return lines.filter((l, i) => !(l === '' && lines[i - 1] === '')).join('\n');
 }
 
 // The "ear" for claude-voice: Gemini (free) or OpenAI, transcription only.
@@ -543,6 +560,71 @@ function understandAsk(s) {
     // Bepul tarifda (15 so'rov/daqiqa) 429 bo'lsa uzoq kutmaymiz — lokal ishora yetadi.
     fallbacks: p.provider === 'gemini' ? gemini.LITE_FALLBACKS.slice(0, 2) : undefined,
   })).parsed;
+}
+
+/**
+ * O'RGANISH (1.17.0) — `learn_how` vositasining ishi.
+ *
+ * Egasi: "bilmagan ishini soniyalar ichida internetdan o'rganib bajaradigan bo'lsin,
+ * o'rganganini saqlab borsin". Tartib: XOTIRA → INTERNET → XOTIRAGA YOZISH.
+ * Xotiradan kelganda tarmoq umuman ishlatilmaydi (0 soniya, internetsiz ham) va
+ * o'rganilgan qadamlar akkaunt sinxroni bilan BOSHQA kompyuterga ham o'tadi.
+ */
+// Qadamlarni ajratish uchun MATN modeli (tushunish qatlamining `lite` si emas): qadam
+// aniq va to'liq bo'lishi kerak, 1 soniya tejash bu yerda arzimaydi. Kalit yo'q bo'lsa null.
+function learnAsk(s) {
+  let p = null;
+  if (account.geminiKeyFor(s)) p = { provider: 'gemini', apiKey: account.geminiKeyFor(s), model: modelFor(s, 'text') };
+  else {
+    const ck = account.claudeKeyFor(s);
+    if (ck) p = { provider: 'claude', apiKey: ck, model: s.claudeModel || 'claude-sonnet-5-5' };
+  }
+  if (!p) return null;
+  return async (prompt, schema) => (await gemini.jsonCall({
+    ...p, prompt, schema, temperature: 0.1, timeoutMs: 20000,
+    fallbacks: p.provider === 'gemini' ? gemini.TEXT_FALLBACKS : undefined,
+  })).parsed;
+}
+
+async function learnTask(o = {}, s = store.getSettings()) {
+  const task = String(o.task || '').trim();
+  const ask = learnAsk(s);
+  const r = await organ.learnHow({
+    task,
+    app: o.app,
+    fresh: !!o.fresh,
+    mem: store.getMemory(),
+    search: (q) => websearch.search(q),
+    ask: async ({ prompt, schema }) => {
+      if (!ask) return null;
+      return await ask(prompt, schema);
+    },
+    // Zaxira: qidiruv sayti javob bermasa modelning o'z qidiruvi (faqat Gemini'da).
+    ground: account.geminiKeyFor(s)
+      ? async ({ query, task: tt, app }) => await gemini.groundedSearch({
+        apiKey: account.geminiKeyFor(s),
+        model: modelFor(s, 'text'),
+        prompt: [
+          `Internetdan qidirib top: ${query}`,
+          `VAZIFA: ${tt}` + (app ? ` (${app})` : ''),
+          'macOS uchun aniq menyu/tugma nomlari bilan qadamlarni yoz. Faqat qidiruvda',
+          'topgan ma’lumotni yoz — bilmasang “topilmadi” deb ayt, o‘zingdan to‘qima.',
+        ].join('\n'),
+      })
+      : undefined,
+  });
+  if (r.ok && r.from === 'internet') {
+    // via: 'qidiruv' | 'model qidiruvi' — qaysi yo'l ishlagani jurnalda ko'rinadi.
+    store.setMemory(organ.addRecipe(store.getMemory(), {
+      task, app: o.app, steps: r.steps, source: r.source,
+    }));
+    log.info('organ', `o‘rgandim: ${task} — ${r.steps.length} qadam, ${r.via || ''} (${r.ms} ms)`);
+  } else if (r.ok) {
+    store.setMemory(organ.useRecipe(store.getMemory(), r.key));
+  } else {
+    log.warn('organ', `o‘rgana olmadim: ${task} — ${r.note || ''}`);
+  }
+  return r;
 }
 
 /** @returns {{block: string, result: object|null}} block — ijrochi uchun qo'shimcha matn (yoki bo'sh) */
