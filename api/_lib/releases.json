@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.20",
-    "url": "/downloads/AI-Suhbat-1.13.20.pkg",
-    "notes": "Qisqa buyruqlar: “eslatma”, “yutubni”, qisqa toifa eval"
+    "version": "1.13.21",
+    "url": "/downloads/AI-Suhbat-1.13.21.pkg",
+    "notes": "Ruscha/kirill buyruqlar lokal tanaladi (ovoz, ochish, yopish)"
   },
   "win": null
 }

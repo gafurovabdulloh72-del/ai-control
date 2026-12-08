@@ -120,6 +120,22 @@ ok('xavfli amallar “tasdiq” belgisi bilan chiqadi', () => {
   assert.strictEqual(I.detectIntents('kompyuterni o\'chir', 1)[0].risk, 'tasdiq');
 });
 
+ok('ruscha/kirill buyruqlar ham tanaladi (volume, open, close)', () => {
+  const id = (s) => (I.detectIntents(s, 2) || []).map(x => x.id);
+  assert.ok(id('громкость прибавь').includes('volume_up'));
+  assert.ok(id('звук прибавь').includes('volume_up'));
+  assert.ok(id('громче сделай').includes('volume_up'));
+  assert.ok(id('звук убавь').includes('volume_down'));
+  assert.ok(id('сделай потише').includes('volume_down'));
+  assert.ok(id('открой хром').includes('open_app'));
+  assert.ok(id('otkroy telegram').includes('open_app'));
+  assert.ok(id('закрой это').includes('close_window'));
+  assert.ok(id('закрой телеграм').includes('quit_app'));
+  // O'zbekcha regress yo'q
+  assert.ok(id('ovozni oshir').includes('volume_up'));
+  assert.ok(id('ovozni pasaytir').includes('volume_down'));
+});
+
 ok('ma’nosiz gap niyat bermaydi', () => {
   assert.deepStrictEqual(I.detectIntents('qwerty zxcv', 3), []);
   assert.deepStrictEqual(I.renderIntentLines('qwerty zxcv'), []);
