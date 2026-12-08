@@ -54,7 +54,9 @@ t('mac-actions: fayl yo‘li va dastur nomi argv orqali', () => {
 
 t('qidiruv so‘zlari argv orqali (eslatma, kontakt)', () => {
   const src = read('lib/mac-actions.js');
-  assert.ok(/notes whose name contains q/.test(src), 'eslatma qidiruvi hali skript ichida');
+  assert.ok(/notes whose \$\{pred\}/.test(src), 'eslatma qidiruvi hali skript ichida');
+  assert.ok(/mk\('name contains q'\)/.test(src), 'sarlavha bo‘yicha qidiruv yo‘q');
+  assert.ok(/mk\('plaintext contains q'\)/.test(src), 'matn bo‘yicha qidiruv yo‘q');
   assert.ok(/people whose name contains q/.test(src), 'kontakt qidiruvi hali skript ichida');
   assert.ok(!/contains "\$\{q\}"/.test(src), 'eski qidiruv yo‘li qolib ketgan');
 });
@@ -329,6 +331,91 @@ t('joylanmagan oyna "joyladim" bo‘lib ketmaydi', () => {
   const src = read('lib/mac-system.js');
   assert.ok(/r\.failed = failed/.test(src), 'yiqilganlar alohida ajratilmagan');
   assert.ok(!/done\.push\(`\$\{list\[i\]\} \(xato/.test(src), 'xato hamon arranged ichida');
+});
+
+// ---------- 1.15.5: kalendar, eslatmalar, fayl va ro'yxat sonlari ----------
+
+t('kalendar oynasi bugun yarim kechadan boshlanadi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/set hours of dayStart to 0/.test(src), 'oyna hamon current date dan');
+  assert.ok(!/set startDate to current date\n\s*set endDate/.test(src), 'eski oyna qolib ketgan');
+  assert.ok(/greater than or equal to dayStart/.test(src), 'boshlangan tadbir tushib qolyapti');
+});
+
+t('kalendar vaqti mintaqaga bog‘liq satr emas', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(!/\(\(start date of e\) as string\)/.test(src), 'vaqt hamon `as string`');
+  assert.ok(/year of sd as string/.test(src), 'raqamli sana qurilmayapti');
+  assert.ok(/whole day event of e/.test(src), 'kun bo‘yi tadbir belgilanmayapti');
+});
+
+t('eslatmalar muddati bilan keladi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/due date of r/.test(src), 'muddat o‘qilmayapti');
+  assert.ok(/total: all/.test(src), 'jami soni aytilmayapti');
+});
+
+t('eslatma matnidan parcha ham qaytadi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/plaintext of n/.test(src), 'eslatma matni o‘qilmayapti');
+  assert.ok(/<<<R>>>/.test(src), 'qator ajratuvchisi linefeed bo‘lib qolgan');
+  assert.ok(/TO‘QIMA/.test(src), 'to‘qishga qarshi ogohlantirish yo‘q');
+});
+
+t('xabar matni attributedBody dan ham o‘qiladi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/CAST\(m\.attributedBody AS TEXT\)/.test(src), 'attributedBody qidirilmayapti');
+  const B = Buffer;
+  const blob = B.concat([
+    B.from('streamtyped'), B.from([0x81, 0xe8, 0x03]),
+    B.from('NSMutableAttributedString'), B.from([0x00, 0x84]),
+    B.from('NSString'), B.from([0x01, 0x94, 0x84, 0x01, 0x2b, 0x1b]),
+    B.from('Salom aka, bugun uchrashamizmi?'), B.from([0x86]),
+  ]);
+  assert.equal(acts.abText(blob.toString('hex')), 'Salom aka, bugun uchrashamizmi?');
+  assert.equal(acts.abText(''), '');
+  assert.equal(acts.abText('zzzz'), '');
+});
+
+t('ikkilik fayl "matn" deb o‘qilmaydi', () => {
+  const B = Buffer;
+  assert.equal(acts.binaryKind('a.txt', B.from('salom')), null);
+  assert.equal(acts.binaryKind('b.pdf', B.from('%PDF-1.7')), 'PDF');
+  assert.equal(acts.binaryKind('d.png', B.from([0x89, 0x50, 0x4e, 0x47])), 'PNG rasm');
+  assert.equal(acts.binaryKind('e.jpg', B.from([0xff, 0xd8, 0xff, 0xe0])), 'JPEG rasm');
+  assert.equal(acts.binaryKind('f.bin', B.from([1, 2, 0, 3])), 'ikkilik fayl');
+  assert.ok(/docx/.test(acts.binaryKind('c.docx', B.from([0x50, 0x4b, 0x03, 0x04]))));
+});
+
+t('UTF-16 va BOM to‘g‘ri o‘qiladi', () => {
+  const B = Buffer;
+  assert.equal(acts.decodeText(B.concat([B.from([0xff, 0xfe]), B.from('salom', 'utf16le')])), 'salom');
+  assert.equal(acts.decodeText(B.concat([B.from([0xef, 0xbb, 0xbf]), B.from('salom')])), 'salom');
+});
+
+t('kesilgan ro‘yxat soni yolg‘on aytilmaydi', () => {
+  const a = read('lib/mac-actions.js');
+  assert.ok(/total: all\.length/.test(a), 'papkada jami soni yo‘q');
+  assert.ok(/total: apps\.length/.test(a), 'dasturlar jami soni yo‘q');
+  const sy = read('lib/mac-system.js');
+  assert.ok(/total: items\.length, shortcuts/.test(sy), 'qisqartmalar jami soni yo‘q');
+  assert.ok(!/count: items\.length, shortcuts: items\.slice/.test(sy), 'eski yolg‘on son qolgan');
+  const ad = read('lib/mac-adobe.js');
+  assert.ok(/total: list\.length/.test(ad), 'Adobe buyruqlari jami soni yo‘q');
+});
+
+t('o‘chirilgan loyiha papkasi ro‘yxatda qolmaydi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/isDirectory\(\); \} catch \(_\) \{ return false; \}/.test(src), 'loyiha yo‘li tekshirilmayapti');
+});
+
+t('tegilgan vaqt bilinmasa 0 deb aytilmaydi', () => {
+  const q = read('lib/mac-quiet.js');
+  assert.ok(/if \(!all\.length\) return null;/.test(q), 'bilmaslik hamon 0');
+  assert.ok(/unknown: true/.test(q), 'unknown belgisi yo‘q');
+  assert.ok(/Math\.min\(\.\.\.all\)/.test(q), 'qurilmalar bo‘yicha eng kichik olinmayapti');
+  const a = read('lib/mac-actions.js');
+  assert.ok(/raqam AYTMA/.test(a), 'modelga ogohlantirish yo‘q');
 });
 
 console.log(`\n${pass} ok, ${fail} fail`);

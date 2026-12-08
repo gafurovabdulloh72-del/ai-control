@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.15.4",
-    "url": "/downloads/AI-Suhbat-1.15.4.pkg",
-    "notes": "Vaqt, bufer va dasturlar ro'yxati to'g'rilandi"
+    "version": "1.15.5",
+    "url": "/downloads/AI-Suhbat-1.15.5.pkg",
+    "notes": "Kalendar, eslatma, xabar va ro'yxat sonlari to'g'rilandi"
   },
   "win": null
 }
