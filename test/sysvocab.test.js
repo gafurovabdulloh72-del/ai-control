@@ -47,6 +47,7 @@ const SAY = [
   ['telega ga yoz', 'Telegram'],
   ['ae ni ochib ber', 'Adobe After Effects 2025'],  // aniq 2-harfli qisqartma
   ['ps da och', 'Adobe Photoshop 2025'],
+  ['eslatma qo\'sh', 'Reminders'],                   // birlik “eslatma” ham Reminders
 ];
 for (const [say, app] of SAY) {
   ok(`“${say}” → ${app}`, () => {

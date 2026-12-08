@@ -180,4 +180,14 @@ add('kontekst', "ichida yangi chat och", { kind: 'task', app: 'Claude' }, { fron
 add('kontekst', "o'sha chatga kir", { kind: 'task', app: 'Claude', path: ['ai control'] },
   { hist: [['u', "claude code ga kir"], ['m', "Claude Code bo'limi ochildi. Ichida ai control sessiyasi bor."]] });
 
+// ---- H. qisqa / minimal buyruqlar (egasi kam so'z bilan aytadi) ----
+add('qisqa', "xromni och", { kind: 'task', app: 'Chrome', action: ['open'] });
+add('qisqa', "vskod", { kind: 'task', app: 'Visual Studio Code' });
+add('qisqa', "ps", { kind: 'task', app: 'Photoshop' });
+add('qisqa', "ae", { kind: 'task', app: 'After Effects' });
+add('qisqa', "pr", { kind: 'task', app: 'Premiere' });
+add('qisqa', "tg ni och", { kind: 'task', app: 'Telegram', action: ['open'] });
+add('qisqa', "eslatma qo'sh", { kind: 'task', app: 'Reminders' });
+add('qisqa', "fotoshopni och", { kind: 'task', app: 'Photoshop', action: ['open'] });
+
 module.exports = { CASES: C, APPS, OPEN, FACTS, PEOPLE };
