@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.16.2",
-    "url": "/downloads/AI-Suhbat-1.16.2.pkg",
-    "notes": "Band paytdagi gap yo'qolmaydi: navbat + ovozli to'xtatish; tez gap qayta eshitiladi"
+    "version": "1.16.3",
+    "url": "/downloads/AI-Suhbat-1.16.3.pkg",
+    "notes": "Baqirish shart emas: ovozni yaxshi eshitadi, brauzersiz qidiruv"
   },
   "win": null
 }

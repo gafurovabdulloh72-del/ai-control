@@ -569,7 +569,9 @@
       let item = { chunks };
       try {
         if (this.c.api.stt && this.c.api.stt.quick) {
-          const t = await this.c.api.stt.quick(b64FromBuffer(encodeWav(chunks, 16000)));
+          // Tez transkripsiya ham KUCHAYTIRILGAN yozuvni oladi: past ovozli "to'xta" tanilmasa,
+          // joriy ish to'xtamay qolardi (1.16.3).
+          const t = await this.c.api.stt.quick(b64FromBuffer(encodeWav(boostPcm16(chunks).chunks, 16000)));
           const txt = t && t.ok ? String(t.text || '').trim() : '';
           if (txt && isStopPhrase(txt)) {
             this.q = [];
