@@ -125,7 +125,8 @@ t('standart rejim — so‘ramasdan bajarish', () => {
 
 t('to‘liq rejimda hech narsa tasdiq so‘ramaydi', () => {
   const i = mainSrc.indexOf('async function runTool');
-  const block = mainSrc.slice(i, i + 900);
+  // 1.16: runTool boshida qo'lsiz rejim qo'rig'i turadi — oyna shunga qarab kattalashdi.
+  const block = mainSrc.slice(i, i + 1800);
   assert.ok(/mode === 'ask'/.test(block), 'ask rejimi hamon so‘raydi');
   assert.ok(/mode === 'safe' && macActions\.isDanger\(name\)/.test(block),
     'xavflida so‘rash faqat safe rejimida bo‘lishi kerak');

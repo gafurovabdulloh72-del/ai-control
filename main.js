@@ -21,6 +21,12 @@ const account = require('./lib/account');
 const memoryLib = require('./lib/memory');
 const understand = require('./lib/understand');
 const persist = require('./lib/persist');
+// v1.16 — qo'lsiz (mashina) rejimi: navbat, ovoz lug'ati, Claude CLI.
+const { Queue } = require('./lib/queue');
+const handsfree = require('./lib/handsfree');
+const carvoice = require('./lib/carvoice');
+const macClaude = require('./lib/mac-claude');
+const intents = require('./lib/intents');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -41,6 +47,20 @@ function saveIndex(ix) {
 
 /** Run one tool for the agent, applying the user's autonomy setting. */
 async function runTool(name, args, s = store.getSettings()) {
+  // QO'LSIZ REJIM: ekran yoki klaviatura talab qiladigan vosita BAJARILMAYDI — egasi
+  // yo'lga qarab turib natijani ko'ra olmaydi va noto'g'ri bosilgan tugmani to'g'rilay
+  // olmaydi. Ish YO'QOLMAYDI: navbatning oxiriga suriladi (Queue handsFree: true).
+  if (carOn() && handsfree.needsScreen(name)) {
+    const label = macActions.describe(name, args) || name;
+    navbat.add({ said: label, kind: 'screen', needsScreen: true, label });
+    navbatSave(); navbatPush();
+    log.info('qolsiz', `${name} — ekran kerak, keyinga surildi`);
+    return {
+      ok: false,
+      error: 'Qo‘lsiz rejim: buni keyin, to‘xtaganingizda qilaman — ekranga qaramasdan bu '
+        + 'ishni bajarib bo‘lmaydi. Boshqa yo‘li bo‘lsa shuni sina.',
+    };
+  }
   // 'full' is the user's standing instruction: if he asked for it, do it — no confirm card.
   // The sandbox still holds (writes stay inside the allowed roots, credential paths are
   // never touched), so "no asking" removes the interruption, not the guard rails.
@@ -59,6 +79,8 @@ async function runTool(name, args, s = store.getSettings()) {
       onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
       // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
       sayProgress: (text) => sendToRenderer('hamdard:progress', { text, speak: true }),
+      // Uzun chiqish (Claude CLI jurnali) faqat jurnalga — modelga BERILMAYDI.
+      logRaw: (tag, text) => log.info(tag, String(text).slice(0, 4000)),
       // “Men X deganda Y ni nazarda tutaman” — shaxsiy lug‘atga yoziladi.
       rememberPhrase: (said, meant) => { store.setMemory(memoryLib.addLexicon(store.getMemory(), said, meant)); },
     });
@@ -74,6 +96,9 @@ async function runTool(name, args, s = store.getSettings()) {
 let confirmSeq = 0;
 const pendingConfirms = new Map();
 function askUser(question, name, args) {
+  // QO'LSIZ REJIM: ekranda karta ko'rsatish foydasiz (egasi qaramaydi). Savol ovozda
+  // beriladi va 20 soniyada javob kelmasa ish BAJARILMAYDI (lib/handsfree.js).
+  if (carOn()) return car.confirmNeeded(question).then((r) => r.ok);
   return new Promise((resolve) => {
     if (!win || win.isDestroyed()) return resolve(false);
     const id = ++confirmSeq;
@@ -372,6 +397,25 @@ function jarvisPromptBlock(s) {
         'bu ishni sen qilasan. Bir necha yo‘lni sinab ham bo‘lmasa, shundagina nima ishlamaganini ' +
         'ANIQ ayt: qaysi vosita, qanday xato. “Ko‘ra olmayapman” deb qo‘ya qolma.',
       '',
+      'CLAUDE CODE — kod ishini topshirish:',
+      '- “Claude’imga kirib …”, “Claude’ga aytib …”, “Claude’dan so‘ra …” degan buyruq kelsa, '
+        + 'bu AYNAN shu vositalar: claude_code_task (ish bajarish) yoki claude_code_ask (savol).',
+      '- Papkani TAXMIN QILMA. Avval claude_code_check bilan loyihalar ro‘yxatini ol. '
+        + 'Bitta aniq mos kelsa shuni ishlat; ikki-uch mos kelsa qaysi biri ekanini qisqa so‘ra; '
+        + 'hech biri mos kelmasa “qaysi loyihada ishlashim kerak?” deb so‘ra.',
+      '- FAYL O‘ZGARTIRISH (allow_write: true) faqat egasi ATAYLAB so‘raganda: “tuzatib qo‘ysin”, '
+        + '“yozdirgin”, “o‘zgartirsin”. “Ko‘rib chiqsin”, “tekshirsin”, “nima deydi” — o‘qish rejimi.',
+      '- Bu ish 5–20 daqiqa ketadi. Boshlagandan keyin BOSHQA vositani chaqirib kutib o‘tirma: '
+        + 'modul o‘zi jarayonni ovozda aytib boradi.',
+      '- Natijani AYNAN javobdagidek ayt: timedOut: true bo‘lsa “vaqt tugadi, tugatmadi” de, '
+        + '“bajardim” DEMA. changed bo‘sh bo‘lsa “fayl o‘zgarmadi” de. denials bo‘sh emas bo‘lsa '
+        + '“ba’zi buyruqqa ruxsat berilmadi” deb ayt. summary ni o‘zgartirmasdan ishlat.',
+      '- claude_code_ask javobi TEKSHIRILMAGAN (verified: false) — “Claude shunday deydi” deb ayt, '
+        + '“shunday” deb o‘zingdan tasdiqlama.',
+      '- CLI o‘rnatilmagan bo‘lsa (installed: false) how ni ayt. Brauzerdagi claude.ai yo‘lini '
+        + 'TAKLIF QILMA: u kompyuterdagi fayllarni ko‘rmaydi, kod yozdirib bo‘lmaydi, va egasi '
+        + 'haydab turganda brauzer oynasi ochilishi xavfli.',
+      '',
       'HECH QACHON AYTILMAYDIGAN GAPLAR (u shularni eshitib charchagan):',
       '- “Menda ... imkoniyati yo‘q”, “... ruxsatim yo‘q”, “buni o‘zingiz qilishingiz kerak”.',
       '- “Men ko‘proq fayllar bilan ishlashga moslashganman” — yo‘q, sen butun kompyuterni ishlatasan.',
@@ -386,6 +430,12 @@ function jarvisPromptBlock(s) {
         '“fotoshop”, “brauzer”. open_app va adobe_* vositalari nomni o‘zi topadi, to‘liq nomini ' +
         'so‘rama va “topa olmadim” dema. “Premiere”, “Premier Pro”, “Pr” — hammasi Adobe Premiere Pro. ' +
         'Montaj ishi bo‘lsa open_app emas, adobe_do/adobe_open ishlat.');
+  }
+  // Ovozda javob berish qoidalari (lib/carvoice.js). Faqat qo'lsiz rejimda: ekranda uzun
+  // javob foydali, ovozda esa egasi gapni qaytarib o'qiy olmaydi.
+  if (s && s.carMode) {
+    lines.push('', 'OVOZDA JAVOB BERISH (qo‘lsiz rejim — egasi ekranga qaramaydi):');
+    for (const r of carvoice.SPEAK_RULES) lines.push('- ' + r);
   }
   return lines.join('\n');
 }
@@ -469,7 +519,13 @@ async function understandCommand(s, text, history, opts = {}) {
       }));
     }
     log.info('understand', `${result.source}${ai ? ` [${ai.kind} ${Math.round(ai.confidence * 100)}%] ${ai.app} › ${ai.place_path.join(' › ')}` : ''}${result.error ? ' xato: ' + result.error : ''}`);
-    return { block: understand.renderBlock(result), result };
+    // Ovozdagi vaqtni KOD hisoblaydi, model taxmin qilmaydi (reminder_add/calendar_add
+    // aniq "YYYY-MM-DD HH:MM" kutadi, model esa sanani o'zidan to'qib yuborardi).
+    const tm = carvoice.fixSpokenNumbers(text);
+    const timeLine = tm.found.length
+      ? `\nVAQT (hisoblangan, aynan shuni ishlat): ${tm.found.map(f => `"${f.raw}" = ${f.iso}`).join('; ')}`
+      : '';
+    return { block: understand.renderBlock(result) + timeLine, result };
   } catch (e) {
     log.warn('understand', e.message);
     return { block: '', result: null };
@@ -731,6 +787,17 @@ else {
       if (s0.liveModel === 'gemini-3.1-flash-live-preview') mp.liveModel = 'auto';
       if (Object.keys(mp).length) store.setSettings(mp);
     } catch (_) {}
+    // Qo'lsiz rejim ilova qayta ochilganda tiklanadi, navbat esa diskdan o'qiladi.
+    try {
+      if (store.getSettings().carMode) carStart();
+      // 24 soatdan oshgan bajarilmagan ish JIM yo'qolmasligi kerak.
+      const eski = navbat.summarizeStale();
+      if (eski) {
+        log.info('navbat', eski);
+        try { new Notification({ title: APP_NAME, body: eski, silent: true }).show(); } catch (_) {}
+      }
+      navbatPush();
+    } catch (e) { log.warn('navbat', e.message); }
     refreshBestModels().catch(() => {});   // kalitdagi eng yaxshi modelni fon rejimida topib qo'yamiz
     app.on('activate', () => { showWindow(); });
   });
@@ -965,15 +1032,380 @@ ipcMain.handle('claude:listModels', async (_e, key) => {
 const activeCancels = new Set();
 ipcMain.handle('claude:cancel', () => { for (const c of activeCancels) c.stop = true; return activeCancels.size > 0; });
 
-ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
-  const s = store.getSettings();
-  const cancel = { stop: false };
-  activeCancels.add(cancel);
-  try { return await claudeTurn(s, cancel, { wavBase64, history, text }); }
-  finally { activeCancels.delete(cancel); }
+// ---------------------------------------------------------------------------
+// NAVBAT va QO'LSIZ (mashina) REJIMI — lib/queue.js + lib/handsfree.js + lib/carvoice.js
+//
+// Nega: egasi mashina haydab turganda ekranga qaramaydi, tugma bosmaydi, javobni
+// o'qimaydi. U gapiradi va ketadi. Shuning uchun har gap NAVBATGA tushadi, ilova
+// birin-ketin bajaradi, natija OVOZDA keladi. Jimlik bu rejimda eng yomon holat.
+//
+// Butun ilovada BITTA navbat va BITTA CarMode bo'ladi: har turda yangisini
+// yaratsak "navbatda nima bor" degan savol bo'sh navbatni ko'rsatardi.
+// ---------------------------------------------------------------------------
+const runningCancels = new Map();   // task.id -> {stop:boolean}
+const navbatWaiters = new Map();    // task.id -> (natija) => void
+// Suhbat tarixi navbat bilan DISKKA yozilmaydi (megabaytlar bo'lib fayl shishardi va
+// shaxsiy gaplar navbat faylida qolib ketardi) — faqat shu seans xotirasida turadi.
+const navbatHistory = new Map();    // task.id -> history
+let lastSpokenReply = '';           // "yana ayt" uchun — oxirgi ovozda aytilgan javob
+
+const navbat = Queue.fromJSON(store.getQueue(), {
+  now: Date.now,
+  // Ish bekor qilinsa ijrochiga to'xtash signalini beramiz — aks holda navbat
+  // "bekor qilindi" deb hisoblab turardi, Mac'da esa ish davom etardi.
+  onCancel: (task) => { const c = runningCancels.get(task.id); if (c) c.stop = true; },
+  // Internet qaytgan-qaytmaganini startda bilmaymiz: pauzani ochiq qoldiramiz,
+  // birinchi tarmoq xatosida pauza o'zi yonadi.
+  paused: false,
 });
 
-async function claudeTurn(s, cancel, { wavBase64, history, text }) {
+function navbatSave() { try { store.setQueue(navbat.toJSON()); } catch (e) { log.error('navbat', e.message); } }
+function navbatPush() { sendToRenderer('hamdard:navbat', navbat.status()); }
+// Seans bo'lmasa ham gapiramiz: renderer 'hamdard:ayt' ni TTS bilan o'qiydi.
+function navbatSay(text) { if (text) sendToRenderer('hamdard:ayt', { text, speak: true }); }
+
+// ---- qo'lsiz rejim (CarMode) ----
+let car = null;
+function carOn() { return !!(car && car.state !== 'off'); }
+
+function carStart(s = store.getSettings()) {
+  if (!car) {
+    car = new handsfree.CarMode({
+      maxWords: 45,
+      onSay: (text) => navbatSay(text),
+      onAsk: ({ question }) => navbatSay(question),     // tasdiq savoli OVOZDA
+      // CarMode'ning o'z navbati YO'Q: ish bitta haqiqiy navbatga tushadi.
+      // id ham CarMode'dan olinadi, shunda taskDone/taskFailed o'z yozuvini topadi.
+      onEnqueue: (task) => navbatAdd(task.text, { id: task.id }),
+      onRun: (task) => navbatAdd(task.text, { id: task.id }),
+      onLog: (level, msg) => (log[level] || log.info)('qolsiz', msg),
+    });
+  }
+  navbat.setHandsFree(true);
+  const st = car.start({ online: true });
+  navbatPush();
+  return st;
+}
+
+function carStop() {
+  if (car) car.stop({ silent: true });
+  car = null;
+  navbat.setHandsFree(false);
+  navbatPush();
+  return { state: 'off' };
+}
+
+// ---- gapni ish turiga aylantirish ----
+// Navbat kind/danger/needsScreen ni O'ZI topmaydi — bu Mac/niyat bilimi. Lokal
+// lug'at (lib/intents.js) yetarli: AI chaqirilmaydi, ya'ni tezkor.
+const KIND_OF_TOOL = {
+  send_message: 'message', reminder_add: 'reminder', note_add: 'note', calendar_add: 'calendar',
+};
+function classifyTask(said) {
+  let hit = null;
+  try { hit = intents.detectIntents(said, 1)[0] || null; } catch (_) { hit = null; }
+  const tool = hit ? hit.tool : '';
+  return {
+    kind: /\bclaude|klod\b/i.test(said) ? 'claude' : (KIND_OF_TOOL[tool] || (tool ? 'system' : '')),
+    label: '',                                   // bo'sh bo'lsa queue.js gapdan oladi
+    danger: !!(hit && hit.risk === 'tasdiq'),    // o'chirish/yuborish/qayta ishga tushirish
+    needsScreen: tool ? handsfree.needsScreen(tool) : false,
+    priority: /\b(hoziroq|darhol|tezda|birinchi)\b/i.test(said) ? 'now' : 'normal',
+  };
+}
+
+function navbatAdd(said, extra = {}) {
+  const { history, ...rest } = extra;
+  const r = navbat.add({ said, ...classifyTask(said), ...rest });
+  if (r.added && history && history.length) navbatHistory.set(r.id, history);
+  navbatSave(); navbatPush();
+  if (r.added) navbatPump();
+  else log.info('navbat', `qo'shilmadi: ${r.reason}`);
+  return r;
+}
+
+// ---- ishchi: navbatni surib boruvchi ----
+// Bir vaqtda FAQAT BITTA ish: ikki ish bir vaqtda Mac'ni boshqarsa fokus, kursor va
+// klaviatura talashib matn boshqa oynaga yozilib ketardi.
+let pumping = false;
+const kutib = (ms) => new Promise(r => setTimeout(r, ms));
+const TARMOQ_XATO = /(fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|internet|socket hang up|getaddrinfo)/i;
+
+async function navbatPump() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    for (;;) {
+      const task = navbat.next();
+      if (!task) break;
+      navbatSave(); navbatPush();
+      if (carOn()) car.taskStarted(task.id);
+
+      const cancel = { stop: false };
+      runningCancels.set(task.id, cancel);
+      activeCancels.add(cancel);               // "To'xtat" tugmasi/Esc shu ishni ham to'xtatadi
+      const s = store.getSettings();
+      let out;
+      try {
+        out = task.meta && task.meta.claude
+          ? await runClaudeTask(task.meta.claude, s, cancel)
+          : await claudeTurn(s, cancel, { text: task.said, history: navbatHistory.get(task.id) || [], fromQueue: true });
+      } catch (e) { out = { ok: false, error: e.message }; }
+      finally { activeCancels.delete(cancel); runningCancels.delete(task.id); navbatHistory.delete(task.id); }
+
+      const waiter = navbatWaiters.get(task.id);
+      navbatWaiters.delete(task.id);
+
+      if (out && out.ok) navbat.done(task.id, { reply: out.reply || '' });
+      else {
+        const err = (out && out.error) || 'noma’lum xato';
+        const r = navbat.fail(task.id, err);
+        // Internet yo'q bo'lsa butun navbat to'xtaydi: qolgan ishlar ham xato berib
+        // urinishlarini sarflardi, keyin "bajarilmadi" degan yolg'on hisobot chiqardi.
+        if (TARMOQ_XATO.test(err)) {
+          navbat.pause('internet yo‘q');
+          if (carOn()) car.networkLost(); else navbatSay('Internet yo‘q — navbatni to‘xtatib turdim.');
+        } else if (r.willRetry) await kutib(2000);
+      }
+      navbatSave(); navbatPush();
+
+      // Natijani kim aytadi: javobni kutib turgan tur bo'lsa — o'sha; qo'lsiz rejim
+      // bo'lsa — CarMode (qisqartirib o'qiydi); aks holda bitta jumla.
+      if (waiter) waiter(out);
+      else if (carOn()) {
+        if (out && out.ok) car.taskDone(task.id, out.reply || '');
+        else if (car.online) car.taskFailed(task.id, (out && out.error) || '');
+      } else navbatSay(navbatXabar(task, out));
+    }
+  } finally { pumping = false; }
+}
+
+// Fonda tugagan ish haqida BIR jumla. Bajarilmaganini yashirmaydi (loyiha qoidasi).
+function navbatXabar(task, out) {
+  const nom = task.label || task.said;
+  if (out && out.ok) return (out.reply || '').trim() || `Bajardim: ${nom}.`;
+  const holat = navbat.get(task.id);
+  if (holat && holat.state === 'pending') return '';     // yana urinamiz — hali gapirmaymiz
+  return `Bajarilmadi: ${nom} — ${(out && out.error) || 'sabab noma’lum'}.`;
+}
+
+// ---- boshqaruv buyruqlari (lib/carvoice.js) ----
+// Bular AI'ga BORMAYDI: "to'xta" tushunish+ijro yo'lidan o'tsa (3–6 s) ma'nosini
+// yo'qotadi — egasi javob kelmaganini ko'rib yana gapiradi.
+async function runControl(ctl, s) {
+  const say = (reply) => ({ ok: true, userSaid: null, reply, lang: 'uz', control: ctl.cmd, navbat: navbat.status() });
+
+  switch (ctl.cmd) {
+    case 'car_on':
+      store.setSettings({ carMode: true });
+      carStart(store.getSettings());
+      return say('Qo‘lsiz rejim yoqildi, eshitaman.');
+
+    case 'car_off':
+      store.setSettings({ carMode: false });
+      carStop();
+      return say('Qo‘lsiz rejim o‘chdi.');
+
+    case 'stop_now': {
+      // Eng muhim yo'l: gapirishni ham, ishni ham to'xtatadi.
+      for (const c of activeCancels) c.stop = true;
+      sendToRenderer('hamdard:stopSpeech', {});          // Player.stop() — barge-in yo'li
+      const cur = navbat.current();
+      if (cur) navbat.cancel(cur.id);
+      navbat.pause('egasi to‘xtatdi');
+      navbatSave(); navbatPush();
+      return say('To‘xtatdim.');
+    }
+
+    case 'what_doing': {
+      const st = navbat.status();
+      const cur = navbat.current();
+      if (!cur) return say(st.pending ? `Hozir bo‘shman, navbatda ${st.pending} ta ish bor.` : 'Hozir hech narsa qilmayapman.');
+      return say(`${cur.label || cur.said} ustida ishlayapman${st.pending ? `, yana ${st.pending} ta kutyapti` : ''}.`);
+    }
+
+    case 'queue_list':
+      return say(navbat.summarize({ maxItems: 3 }));
+
+    case 'cancel_task': {
+      const target = ctl.arg === 'last'
+        ? (navbat.items().filter(t => t.state === 'pending').pop() || null)
+        : navbat.current();
+      if (!target) return null;                          // bekor qilinadigan ish yo'q
+      navbat.cancel(target.id);
+      navbatSave(); navbatPush();
+      return say(`${target.label || target.said} bekor qilindi.`);
+    }
+
+    case 'skip': {
+      const cur = navbat.current();
+      if (!cur) return null;
+      navbat.cancel(cur.id);
+      navbatSave(); navbatPush(); navbatPump();
+      return say('Keyingisiga o‘tdim.');
+    }
+
+    case 'repeat':
+      return lastSpokenReply ? say(lastSpokenReply) : null;
+
+    case 'shorter':
+      store.setSettings({ speakLength: 'short' });
+      return say('Xo‘p, qisqa aytaman.');
+
+    case 'louder':
+    case 'quieter': {
+      const step = ctl.cmd === 'louder' ? 0.15 : -0.15;
+      const vol = Math.max(0.4, Math.min(1.5, Number(s.ttsVolume || 1) + step));
+      store.setSettings({ ttsVolume: vol });
+      sendToRenderer('hamdard:ttsVolume', { volume: vol });
+      return say(ctl.cmd === 'louder' ? 'Balandroq aytaman.' : 'Sekinroq aytaman.');
+    }
+  }
+  return null;
+}
+
+// ---- Claude CLI'ga ish topshirish ----
+// Papkani TAXMIN QILMAYMIZ: noto'g'ri papkada "testni tuzat" butun boshqa loyihani
+// buzadi va bu qaytarib bo'lmaydigan zarar.
+async function runClaudeTask(ct, s, cancel) {
+  const ix = loadIndex();
+  const have = await macClaude.detect({ index: ix });
+  if (!have.installed) {
+    // Qo'lsiz rejimda brauzer OCHILMAYDI — modul o'zi rad etadi (handsFree: true).
+    const r = await macClaude.browserFallback({ prompt: ct.prompt, handsFree: carOn() });
+    return { ok: true, reply: r.note || r.summary || 'Claude’ni brauzerda ochdim.', lang: 'uz' };
+  }
+
+  // carvoice faqat NOM beradi ("ai-control") — haqiqiy yo'lni mac-claude topadi.
+  let folder = null;
+  if (ct.folder) {
+    const nom = String(ct.folder).toLowerCase();
+    const mos = (have.folders || []).filter(p => path.basename(p).toLowerCase() === nom);
+    if (mos.length === 1) folder = mos[0];
+    else if (mos.length > 1) {
+      return { ok: true, lang: 'uz', needsAnswer: 'claude_folder', pending: ct,
+        reply: `“${ct.folder}” nomli ${mos.length} ta papka bor — qaysi birida ishlasin?` };
+    }
+  }
+  const ok = macClaude.checkFolder(folder);
+  if (!ct.confident || !ok.ok) {
+    return { ok: true, lang: 'uz', needsAnswer: 'claude_folder', pending: ct,
+      reply: ok.ok ? 'Qaysi loyihada ishlashim kerak?' : ok.why };
+  }
+
+  const onProgress = ({ text }) => { if (text) sendToRenderer('hamdard:progress', { text, speak: true }); };
+
+  if (ct.mode === 'ask') {
+    const r = await macClaude.askQuestion({ question: ct.prompt, folder: ok.folder, onProgress });
+    return { ok: true, lang: 'uz', reply: r.ok ? `Claude shunday deydi: ${r.answer}` : `Javob olinmadi — ${r.error}` };
+  }
+
+  // Fayl o'zgartirish — bir martalik OVOZLI tasdiq (ekran kartasi qo'lsizda ishlamaydi).
+  let allowWrite = true;
+  if (carOn()) {
+    const nomi = path.basename(ok.folder);
+    const javob = await car.confirmNeeded(`Claude ${nomi} loyihasida fayllarni o‘zgartiradi. Ruxsat beraymi?`);
+    allowWrite = !!javob.ok;
+  }
+  const r = await macClaude.runTask({
+    prompt: ct.prompt, folder: ok.folder, allowWrite, onProgress,
+    budgetUsd: null,
+  });
+  if (r.output) log.info('claude-cli', String(r.output).slice(0, 4000));
+  return { ok: true, lang: 'uz', reply: r.summary || 'Natija bo‘sh qaytdi.', changed: r.changed };
+}
+
+ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
+  const s = store.getSettings();
+
+  // 1) Quloq shu yerda: navbatga MATN tushadi (audio emas — navbat diskda saqlanadi).
+  let said = (text || '').trim();
+  let sttModel = null;
+  if (!said && wavBase64) {
+    const ear = earProvider(s);
+    if (!ear) return { ok: false, error: 'Ovozni matnga aylantirish uchun Gemini kaliti kerak, yoki yozma rejimga o‘ting.' };
+    const mem0 = store.getMemory();
+    try {
+      const t = await gemini.transcribe({
+        ...ear, wavBase64,
+        hint: understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' }),
+      });
+      said = (t.text || '').trim();
+      sttModel = t.model;
+    } catch (e) { return { ok: false, error: e.message }; }
+    // Gapirdi-yu, matnga aylanmadi (shovqin, noaniq) — jim qolmaymiz.
+    if (!said) return { ok: false, reprompt: true, error: 'Eshitolmadim, yana bir marta ayting.' };
+  }
+  if (!said) return { ok: false, error: 'Bo‘sh buyruq' };
+  const shown = understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
+  if (wavBase64) sendToRenderer('hamdard:heard', { text: shown });
+
+  // 2) Tasdiq kutilayotgan bo'lsa gap — JAVOB, yangi buyruq emas. Aks holda CarMode uni
+  //    navbatga qo'yib yuborardi va xavfli ish 20 soniyadan keyin bekor bo'lardi.
+  if (carOn() && car.status().waitingConfirm) {
+    car.confirmAnswer(said);
+    return { ok: false, silent: true, userSaid: shown, sttModel };
+  }
+  // Ekranli tasdiq kutilmayotgan, lekin navbatdagi xavfli ish tasdiq kutyapti.
+  const kutayotgan = navbat.needsConfirm()[0];
+  if (kutayotgan) {
+    const javob = handsfree.parseConfirm(said);
+    if (javob === 'yes') {
+      navbat.confirm(kutayotgan.id, true); navbatSave(); navbatPush(); navbatPump();
+      return { ok: true, userSaid: shown, reply: 'Bajaryapman.', navbat: navbat.status(), sttModel };
+    }
+    if (javob === 'no' || javob === 'cancel') {
+      navbat.confirm(kutayotgan.id, false); navbatSave(); navbatPush();
+      return { ok: true, userSaid: shown, reply: 'Bekor qildim.', navbat: navbat.status(), sttModel };
+    }
+    // 'later' yoki tushunarsiz — pastdagi oddiy yo'l davom etadi, jim qolmaymiz.
+  }
+
+  // 3) Boshqaruv gapi AI'ga BORMAYDI: "to'xta" javob kutib turmasligi kerak.
+  const ctl = carvoice.parseControl(said);
+  if (ctl) {
+    const out = await runControl(ctl, s);
+    if (out) return { ...out, userSaid: shown, sttModel };
+    // out === null — bu buyruq hozirgi holatda ma'nosiz (navbat bo'sh); jim o'tmaymiz.
+  }
+
+  // 4) "Claude'imga kirib shu ishni qil" — navbatga alohida tur bo'lib tushadi
+  //    (20 daqiqa ketishi mumkin, shuning uchun fonda bajariladi).
+  const ct = carvoice.parseClaudeTask(said);
+  if (ct) {
+    const r = navbatAdd(said, { kind: 'claude', meta: { claude: ct } });
+    if (!r.added) return { ok: true, userSaid: shown, reply: 'Buni allaqachon qabul qilgandim — navbatda turibdi.', navbat: navbat.status(), sttModel };
+    return { ok: true, userSaid: shown, reply: r.ahead > 0 ? `Qabul qildim — ${r.position}-bo‘lib Claude’ga topshiraman.` : 'Claude’ga topshirdim, jarayonni aytib boraman.', queued: true, navbat: navbat.status(), sttModel };
+  }
+
+  // 5) Qo'lsiz rejim: gapni holat mashinasiga beramiz. U o'zi qaror qiladi — hoziroq
+  //    bajarish, navbatga qo'yish yoki aks-sadoni tashlash. Javob OVOZDA keladi,
+  //    shuning uchun tur `silent` bilan tugaydi (renderer xato ko'rsatmaydi).
+  if (carOn()) {
+    car.heard(said);
+    return { ok: false, silent: true, userSaid: shown, navbat: navbat.status(), sttModel };
+  }
+
+  // 6) Oddiy rejim: ish navbatga tushadi, lekin navbat bo'sh bo'lsa xulq O'ZGARMAYDI —
+  //    egasi javobni shu turda oladi.
+  const r = navbatAdd(said, { history });
+  if (!r.added) {
+    if (r.reason === 'takror') return { ok: true, userSaid: shown, reply: 'Buni allaqachon qabul qilgandim — navbatda turibdi.', takror: true, navbat: navbat.status(), sttModel };
+    return { ok: false, error: 'Navbatga qo‘shilmadi: ' + r.reason };
+  }
+  const tasdiq = navbat.needsConfirm().find(t => t.id === r.id);
+  if (tasdiq) {
+    return { ok: true, userSaid: shown, reply: `“${r.task.label || said}” — tasdiqlaysizmi? “ha” deng, bajaraman.`, confirmId: r.id, navbat: navbat.status(), sttModel };
+  }
+  if (r.ahead > 0) {
+    const o = ['birinchi', 'ikkinchi', 'uchinchi', 'to‘rtinchi', 'beshinchi'][r.position - 1] || `${r.position}-`;
+    return { ok: true, userSaid: shown, reply: `Qabul qildim — ${o} bo‘lib bajaraman.`, queued: true, navbat: navbat.status(), sttModel };
+  }
+  const natija = await new Promise(resolve => { navbatWaiters.set(r.id, resolve); navbatPump(); });
+  return { ...(natija || { ok: false, error: 'Javob kelmadi' }), userSaid: shown, sttModel, navbat: navbat.status() };
+});
+
+async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
   if (!account.claudeKeyFor(s)) return { ok: false, error: 'Claude kaliti kiritilmagan — Sozlamalardan kalit kiriting yoki akkaunt bilan kiring' };
   const engine = s.engine === 'claude-text' ? 'claude-text' : 'claude-voice';
   let said = text || '';
@@ -1050,8 +1482,9 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       if (r.truncated) log.warn('claude', `vosita sikli to‘xtadi (${r.stoppedEarly}), ${r.rounds} qadam, ${r.continues || 0} marta davom etildi${r.gaveUp ? ', chegara: ' + r.gaveUp : ''}`);
       else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
+      lastSpokenReply = understand.fixReply(r.reply.trim());   // "yana ayt" uchun
       return {
-        ok: true, userSaid: shownSaid, reply: understand.fixReply(r.reply.trim()), lang: guessLang(r.reply),
+        ok: true, userSaid: shownSaid, reply: lastSpokenReply, lang: guessLang(r.reply),
         model: r.model, sttModel, toolsUsed: r.toolsUsed,
       };
     }
@@ -1063,13 +1496,75 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
     });
     // Oddiy suhbatda ham eshitilgan gap EGASIGA to‘g‘ri yozilib ko‘rinsin (imlo tuzatiladi, ma’no emas).
     if (wavBase64) reply.userSaid = understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
-    if (reply.reply) reply.reply = understand.fixReply(reply.reply);
+    if (reply.reply) { reply.reply = understand.fixReply(reply.reply); lastSpokenReply = reply.reply; }
     return { ok: true, ...reply, sttModel };
   } catch (e) {
     log.error('claude', e.message);
     return { ok: false, error: e.message };
   }
 }
+
+// ---------- IPC: navbat va qo'lsiz rejim ----------
+ipcMain.handle('navbat:holat', () => navbat.status());
+ipcMain.handle('navbat:royxat', () => navbat.items());
+ipcMain.handle('navbat:qosh', (_e, said) => navbatAdd(String(said || '')));
+ipcMain.handle('navbat:bekor', (_e, id) => {
+  const r = id ? navbat.cancel(id) : navbat.cancelAll();
+  navbatSave(); navbatPush();
+  return r;
+});
+ipcMain.handle('navbat:tasdiq', (_e, { id, ok } = {}) => {
+  const r = navbat.confirm(id, ok !== false);
+  navbatSave(); navbatPush(); navbatPump();
+  return r;
+});
+ipcMain.handle('navbat:pauza', (_e, { pause, reason } = {}) => {
+  const r = pause ? navbat.pause(reason || '') : navbat.resume();
+  navbatSave(); navbatPush();
+  if (!pause) navbatPump();
+  return r;
+});
+ipcMain.handle('navbat:aytib', (_e, nima) => (
+  nima === 'tugagan' ? navbat.summarizeDone() : nima === 'eski' ? navbat.summarizeStale() : navbat.summarize()
+));
+
+// Internet. Ish BEKOR QILINMAYDI: navbatda saqlanadi va qaytganda davom etadi.
+ipcMain.handle('navbat:tarmoq', (_e, online) => {
+  if (online) {
+    navbat.resume(); navbatSave(); navbatPush();
+    if (carOn()) car.networkBack(); else navbatPump();
+  } else {
+    // Tarmoqsiz urinishni davom ettirish foydasiz — to'xtatamiz, lekin ish `pending`
+    // ga qaytadi (urinish hisobi saqlanadi, ish yo'qolmaydi).
+    for (const c of activeCancels) c.stop = true;
+    const run = navbat.current();
+    if (run) navbat.fail(run.id, 'internet uzildi');
+    navbat.pause('internet yo‘q');
+    navbatSave(); navbatPush();
+    if (carOn()) car.networkLost();
+  }
+  return navbat.status();
+});
+
+ipcMain.handle('handsfree:set', (_e, on) => {
+  store.setSettings({ carMode: !!on });
+  return on ? carStart(store.getSettings()) : carStop();
+});
+ipcMain.handle('handsfree:status', () => ({
+  on: carOn(),
+  mode: car ? car.status() : null,
+  queue: navbat.status(),
+  summary: navbat.summarize({ maxItems: 3 }),
+}));
+// Mikrofon chegaralari renderer'ga (renderer lib/* ni require qila olmaydi).
+ipcMain.handle('handsfree:preset', (_e, mode) => handsfree.micPreset(mode));
+// Mikrofon uzildi — JIM QOLMAYMIZ, ovozda aytiladi.
+ipcMain.handle('handsfree:micLost', () => (carOn() ? car.micLost() : null));
+// Live dvigatel transkriptini ham boshqaruv tekshiruvidan o'tkazish uchun.
+ipcMain.handle('carvoice:control', async (_e, said) => {
+  const c = carvoice.parseControl(String(said || ''));
+  return c ? await runControl(c, store.getSettings()) : null;
+});
 
 // ---------- IPC: Jarvis (this Mac) ----------
 ipcMain.handle('jarvis:confirmReply', (_e, { id, ok }) => {

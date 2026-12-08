@@ -186,12 +186,23 @@
     return out.buffer;
   }
 
+  // Qo'lsiz rejimda mikrofon chegarasi boshqa: mashinada shovqin doimiy.
+  function micSens() { return (settings && settings.carMode) ? 'car' : (settings && settings.micSensitivity) || 'normal'; }
+
   // Mikrofon sezgirligi: yon-atrofdagi (uzoq) ovozni rad etish uchun balandlik chegarasi.
   // “qattiq” — shovqinli joy: faqat yaqin, baland ovoz; auto-gain ham o‘chiriladi (uzoq ovozni kuchaytirmasin).
   const MIC_SENS = {
     sensitive: { minLoud: 0.007, noiseMult: 2, agc: true, soft: true },
     normal: { minLoud: 0.012, noiseMult: 3, agc: true, soft: true },
     strict: { minLoud: 0.030, noiseMult: 4.5, agc: false, soft: false },
+    // v1.16 — mashina: dvigatel va yo'l shovqini doimiy, lekin egasi mikrofondan uzoq
+    // (telefon ushlagichda). Chegara 'strict' dan past, lekin shovqin ko'paytirgichi
+    // baland: shovqin o'rtacha balandligi oshganda chegara ham o'zi ko'tariladi.
+    // `soft: false` — yumshoq yo'l jim xona uchun; mashinada shovqin doimiy, past
+    // ovozni qabul qilsa radio va yo'ldagi gap buyruq bo'lib ketardi (1.15.6 qoidasi).
+    // DIQQAT: bu qiymatlar hisoblangan, HAQIQIY mashinada o'lchanmagan (lib/handsfree.js
+    // micPreset bilan bir xil) — egasi sinab, kerak bo'lsa aytadi.
+    car: { minLoud: 0.018, noiseMult: 4, agc: true, soft: false },
   };
 
   class Mic {
@@ -260,7 +271,13 @@
 
   // ---------- Audio: playback ----------
   class Player {
-    constructor() { this.ctx = null; this.nextTime = 0; this.sources = new Set(); this.onIdle = null; this.onStart = null; this.sinkId = null; this._resolvers = new Set(); }
+    constructor() { this.ctx = null; this.nextTime = 0; this.sources = new Set(); this.onIdle = null; this.onStart = null; this.sinkId = null; this._resolvers = new Set(); this.volume = 1; }
+    // Ovoz balandligi: mashinada dvigatel shovqini ustidan eshitilishi kerak. GainNode
+    // orqali — AudioBufferSourceNode'da `volume` maydoni yo'q.
+    _out(ctx) {
+      if (!(this.volume > 0) || this.volume === 1) return ctx.destination;
+      const g = ctx.createGain(); g.gain.value = this.volume; g.connect(ctx.destination); return g;
+    }
     ensure() {
       const want = (settings && settings.outputDeviceId) || '';
       if (this.ctx && this.sinkId !== want) this.reset();
@@ -304,6 +321,7 @@
         const env = Math.min(1, t / 0.03, (dur - t) / 0.05);
         d[i] = Math.sin(2 * Math.PI * 440 * t) * 0.25 * Math.max(0, env);
       }
+      // Sinov toni ataylab to'g'ridan-to'g'ri: bu javob emas, qurilma tekshiruvi.
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
       src.start();
       await new Promise(res => { const t = setTimeout(res, 1500); src.onended = () => { clearTimeout(t); res(); }; });
@@ -323,7 +341,7 @@
       const buffer = ctx.createBuffer(1, i16.length, sampleRate);
       const f32 = buffer.getChannelData(0);
       for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
-      const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
+      const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(this._out(ctx));
       const start = Math.max(ctx.currentTime + 0.03, this.nextTime || 0);
       src.start(start);
       this.nextTime = start + buffer.duration;
@@ -333,7 +351,7 @@
       const ctx = this.ensure();
       const buffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
       return new Promise((resolve) => {
-        const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination);
+        const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(this._out(ctx));
         this._track(src);
         // Register the resolver so a barge-in stop() can release this promise too — otherwise
         // speak() hangs forever waiting on a chunk whose source we just killed.
@@ -374,6 +392,14 @@
     onLiveUnavailable: (reason) => startBackupFallback(reason),
     onAccountProblem: (why, raw) => accountProblem(why, raw),
     onToolCall: (name, args) => handleToolCall(name, args),
+    // v1.16 — Live dvigatelda ham boshqaruv gapi ("to'xta", "navbatda nima bor")
+    // AI javobini kutmasdan bajariladi. main.js mos kelmasa null qaytaradi.
+    onControl: async (said) => {
+      try {
+        const r = await api.qolsiz.control(said);
+        if (r && r.reply) { setStatus(r.reply); if (session && session.sayProgress) session.sayProgress(r.reply); }
+      } catch (_) {}
+    },
   };
 
   // Which tools a Live session gets: the Mac tools when Jarvis is on.
@@ -436,11 +462,13 @@
     micRecovering = true;
     logR('warn', 'mikrofon uzildi — standart mikrofonga o‘tyapman');
     toast('Mikrofon uzildi — standart mikrofonga o‘tdim', 'err');
+    // Qo'lsiz rejimda ekrandagi xabar ko'rinmaydi — ovozda aytiladi (main.js).
+    try { api.qolsiz.micLost(); } catch (_) {}
     try {
       mic.stop();
       await new Promise(r => setTimeout(r, 300));
       if (!session) return;
-      await mic.start(micHandler, '', 16000, settings.micSensitivity);   // bo‘sh = standart qurilma
+      await mic.start(micHandler, '', 16000, micSens());   // bo‘sh = standart qurilma
       mic.onLost = handleMicLost;
       if (!micMuted) { setOrb('listening'); session.idleStatus(); }
       updateMicInfo();
@@ -583,7 +611,7 @@
           language: settings.language, autoEnd: !!settings.autoEndOnFarewell,
           tools: await liveTools(),
         }, engineCtx);
-        await mic.start(micHandler, settings.micDeviceId, 16000, settings.micSensitivity);
+        await mic.start(micHandler, settings.micDeviceId, 16000, micSens());
         mic.onLost = handleMicLost;
         updateMicInfo();
         player.ensure();
@@ -597,7 +625,7 @@
         }) : null;
         const textOnly = isTextOnly(settings.engine);
         session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
-        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId, 16000, settings.micSensitivity); mic.onLost = handleMicLost; updateMicInfo(); }
+        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; updateMicInfo(); }
         player.ensure();
         if (textOnly) {
           typingOn = true;
@@ -670,11 +698,14 @@
   // Internet uzilsa/ulansa — aniq xabar (chalkash texnik xato o‘rniga).
   window.addEventListener('offline', () => {
     toast('Internet uzildi', 'err'); logR('warn', 'offline');
+    // Navbat to'xtaydi, ish YO'QOLMAYDI — internet qaytganda davom etadi.
+    try { api.navbat.tarmoq(false); } catch (_) {}
     if (session) setStatus('Internet uzildi', 'Javob kelmasligi mumkin — ulanishni tekshiring');
     stopWakeListener();
   });
   window.addEventListener('online', () => {
     toast('Internet qaytdi', 'ok'); logR('info', 'online');
+    try { api.navbat.tarmoq(true); } catch (_) {}
     if (session && !micMuted) { setOrb('listening'); session.idleStatus(); }
     if (!session && settings && settings.wakeWord) startWakeListener();   // faqat wake yoqilgan bo'lsa
   });
@@ -1629,6 +1660,7 @@
     $('#jEnabled').checked = !!st.enabled;
     $('#jAutonomy').value = st.autonomy || 'full';
     if ($('#jQuiet')) $('#jQuiet').value = (settings && settings.quietMode) || 'auto';
+    if ($('#jCarMode')) $('#jCarMode').checked = !!(settings && settings.carMode);
     const banner = $('#jBanner');
     if (banner) {
       banner.className = 'jarvis-banner ' + (st.enabled ? 'on' : 'off');
@@ -1749,6 +1781,18 @@
     renderJarvis();
   });
   $('#jAutonomy').addEventListener('change', async () => { settings = await api.settings.set({ jarvisAutonomy: $('#jAutonomy').value }); });
+  // Qo'lsiz (mashina) rejimi. Mikrofon chegarasi ham o'zgaradi — shuning uchun
+  // seans ketayotgan bo'lsa mikrofon yangi sozlama bilan qayta ochiladi.
+  if ($('#jCarMode')) $('#jCarMode').addEventListener('change', async () => {
+    const on = $('#jCarMode').checked;
+    await api.qolsiz.set(on);
+    settings = await api.settings.get();
+    toast(on ? 'Qo‘lsiz rejim yoqildi — javoblar qisqa va ovozda' : 'Qo‘lsiz rejim o‘chirildi', 'ok');
+    if (session && !micMuted) {
+      try { mic.stop(); await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; updateMicInfo(); }
+      catch (e) { logR('warn', 'mikrofonni qayta ochib bo‘lmadi: ' + e.message); }
+    }
+  });
   if ($('#jQuiet')) $('#jQuiet').addEventListener('change', async () => {
     settings = await api.settings.set({ quietMode: $('#jQuiet').value });
     toast($('#jQuiet').value === 'off' ? 'Kerak bo‘lsa dastur oldinga chiqadi' : 'Fon rejimi — ekraningizga tegmayman', 'ok');
@@ -1832,6 +1876,8 @@
     scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
     browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',
     run_web_js: 'sahifada skript bajaryapti', type_text: 'yozyapti', say_progress: 'xabar beryapti',
+    claude_code_check: 'Claude Code tekshirilyapti', claude_code_task: 'Claude Code ishlayapti',
+    claude_code_ask: 'Claude Code’dan so‘ralyapti',
   };
 
   // confirm card for a dangerous action
@@ -1846,6 +1892,42 @@
     const card = $('#confirmCard');
     if (card && !card.classList.contains('hidden')) { card.classList.add('hidden'); toast('Javob kelmadi — amal bajarilmadi', 'err'); }
   });
+  // v1.16 — navbat va qo'lsiz rejim hodisalari.
+  // "Ayt": seans bo'lmasa ham gapiradi (fonda tugagan ish, navbat xabari). Jimlik
+  // qo'lsiz rejimda eng yomon holat — egasi "bajarildi" deb o'ylab ketadi.
+  api.on('hamdard:ayt', async ({ text, speak } = {}) => {
+    if (!text) return;
+    setStatus(text);
+    if (session && typeof session.sayProgress === 'function') { session.sayProgress(text); return; }
+    if (speak === false) return;
+    try {
+      const lang = window.HamdardEngines.detectLang(text, 'uz');
+      const r = await api.tts.speak(text, lang);
+      if (r.ok) await player.playMp3(bufferFromB64(r.mp3Base64 || r.wavBase64));
+    } catch (e) { logR('warn', 'ayt: ' + e.message); }
+  });
+  // "To'xta" — gapirishni DARHOL to'xtatadi (barge-in yo'li bilan bir xil).
+  api.on('hamdard:stopSpeech', () => {
+    try { player.stop(); } catch (_) {}
+    try { if (session && typeof session.cancelSpeech === 'function') session.cancelSpeech(); } catch (_) {}
+  });
+  api.on('hamdard:ttsVolume', ({ volume } = {}) => {
+    const v = Number(volume);
+    if (Number.isFinite(v)) player.volume = Math.max(0.4, Math.min(1.5, v));
+  });
+  // Navbat ko'rsatkichi: nechta ish kutyapti (ekranga qaraydigan holat uchun).
+  api.on('hamdard:navbat', (st) => {
+    const el = $('#navbatBar');
+    if (!el || !st) return;
+    const n = (st.pending || 0) + (st.running || 0);
+    el.classList.toggle('hidden', n === 0);
+    if (n === 0) return;
+    const cur = st.current ? (st.current.label || st.current.said) : '';
+    el.textContent = st.paused
+      ? `Navbat to‘xtatilgan (${st.pauseReason || 'sabab yo‘q'}) — ${n} ta ish kutyapti`
+      : `${cur ? cur + ' — ' : ''}${n} ta ish navbatda`;
+  });
+
   api.on('hamdard:confirm', ({ id, question }) => {
     confirmId = id;
     $('#confirmQ').textContent = question;
@@ -1857,6 +1939,9 @@
   // ---------- Boot ----------
   (async () => {
     settings = await api.settings.get();
+    // Ovoz balandligi sozlamadan (mashinada egasi "balandroq ayt" deganda saqlanadi).
+    const v0 = Number(settings.ttsVolume);
+    if (Number.isFinite(v0)) player.volume = Math.max(0.4, Math.min(1.5, v0));
     $('#captions').classList.toggle('hidden', !settings.showCaptions);
     await fillAccount();
     if (!settings.apiKey && !settings.claudeKey && !settings.accountToken) {

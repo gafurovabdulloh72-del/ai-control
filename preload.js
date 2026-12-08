@@ -63,6 +63,24 @@ contextBridge.exposeInMainWorld('hamdard', {
     tools: () => ipcRenderer.invoke('jarvis:tools'),
     confirmReply: (id, ok) => ipcRenderer.invoke('jarvis:confirmReply', { id, ok }),
   },
+  // v1.16 — navbat (lib/queue.js) va qo'lsiz (mashina) rejimi (lib/handsfree.js)
+  navbat: {
+    holat: () => ipcRenderer.invoke('navbat:holat'),
+    royxat: () => ipcRenderer.invoke('navbat:royxat'),
+    qosh: (said) => ipcRenderer.invoke('navbat:qosh', said),
+    bekor: (id) => ipcRenderer.invoke('navbat:bekor', id),
+    tasdiq: (id, ok) => ipcRenderer.invoke('navbat:tasdiq', { id, ok }),
+    pauza: (pause, reason) => ipcRenderer.invoke('navbat:pauza', { pause, reason }),
+    aytib: (nima) => ipcRenderer.invoke('navbat:aytib', nima),
+    tarmoq: (online) => ipcRenderer.invoke('navbat:tarmoq', online),
+  },
+  qolsiz: {
+    set: (on) => ipcRenderer.invoke('handsfree:set', on),
+    status: () => ipcRenderer.invoke('handsfree:status'),
+    preset: (mode) => ipcRenderer.invoke('handsfree:preset', mode),
+    micLost: () => ipcRenderer.invoke('handsfree:micLost'),
+    control: (said) => ipcRenderer.invoke('carvoice:control', said),
+  },
   tts: {
     speak: (text, lang) => ipcRenderer.invoke('tts:speak', { text, lang }),
     preview: (voice, lang, source) => ipcRenderer.invoke('tts:preview', { voice, lang, source }),

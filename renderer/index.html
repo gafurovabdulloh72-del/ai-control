@@ -75,6 +75,9 @@
     <div id="hint"></div>
     <button id="btnStopTask" class="small danger hidden" type="button"><svg viewBox="0 0 16 16" class="g-ic"><rect x="4.5" y="4.5" width="7" height="7" rx="1.2"/></svg>To‘xtat</button>
 
+    <!-- v1.16 — navbat: nechta ish kutyapti. Faqat ish bo'lsa ko'rinadi. -->
+    <div id="navbatBar" class="navbat-bar hidden"></div>
+
     <div id="captions"></div>
 
     <div id="typeRow" class="type-row hidden">
@@ -136,6 +139,14 @@
             <i>Fayllarni qidiradi, dasturlarni ochadi, aytgan ishingizni bajaradi. Indeks <b>faqat shu Mac’da</b> saqlanadi.</i>
           </span>
           <input id="jEnabled" type="checkbox" class="switch">
+        </label>
+        <label class="switch-row">
+          <span class="switch-text">
+            <b>Qo‘lsiz (mashina) rejimi</b>
+            <i>Haydab turganda: javob qisqa va ovozda, tasdiq ovozda so‘raladi, ekran kerak
+               bo‘lgan ish to‘xtaganingizda bajariladi. Ovozda ham yoqiladi: “mashina rejimini yoq”.</i>
+          </span>
+          <input id="jCarMode" type="checkbox" class="switch">
         </label>
         <div class="field">
           <label>Mustaqillik darajasi</label>

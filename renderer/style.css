@@ -344,6 +344,14 @@ body:has(#captions.hidden) #orbWrap { justify-content: center; }
   overflow-wrap: anywhere; letter-spacing: .01em;
 }
 #hint { font-size: var(--t-sm); color: var(--faint); text-align: center; min-height: 16px; margin-top: var(--s1); }
+
+/* v1.16 — navbat ko'rsatkichi: nechta ish kutyapti. Faqat ish bor bo'lsa ko'rinadi
+   (bo'sh holatda ekranda joy egallab turishi keraksiz). */
+.navbat-bar {
+  margin: var(--s1) auto 0; max-width: 520px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: var(--t-sm); color: var(--faint); text-align: center;
+}
 body.in-session #status { color: var(--text); font-size: var(--t-lg); margin-top: var(--s4); }
 
 /* Suhbat boshlangach — so'z muhimroq, yadro orqaga chekinadi. */

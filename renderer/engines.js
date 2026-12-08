@@ -292,6 +292,11 @@
         this.c.pushTranscript('user', t);
         if (this.c.settings().showCaptions) this.c.caption('user', t, false);
         if (this.o.autoEnd && isFarewell(t)) this.farewell = true;
+        // v1.16 — qo'lsiz boshqaruv: "to'xta", "navbatda nima bor" kabi gaplar Live
+        // dvigatelda ham ishlashi kerak. main.js parseControl bilan tekshiradi va
+        // faqat MOS KELSA bajaradi (aks holda null qaytadi va gap odatdagidek modelga
+        // ketadi — bu yerda uni to'xtatmaymiz).
+        if (this.c.onControl) { try { this.c.onControl(t); } catch (_) {} }
       }
       this.pendingUser = '';
     }
