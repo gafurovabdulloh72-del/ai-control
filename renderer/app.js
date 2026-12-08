@@ -78,7 +78,21 @@
   // ---------- diagnostics ----------
   const logR = (level, msg) => { try { api.log.write(level, msg); } catch (_) {} };
   window.addEventListener('error', (e) => logR('error', `${e.message} @${e.filename}:${e.lineno}`));
-  window.addEventListener('unhandledrejection', (e) => logR('error', `unhandled: ${(e.reason && (e.reason.stack || e.reason.message)) || e.reason}`));
+  // Tugma bosilib hech narsa bo'lmasligi — eng bezor qiluvchi "mayda muammo". Ko'pchilik
+  // ishlovchi `async` va ichida `try` yo'q: IPC xato bersa va'da jimgina yiqiladi.
+  // Shuning uchun BITTA joyda ushlaymiz va egasiga sababini aytamiz (jurnalga ham yozamiz).
+  let lastFail = { msg: '', at: 0 };
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e.reason;
+    const full = (r && (r.stack || r.message)) || String(r);
+    logR('error', `unhandled: ${full}`);
+    const msg = String((r && r.message) || r || '').replace(/^Error:\s*/, '').trim();
+    if (!msg || /abort|cancel|bekor/i.test(msg)) return;            // ataylab to'xtatilgan ish
+    const now = Date.now();
+    if (msg === lastFail.msg && now - lastFail.at < 3000) return;   // bitta xato — bitta xabar
+    lastFail = { msg, at: now };
+    try { toast('Bajarilmadi: ' + msg.slice(0, 120), 'err'); } catch (_) {}
+  });
 
   // ---------- UI helpers ----------
   let toastTimer = null;

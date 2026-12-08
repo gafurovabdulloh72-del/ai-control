@@ -933,6 +933,7 @@ ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
         + 'bajarishingni ayt.';
     }
     const reply = await gemini.chatWithAudio({ apiKey: account.geminiKeyFor(settings), model: modelFor(settings, 'text'), systemPrompt, history, wavBase64, text });
+    if (reply && reply.reply) reply.reply = understand.fixReply(reply.reply);
     return { ok: true, ...reply };
   } catch (e) { log.error('backup', e.message); return { ok: false, error: e.message }; }
 });
@@ -1041,7 +1042,7 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
       else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
       return {
-        ok: true, userSaid: shownSaid, reply: r.reply.trim(), lang: guessLang(r.reply),
+        ok: true, userSaid: shownSaid, reply: understand.fixReply(r.reply.trim()), lang: guessLang(r.reply),
         model: r.model, sttModel, toolsUsed: r.toolsUsed,
       };
     }
@@ -1053,6 +1054,7 @@ async function claudeTurn(s, cancel, { wavBase64, history, text }) {
     });
     // Oddiy suhbatda ham eshitilgan gap EGASIGA to‘g‘ri yozilib ko‘rinsin (imlo tuzatiladi, ma’no emas).
     if (wavBase64) reply.userSaid = understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
+    if (reply.reply) reply.reply = understand.fixReply(reply.reply);
     return { ok: true, ...reply, sttModel };
   } catch (e) {
     log.error('claude', e.message);

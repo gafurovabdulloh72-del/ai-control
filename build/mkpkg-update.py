@@ -175,15 +175,19 @@ echo "tugadi" >>"$LOG"
 exit 0
 '''
 
-WELCOME = '''<html><body style="font-family:-apple-system;padding:18px;color:#222">
+# DIQQAT: <meta charset> SHART. Installer.app HTML'ni UTF-8 deb o'zi topmaydi —
+# usiz "o‘ng" ekranda "oâ€˜ng" bo'lib chiqadi (egasi buni 1.15.0 o'rnatuvchisida ko'rdi).
+HEAD = '<html><head><meta charset="utf-8"></head>' \
+       '<body style="font-family:-apple-system;padding:18px;color:#222">'
+
+WELCOME = HEAD + '''
 <h2>AI Suhbat {VERSION}</h2>
+<p>{TITLE}</p>
 <p>Bu yangilanish ilovaning ichki qismini almashtiradi. <b>Xotirangiz, sozlamalaringiz va
 suhbat tarixingiz saqlanadi.</b></p>
-<p>Yangi: Claude API va “Kompyuterim” (Jarvis) rejimi — fayllaringizni biladi va aytgan
-ishingizni bajaradi.</p>
 </body></html>'''
 
-CONCLUSION = '''<html><body style="font-family:-apple-system;padding:18px;color:#222">
+CONCLUSION = HEAD + '''
 <h2>Tayyor</h2>
 <p>AI Suhbat yangilandi. Ilovani oching va yuqori o‘ngdagi <b>Kompyuterim</b> tugmasidan
 Jarvis rejimini yoqing.</p>
@@ -250,8 +254,11 @@ def build(asar_path, out_path, version, title, identifier='uz.abdulloh.aisuhbat.
         x = proven.XarBuilder()
         x.add_file(None, 'Distribution', dist, compress=True)
         res = x.add_dir(None, 'Resources')
-        x.add_file(res, 'welcome.html', WELCOME.replace('{VERSION}', version).encode(), compress=True)
-        x.add_file(res, 'conclusion.html', CONCLUSION.encode(), compress=True)
+        def esc_html(t):
+            return (str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;'))
+        welcome = WELCOME.replace('{VERSION}', version).replace('{TITLE}', esc_html(title))
+        x.add_file(res, 'welcome.html', welcome.encode('utf-8'), compress=True)
+        x.add_file(res, 'conclusion.html', CONCLUSION.encode('utf-8'), compress=True)
         comp = x.add_dir(None, comp_name)
         x.add_file(comp, 'PackageInfo', pkg_info, compress=True)
         x.add_file(comp, 'Bom', bom, compress=True)

@@ -1,0 +1,182 @@
+// Matn buzilishi va takror ish — ikki xil "mayda xato" sinfi.
+//
+// 1. KODLASH. osascript skript matnini tizim tiliga qarab eski Mac kodlashi deb o'qishi
+//    mumkin: egasining ssenariysida "–" belgisi "вАУ" bo'lib ketgan. Shuning uchun
+//    FOYDALANUVCHI MATNI (xabar, fayl yo'li, tugma nomi, menyu nomi, JS kodi, manzil)
+//    hech qachon skriptning ICHIGA yozilmaydi — `on run argv` orqali beriladi.
+//    Bu test shu qoidani kodda qo'riqlaydi: naqsh qaytib kirsa, qadoq yig'ilmaydi.
+// 2. TAKROR. Bitta eslatma/xabar ikki marta chiqib ketmasligi kerak.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+let pass = 0, fail = 0;
+function t(name, fn) {
+  try { fn(); console.log('  ok   ' + name); pass++; }
+  catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); fail++; }
+}
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const claude = require('../lib/claude');
+
+console.log('\nMatn kodlashi: foydalanuvchi matni skript ichiga yozilmaydi');
+
+// Skript ichiga qo'yilgan `"${...}"` — aynan shu naqsh matnni buzadi. Dastur NOMI
+// (esc(app)) istisno: u ASCII va AppleScript `tell application` uchun kerak.
+const SOURCE_VAR = /"\$\{(?!esc\(app\)|esc\(await browserApp\(\)\)|esc\(name\))[^}]*\}"/g;
+
+t('mac-browser: manzil, qidiruv so‘zi va JS kodi argv orqali', () => {
+  const src = read('lib/mac-browser.js');
+  assert.ok(/osaArgs/.test(src), 'osaArgs yordamchisi yo‘q');
+  assert.ok(/execute javascript \(item 2 of argv\)/.test(src), 'JS kodi hali skript ichida');
+  assert.ok(/\{URL:\(item 2 of argv\)\}/.test(src), 'yangi varaq manzili hali skript ichida');
+  assert.ok(/set URL of active tab of window 1 to \(item 2 of argv\)/.test(src), 'manzil hali skript ichida');
+  assert.ok(/set needle to \(item 2 of argv\)/.test(src), 'varaq qidiruvi hali skript ichida');
+  assert.ok(!/execute javascript "\$\{esc\(code\)\}"/.test(src), 'eski JS yo‘li qolib ketgan');
+});
+
+t('mac-ui: tugma nomi va menyu nomlari argv orqali', () => {
+  const src = read('lib/mac-ui.js');
+  assert.ok(/set want to item 2 of argv/.test(src), 'tugma nomi hali skript ichida');
+  assert.ok(/const A = \(i\) =>/.test(src), 'menyu nomlari argv’ga bog‘lanmagan');
+  assert.ok(/quiet\.osaArgs\(body, \[app, \.\.\.parts\]/.test(src), 'menyu nomlari argv bilan berilmayapti');
+  assert.ok(!/every UI element of front window whose name is "\$\{/.test(src), 'eski tugma yo‘li qolib ketgan');
+  assert.ok(!/menu bar item "\$\{esc\(parts/.test(src), 'eski menyu yo‘li qolib ketgan');
+});
+
+t('mac-actions: fayl yo‘li va dastur nomi argv orqali', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/delete POSIX file \(item 1 of argv\)/.test(src), 'o‘chiriladigan fayl yo‘li hali skript ichida');
+  assert.ok(/tell application \(item 1 of argv\) to quit/.test(src), 'quit hali skript ichida');
+  assert.ok(!/delete POSIX file "\$\{/.test(src), 'eski o‘chirish yo‘li qolib ketgan');
+});
+
+t('qidiruv so‘zlari argv orqali (eslatma, kontakt)', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(/notes whose name contains q/.test(src), 'eslatma qidiruvi hali skript ichida');
+  assert.ok(/people whose name contains q/.test(src), 'kontakt qidiruvi hali skript ichida');
+  assert.ok(!/contains "\$\{q\}"/.test(src), 'eski qidiruv yo‘li qolib ketgan');
+});
+
+t('keystroke matni hech qayerda skript ichida emas', () => {
+  for (const f of ['lib/mac-ui.js', 'lib/mac-actions.js', 'lib/mac-browser.js', 'lib/mac-system.js']) {
+    assert.ok(!/keystroke "\$\{/.test(read(f)), f + ': keystroke matni skript ichida');
+  }
+});
+
+t('eslatma/kalendar matni qo‘shtirnoqlarini yo‘qotmaydi', () => {
+  const src = read('lib/mac-actions.js');
+  assert.ok(!/replace\(\/"\/g, ''\)/.test(src), 'matndan qo‘shtirnoq o‘chirilyapti');
+});
+
+t('jim yiqilgan tugma egasiga aytiladi', () => {
+  const src = read('renderer/app.js');
+  const m = src.match(/unhandledrejection[\s\S]{0,900}/);
+  assert.ok(m, 'unhandledrejection ishlovchisi yo\u2018q');
+  assert.ok(/toast\('Bajarilmadi: '/.test(m[0]), 'xato egasiga ko\u2018rsatilmaydi');
+  assert.ok(/abort\|cancel\|bekor/.test(m[0]), 'ataylab to\u2018xtatilgan ish ham xato deb ko\u2018rsatilyapti');
+  assert.ok(/lastFail/.test(m[0]), 'bitta xato uchun bitta xabar chegarasi yo\u2018q');
+});
+
+t('o‘rnatuvchi matni UTF-8 deb e’lon qilinadi', () => {
+  const src = read('build/mkpkg-update.py');
+  assert.ok(/<meta charset="utf-8">/.test(src), 'o‘rnatuvchi HTML‘ida charset yo‘q — “o‘ng” buzilib chiqadi');
+  assert.ok(/CONCLUSION\.encode\('utf-8'\)/.test(src), 'xulosa sahifasi aniq UTF-8 emas');
+  assert.ok(/welcome\.encode\('utf-8'\)/.test(src), 'xush kelibsiz sahifasi aniq UTF-8 emas');
+});
+
+console.log('\nTakror: bir ish ikki marta qilinmaydi');
+
+t('onceOnly to‘g‘ri tanlaydi', () => {
+  assert.equal(claude.onceOnly('note_add', { text: 'x' }), true);
+  assert.equal(claude.onceOnly('reminder_add', { text: 'x' }), true);
+  assert.equal(claude.onceOnly('calendar_add', { title: 'x' }), true);
+  assert.equal(claude.onceOnly('type_text', { text: 'ha' }), false, 'qisqa matn bloklanmasin');
+  assert.equal(claude.onceOnly('type_text', { text: 'a'.repeat(40) }), true);
+  assert.equal(claude.onceOnly('click', { element: 'Yuborish' }), false, 'bosish takrorlanishi mumkin');
+  assert.equal(claude.onceOnly('see_screen', {}), false);
+});
+
+t('bir xil eslatma ikkinchi marta qo‘shilmaydi', () => {
+  const g = new claude.LoopGuard();
+  const args = { text: 'Soat 5 da qo‘ng‘iroq qil' };
+  assert.equal(g.before('reminder_add', args), null, 'birinchi marta o‘tishi kerak');
+  g.after('reminder_add', args, { ok: true, result: { added: 1 } });
+  const blocked = g.before('reminder_add', args);
+  assert.ok(blocked && /allaqachon bajarildi/.test(blocked.message), 'ikkinchi marta bloklanmadi');
+  assert.equal(g.stop, false, 'takror ishni butunlay to‘xtatmasligi kerak');
+});
+
+t('boshqa argument bilan o‘tadi', () => {
+  const g = new claude.LoopGuard();
+  g.after('reminder_add', { text: 'A' }, { ok: true, result: {} });
+  assert.equal(g.before('reminder_add', { text: 'B' }), null, 'boshqa matn bloklanib qoldi');
+});
+
+t('xato bergan ish qayta urinishga ochiq qoladi', () => {
+  const g = new claude.LoopGuard();
+  const args = { text: 'uzun matn ' + 'x'.repeat(40) };
+  g.after('type_text', args, { ok: false, error: 'topilmadi' });
+  assert.equal(g.before('type_text', args), null, 'muvaffaqiyatsiz urinish bloklanmasligi kerak');
+});
+
+t('bosish va ko‘rish takrorlanaveradi', () => {
+  const g = new claude.LoopGuard();
+  const args = { element: 'Yuborish', app: 'Telegram' };
+  g.after('click', args, { ok: true, result: { ok: true } });
+  assert.equal(g.before('click', args), null, 'bosish bloklanib qoldi');
+});
+
+
+console.log('\nWi-Fi: ulangan turib “ulanmagan” demaydi');
+
+const sys = require('../lib/mac-system');
+
+t('Wi-Fi qurilmasi har Mac‘da en0 emas', () => {
+  assert.equal(sys.parseWifiDevice('Hardware Port: Ethernet\nDevice: en5\n\nHardware Port: Wi-Fi\nDevice: en0\n'), 'en0');
+  assert.equal(sys.parseWifiDevice('Hardware Port: Wi-Fi\nDevice: en1\n'), 'en1');
+  assert.equal(sys.parseWifiDevice('Hardware Port: Ethernet\nDevice: en5\n'), null, 'yo‘q bo‘lsa null');
+});
+
+t('ulanish IP va faol qatlamdan aniqlanadi (SSID‘dan emas)', () => {
+  const on = sys.parseLink('en0: flags=8863 mtu 1500\n\tinet 192.168.1.42 netmask 0xffffff00\n\tstatus: active');
+  assert.equal(on.connected, true);
+  assert.equal(on.ip, '192.168.1.42');
+  assert.equal(sys.parseLink('en0: flags=8863\n\tstatus: inactive').connected, false);
+  assert.equal(sys.parseLink('en0: flags=8863\n\tstatus: active').connected, false, 'IP yo‘q — hali ulanmagan');
+});
+
+t('SSID yopiq bo‘lsa ham nom o‘qilmagani ulanmagan degani emas', () => {
+  assert.deepEqual(sys.parseWifi('You are not associated with an AirPort network.'), { connected: false, name: null });
+  assert.deepEqual(sys.parseWifi('Current Wi-Fi Network: Buxoro-Home'), { connected: true, name: 'Buxoro-Home' });
+  const src = read('lib/mac-system.js');
+  assert.ok(/parseLink\(await run\('ifconfig'/.test(src), 'holat hali faqat SSID‘ga bog‘liq');
+  assert.ok(/“Wi-Fi ulanmagan” DEMA/.test(src), 'modelga izoh berilmagan');
+  assert.ok(!/'-getairportnetwork', 'en0'/.test(src), 'en0 hali qotib qolgan');
+});
+
+console.log('\nJavob grammatikasi');
+
+const understand = require('../lib/understand');
+
+t('majhul nisbat + 1-shaxs tuzatiladi', () => {
+  assert.equal(understand.fixReply('Saqlandim.'), 'Saqladim.');
+  assert.equal(understand.fixReply('Telegramga yuborildim'), 'Telegramga yubordim');
+  assert.equal(understand.fixReply('Ikkita eslatma qo‘shildim.'), 'Ikkita eslatma qo‘shdim.');
+  assert.equal(understand.fixReply('Faylni o‘chirildim'), 'Faylni o‘chirdim');
+});
+
+t('to‘g‘ri shakllarga tegilmaydi', () => {
+  for (const ok of ['Fayl saqlandi.', 'Xabar yuborildi.', 'Saqladim.', 'Hujjat ochildi.', 'Eslatma qo‘shildi.']) {
+    assert.equal(understand.fixReply(ok), ok, ok + ' o‘zgarib ketdi');
+  }
+});
+
+t('javob yo‘lida qo‘llanadi', () => {
+  const m = read('main.js');
+  assert.ok((m.match(/understand\.fixReply\(/g) || []).length >= 3, 'hamma javob yo‘lida emas');
+});
+
+console.log(`\n${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);
