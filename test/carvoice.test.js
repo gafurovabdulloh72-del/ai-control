@@ -545,11 +545,24 @@ t('eksportlar REJA’dagidek', () => {
   assert.deepStrictEqual(Object.keys(cv).sort(),
     ['CLAUDE_VERBS', 'CONTROL', 'SPEAK_RULES', 'fixSpokenNumbers', 'parseClaudeTask', 'parseControl']);
 });
-t('11 ta boshqaruv buyrug‘i bor', () => {
+t('12 ta boshqaruv buyrug‘i bor', () => {
   assert.deepStrictEqual(Object.keys(cv.CONTROL).sort(), [
-    'cancel_task', 'car_off', 'car_on', 'louder', 'queue_list', 'quieter',
+    'cancel_all', 'cancel_task', 'car_off', 'car_on', 'louder', 'queue_list', 'quieter',
     'repeat', 'shorter', 'skip', 'stop_now', 'what_doing',
   ]);
+});
+// 1.16.1: sinovda navbatda 9 ta ish yig‘ilib qoldi va ularni bitta gap bilan tozalab
+// bo‘lmasdi — "hammasini bekor qil" faqat bittasini bekor qilardi.
+t('“hammasini bekor qil” — bittasini emas, HAMMASINI', () => {
+  assert.strictEqual(cv.parseControl('hammasini bekor qil').cmd, 'cancel_all');
+  assert.strictEqual(cv.parseControl('hamma ishni bekor qil').cmd, 'cancel_all');
+  assert.strictEqual(cv.parseControl('navbatni tozala').cmd, 'cancel_all');
+  assert.strictEqual(cv.parseControl('ro‘yxatni tozala').cmd, 'cancel_all');
+});
+t('bitta ishni bekor qilish hamon cancel_task', () => {
+  assert.strictEqual(cv.parseControl('buni bekor qil').cmd, 'cancel_task');
+  assert.strictEqual(cv.parseControl('oxirgisini bekor qil').cmd, 'cancel_task');
+  assert.strictEqual(cv.parseControl('bekor qil').cmd, 'cancel_task');
 });
 t('Electron’dan mustaqil: modul ichida electron/ipc yo‘q', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'carvoice.js'), 'utf8');

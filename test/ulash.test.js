@@ -239,9 +239,61 @@ t('internet uzilsa ish yo‘qolmaydi', () => {
   assert.ok(/navbat\.fail\(run\.id, 'internet uzildi'\)/.test(block), 'ish pending‘ga qaytmaydi');
 });
 
+// 1.16.1 — sinovda chiqqan ikki nuqson.
+t('pauza abadiy qolib ketmaydi', () => {
+  // (a) Yangi buyruq pauzani ochadi: "to'xta" dan keyin ham ilova o'lib qolmasin.
+  const i = mainSrc.indexOf('function navbatAdd(');
+  const block = mainSrc.slice(i, i + 700);
+  assert.ok(/if \(navbat\.paused\)[^\n]*navbat\.resume\(\)/.test(block), 'yangi buyruq pauzani ochmaydi');
+  // (b) Tarmoq pauzasi o'zi qayta urinadi — brauzerning 'online' hodisasini kutmaydi.
+  assert.ok(/function tarmoqQaytaUrin\(\)/.test(mainSrc), 'tarmoq qayta urinishi yo‘q');
+  assert.ok(/tarmoqQaytaUrin\(\);/.test(mainSrc), 'chaqirilmaydi');
+});
+
+t('“hammasini bekor qil” navbatni to‘liq tozalaydi', () => {
+  const cv = require('../lib/carvoice');
+  assert.strictEqual(cv.parseControl('hammasini bekor qil').cmd, 'cancel_all');
+  const i = mainSrc.indexOf("case 'cancel_all'");
+  assert.ok(i > 0, 'main.js da ishlov yo‘q');
+  const block = mainSrc.slice(i, i + 420);
+  assert.ok(/navbat\.cancelAll\(\)/.test(block), 'hammasi bekor qilinmaydi');
+  assert.ok(/for \(const c of activeCancels\) c\.stop = true/.test(block), 'bajarilayotgan ish to‘xtamaydi');
+  // Ekranda ham bir bosishda tozalanadi.
+  assert.ok(/id="navbatClear"/.test(htmlSrc), 'tugma yo‘q');
+  assert.ok(/api\.navbat\.bekor\(null\)/.test(appSrc), 'tugma hech narsa qilmaydi');
+});
+
+// 1.16.1 — Live rejimida lokal regex ishlamaydi (gap to‘g‘ridan-to‘g‘ri modelga ketadi),
+// shuning uchun rejim va navbat VOSITA bo‘lib ham beriladi.
+t('rejim va navbat — vosita sifatida ham bor (Live rejimi uchun)', () => {
+  const acts2 = require('../lib/mac-actions');
+  for (const n of ['hands_free_mode', 'queue_status', 'queue_cancel']) {
+    assert.ok(acts2.BY_NAME[n], `${n} TOOLS da yo‘q`);
+    assert.ok(acts2.impl[n], `${n} bajarilmaydi`);
+    assert.strictEqual(acts2.BY_NAME[n].mac, false, `${n} faqat macOS‘da bo‘lmasligi kerak`);
+  }
+  // main.js ularni navbat va CarMode‘ga ulagan bo‘lishi kerak.
+  assert.ok(/handsFree: \(on\) =>/.test(mainSrc), 'hands_free_mode ulanmagan');
+  assert.ok(/queueStatus: \(\) =>/.test(mainSrc), 'queue_status ulanmagan');
+  assert.ok(/queueCancel: \(which\) =>/.test(mainSrc), 'queue_cancel ulanmagan');
+  // Model "qaysi rejim?" deb so'ramasligi uchun ko'rsatmada aniq yozilgan.
+  const i = mainSrc.indexOf('function jarvisPromptBlock');
+  const block = mainSrc.slice(i, mainSrc.indexOf('function earProvider'));
+  assert.ok(/QAYSI REJIM deb SO‘RAMA/.test(block), 'ko‘rsatmada aniqlik yo‘q');
+});
+
+t('“rejimini yoq” qo‘lsiz rejim, “qorong‘i rejim” esa EMAS', () => {
+  const cv = require('../lib/carvoice');
+  assert.strictEqual(cv.parseControl('rejimini yok').cmd, 'car_on');      // STT "q" ni "k" deb yozadi
+  assert.strictEqual(cv.parseControl('mashina rejimini yoq').cmd, 'car_on');
+  assert.strictEqual(cv.parseControl('qorong‘i rejimni yoq'), null);
+  assert.strictEqual(cv.parseControl('tungi rejimni yoq'), null);
+});
+
 t('navbat ko‘rsatkichi ekranda bor', () => {
   assert.ok(/id="navbatBar"/.test(htmlSrc), 'ko‘rsatkich yo‘q');
   assert.ok(/api\.on\('hamdard:navbat'/.test(appSrc), 'yangilanmaydi');
+  assert.ok(/id="navbatText"/.test(htmlSrc), 'matn maydoni yo‘q');
   assert.ok(/navbat-bar/.test(R('renderer/style.css')), 'uslub yo‘q');
 });
 
@@ -263,6 +315,72 @@ t('Claude vositalarining o‘zbekcha nomi bor (holat satrida ko‘rinadi)', () =
   for (const n of ['claude_code_check', 'claude_code_task', 'claude_code_ask']) {
     assert.ok(new RegExp(n + ':').test(appSrc), `${n} uchun yozuv yo‘q`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 1.16.2 — "meni yaxshi tushunmayapti, baqirishga to'g'ri kelyapti"
+// ---------------------------------------------------------------------------
+t('modelga ketadigan yozuv kuchaytiriladi (WAV dan oldin)', () => {
+  const i = enginesSrc.indexOf('boostPcm16(chunks)');
+  const j = enginesSrc.indexOf('encodeWav(b.chunks, 16000)');
+  assert.ok(i > 0 && j > i, 'yozuv kuchaytirilmayapti yoki WAV eski bo‘laklardan yasalyapti');
+});
+
+t('Live oqimi ham kuchaytiriladi, jimlik esa yo‘q', () => {
+  const send = enginesSrc.slice(enginesSrc.indexOf('sendAudio(pcmBuffer'), enginesSrc.indexOf('sendTypedText('));
+  assert.ok(/this\.gain\.frame\(buf\)/.test(send), 'Live kadrlari kuchaytirilmaydi');
+  assert.ok(/this\.gain\.reset\(\)/.test(send), 'jimlikda koeffitsiyent tiklanmaydi');
+});
+
+t('Live VAD: gap boshi kesilmaydi', () => {
+  assert.ok(/prefixPaddingMs: 300/.test(enginesSrc), 'prefixPadding hamon qisqa');
+  assert.ok(/START_SENSITIVITY_HIGH/.test(enginesSrc), 'past ovoz uchun sezgirlik berilmagan');
+  // Server bu maydonlarni tanimasa — ularsiz qayta ulanishi SHART (aks holda Live o‘lib qoladi).
+  assert.ok(/noVadTune = true/.test(enginesSrc), 'zaxira yo‘l yo‘q');
+});
+
+t('to‘qima (yapon/xitoy) transkripsiya ko‘rsatilmaydi', () => {
+  const i = enginesSrc.indexOf('flushUser() {');
+  const flush = enginesSrc.slice(i, i + 900);
+  assert.ok(/FOREIGN_SCRIPT\.test\(t\)/.test(flush), 'begona yozuv tekshirilmaydi');
+});
+
+t('mikrofon chegaralari pasaytirilgan (baqirish shart emas)', () => {
+  const m = /normal: \{ minLoud: ([0-9.]+), noiseMult: ([0-9.]+)/.exec(appSrc);
+  assert.ok(m, 'normal sozlama topilmadi');
+  assert.ok(parseFloat(m[1]) <= 0.008, 'minLoud hamon baland: ' + m[1]);
+  assert.ok(parseFloat(m[2]) <= 2.5, 'noiseMult hamon baland: ' + m[2]);
+  assert.ok(/autoSens: sens\.autoSens !== false/.test(appSrc), 'o‘z-o‘zini sozlash ulanmagan');
+  assert.ok(/mic\.onSens = handleMicSens/.test(appSrc), 'sezgirlik o‘zgarishi aytilmaydi');
+});
+
+t('mashina rejimi sozlamalari ikki joyda bir xil', () => {
+  const { micPreset } = require('../lib/handsfree');
+  const p = micPreset('car');
+  const m = /car: \{ minLoud: ([0-9.]+), noiseMult: ([0-9.]+)[^}]*onsetFrames: (\d+), hangMs: (\d+)/.exec(appSrc);
+  assert.ok(m, 'app.js dagi car sozlamasi topilmadi');
+  assert.strictEqual(parseFloat(m[1]), p.minLoud, 'minLoud mos emas');
+  assert.strictEqual(parseFloat(m[2]), p.noiseMult, 'noiseMult mos emas');
+  assert.strictEqual(parseInt(m[3], 10), p.onsetFrames, 'onsetFrames mos emas');
+  assert.strictEqual(parseInt(m[4], 10), p.hangMs, 'hangMs mos emas');
+});
+
+t('qidiruv brauzersiz ishlaydi (Chrome ochilmaydi)', () => {
+  assert.ok(/require\('\.\/websearch'\)/.test(actsSrc), 'websearch ulanmagan');
+  const ws = actsSrc.slice(actsSrc.indexOf('web_search: async'), actsSrc.indexOf('browser_status:'));
+  const direct = ws.indexOf('websearch.search(');
+  const browser = ws.indexOf('web.search(o)');
+  assert.ok(direct > 0, 'brauzersiz qidiruv chaqirilmaydi');
+  assert.ok(browser > direct, 'brauzer yo‘li zaxira emas — avval u ishlayapti');
+  assert.ok(/websearch\.youtube\(/.test(ws), 'YouTube qidiruvi ulanmagan');
+});
+
+t('qidiruv natija topmasa yolg‘on fakt qaytmaydi', async () => {
+  const ws = require('../lib/websearch');
+  const r = await ws.search({ query: '' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(Array.isArray(r.results) && r.results.length === 0, 'bo‘sh so‘rovga natija qaytdi');
+  assert.ok(typeof r.note === 'string' && r.note.length > 0, 'sabab aytilmadi');
 });
 
 run().then(() => {

@@ -35,6 +35,71 @@
     return buf;
   }
 
+  // ---------- Ovozni kuchaytirish (egasi baqirmasin) ----------
+  // Gemini past yozilgan ovozni yomon tushunadi: mikrofon uzoq bo'lsa (noutbuk, telefon
+  // stolda) gap -30 dB atrofida keladi va transkripsiya "わかんなかった" kabi to'qima
+  // beradi. Shuning uchun MODELGA JO'NATISHDAN OLDIN yozuv kuchaytiriladi: balandligi
+  // nishonga ko'tariladi, lekin cho'qqi 0.95 dan oshmaydi (buzilib ketmasin).
+  function pcmStats(chunks) {
+    let peak = 0, sumSq = 0, n = 0;
+    for (const c of chunks) {
+      const a = new Int16Array(c);
+      for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; sumSq += a[i] * a[i]; }
+      n += a.length;
+    }
+    return { peak: peak / 32768, rms: n ? Math.sqrt(sumSq / n) / 32768 : 0, samples: n };
+  }
+  /** Bitta kuchaytirish koeffitsiyenti: ham nishon balandlik, ham cho'qqi cheklovi. */
+  function gainFor({ peak, rms }, { targetRms = 0.13, peakCeil = 0.95, maxGain = 10 } = {}) {
+    if (!rms || !peak) return 1;
+    const g = Math.min(targetRms / rms, peakCeil / peak, maxGain);
+    return g > 1 ? g : 1;    // pasaytirmaydi: baland ovoz o'zi yaxshi eshitiladi
+  }
+  /** Yozuvni (ArrayBuffer ro'yxatini) kuchaytirib qaytaradi. gain ~1 bo'lsa o'zini qaytaradi. */
+  function boostPcm16(chunks, opts) {
+    const st = pcmStats(chunks);
+    const gain = gainFor(st, opts);
+    if (gain < 1.08) return { chunks, gain: 1, rms: st.rms };
+    const out = chunks.map((c) => {
+      const src = new Int16Array(c), dst = new Int16Array(src.length);
+      for (let i = 0; i < src.length; i++) {
+        const v = Math.round(src[i] * gain);
+        dst[i] = v > 32767 ? 32767 : (v < -32768 ? -32768 : v);
+      }
+      return dst.buffer;
+    });
+    return { chunks: out, gain, rms: st.rms * gain };
+  }
+  /** Live uchun: oqim davomida silliq kuchaytirish (oldinga qarab ko'rish imkoni yo'q). */
+  class AutoGain {
+    constructor({ targetRms = 0.13, maxGain = 10, peakCeil = 0.95 } = {}) {
+      this.o = { targetRms, maxGain, peakCeil }; this.g = 1;
+    }
+    reset() { this.g = 1; }
+    /** Bitta kadrni kuchaytiradi. Koeffitsiyent sekin ko'tariladi, tez tushadi (pompalamasin). */
+    frame(buf) {
+      const st = pcmStats([buf]);
+      if (!st.rms) return buf;
+      const want = gainFor(st, this.o);
+      this.g = want > this.g ? this.g + (want - this.g) * 0.2 : this.g + (want - this.g) * 0.5;
+      if (this.g < 1.08) return buf;
+      const lim = st.peak > 0 ? this.o.peakCeil / st.peak : this.o.maxGain;
+      const g = Math.min(this.g, lim);
+      if (g < 1.08) return buf;
+      const src = new Int16Array(buf), dst = new Int16Array(src.length);
+      for (let i = 0; i < src.length; i++) {
+        const v = Math.round(src[i] * g);
+        dst[i] = v > 32767 ? 32767 : (v < -32768 ? -32768 : v);
+      }
+      return dst.buffer;
+    }
+  }
+
+  // Transkripsiyada boshqa yozuv (yapon/xitoy/arab/...) — bu odam gapi emas, modelning
+  // to'qimasi: jim kadrlarni "わかんなかった" deb o'qigani ko'rildi. Ko'rsatmaymiz va
+  // boshqaruvga bermaymiz. (lib/gemini.js dagi TRANSCRIBE_SCRIPT bilan bir xil ro'yxat.)
+  const FOREIGN_SCRIPT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0e00-\u0e7f\u0590-\u05ff\u0600-\u06ff\u0900-\u097f]/;
+
   // Rough language detection for a sentence (uz vs en) so the right Edge voice is used.
   const UZ_WORDS = /(^|[\s,.!?])(va|bilan|uchun|men|sen|siz|biz|bu|shu|ham|lekin|ammo|yaxshi|nima|qanday|qachon|nega|emas|deb|ha|yo‘q|yoq|juda|hozir|bugun|kecha|ertaga|bo‘ldi|boldi|bo‘lsa|qil\w*|kel\w*|ket\w*|ish\w*|kun|odam|gap\w*|ayt\w*|esh\w*|xo‘p|mayli|albatta|tushun\w*|kerak|mumkin)(?=$|[\s,.!?])/gi;
   const EN_WORDS = /(^|[\s,.!?])(the|and|you|your|that|this|with|what|how|are|is|it|to|of|for|not|but|have|just|really|okay|ok|feel|about|i|i'm|it's|let's|we|can|will|would|there|here|good|sounds|like)(?=$|[\s,.!?])/gi;
@@ -125,6 +190,10 @@
       this.everReady = false; this.farewell = false;
       // Noise gate: what is not his voice goes to the server as silence (see sendAudio).
       this.silence = null; this.sentFrames = 0;
+      // Mikrofon past bo'lsa kadrlarni jo'natishdan oldin kuchaytiramiz.
+      this.gain = new AutoGain();
+      // Server VAD'ning sezgirlik maydonlarini tanimasa — ularsiz qayta ulanamiz.
+      this.noVadTune = false;
     }
     buildSetup() {
       const gen = { responseModalities: [this.o.textOut ? 'TEXT' : 'AUDIO'] };
@@ -134,7 +203,13 @@
         generationConfig: gen,
         systemInstruction: { parts: [{ text: this.o.systemPrompt }] },
         realtimeInputConfig: {
-          automaticActivityDetection: { disabled: false, silenceDurationMs: 700, prefixPaddingMs: 60 },
+          // prefixPaddingMs 60 edi: server gapning boshini kesib tashlardi ("och" → "ch").
+          // startOfSpeechSensitivity HIGH — past ovozni ham gap deb oladi (egasi baqirmasin).
+          // Agar server bu maydonlarni tanimasa, onClose bir marta ularsiz qayta ulanadi.
+          automaticActivityDetection: Object.assign(
+            { disabled: false, silenceDurationMs: 800, prefixPaddingMs: 300 },
+            this.noVadTune ? {} : { startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH', endOfSpeechSensitivity: 'END_SENSITIVITY_LOW' },
+          ),
         },
         inputAudioTranscription: {},
         contextWindowCompression: { slidingWindow: {} },
@@ -172,6 +247,13 @@
           if (!this.active) return;
           if (r && r.ok === false) { this.c.toast('API kalit ishlamadi: ' + (r.error || ''), 'err'); this.c.onFatal(); return; }
         } catch (_) {}
+      }
+      // Sezgirlik maydonlari tanilmasa — modelni almashtirmasdan, ularsiz qayta ulanamiz.
+      if (!this.noVadTune && !this.everReady
+          && /sensitivity|activity_detection|automaticActivityDetection|unknown name|unknown field|invalid argument/i.test(reason)) {
+        this.noVadTune = true;
+        setTimeout(() => this.active && this.connect(), 300);
+        return;
       }
       if (/not found|not supported|invalid argument|unsupported|does not exist/i.test(reason)
           && !this.triedFallback && this.o.fallbackModel && this.o.fallbackModel !== this.model) {
@@ -286,7 +368,13 @@
     }
     // ---- transcript ----
     flushUser() {
-      const t = this.pendingUser.trim();
+      let t = this.pendingUser.trim();
+      // To'qima: jim kadrlardan yapon/xitoy matni. Ko'rsatmaymiz, tarixga ham yozmaymiz.
+      if (t && FOREIGN_SCRIPT.test(t)) {
+        this.pendingUser = '';
+        if (this.c.log) this.c.log('warn', `transkripsiya tashlandi (begona yozuv): ${t.slice(0, 40)}`);
+        return;
+      }
       if (t) {
         this.transcript.push({ role: 'user', text: t });
         this.c.pushTranscript('user', t);
@@ -373,6 +461,9 @@
       if (!speaking) {
         if (!this.silence || this.silence.byteLength !== pcmBuffer.byteLength) this.silence = new ArrayBuffer(pcmBuffer.byteLength);
         buf = this.silence;
+        this.gain.reset();
+      } else {
+        try { buf = this.gain.frame(buf); } catch (_) {}
       }
       this.sentFrames++;
       this.send({ realtimeInput: { audio: { data: b64FromBuffer(buf), mimeType: 'audio/pcm;rate=16000' } } });
@@ -511,7 +602,10 @@
       this.busy = true;
       this.c.setOrb('thinking'); this.c.setStatus('O‘ylayapti…');
       try {
-        const wav = encodeWav(chunks, 16000);
+        // Past yozilgan gapni modelga baland qilib beramiz — egasi baqirmasligi uchun.
+        const b = boostPcm16(chunks);
+        if (b.gain > 1.08 && this.c.log) this.c.log('info', `ovoz ${b.gain.toFixed(1)}× kuchaytirildi (rms→${b.rms.toFixed(3)})`);
+        const wav = encodeWav(b.chunks, 16000);
         const r = await this.brain(b64FromBuffer(wav), this.history, null);
         if (!this.active) return;
         if (!r.ok) {
@@ -634,7 +728,7 @@
     close() { this.active = false; this.recording = false; this.busy = false; this.speakGen++; this.rec = []; this.pre = []; this.q = []; }
   }
 
-  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, detectLang, splitSentences, speakChunks, isFarewell, isStopPhrase, explainGemini, LIVE_URL };
+  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, boostPcm16, pcmStats, gainFor, AutoGain, FOREIGN_SCRIPT, detectLang, splitSentences, speakChunks, isFarewell, isStopPhrase, explainGemini, LIVE_URL };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   else root.HamdardEngines = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

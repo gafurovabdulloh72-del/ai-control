@@ -21,7 +21,8 @@
    * room and the gate shuts until something clearly louder than it comes along.
    */
   class SpeechGate {
-    constructor({ hangMs = 700, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.006, minLoud = 0.012, noiseMult = 3, allowSoft = true } = {}) {
+    constructor({ hangMs = 800, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.005, minLoud = 0.008, noiseMult = 2.4,
+                  allowSoft = true, bandMin = 0.35, zcrMin = 220, zcrMax = 7000, autoSens = true, onSens = null } = {}) {
       this.hangMs = hangMs;
       this.onsetFrames = onsetFrames;
       this.maxSpeechMs = maxSpeechMs;
@@ -34,6 +35,20 @@
       // Yumshoq yo'l: JIM xonada past ovoz minLoud'ga yetmaydi, lekin shakli aniq ovoz.
       // strict rejimda o'chiq (u ataylab faqat baland, yaqin ovozni oladi).
       this.allowSoft = allowSoft;
+      // Shakl chegaralari: uzoqdagi mikrofon (noutbukning o'zi, telefon stolda) ovozning
+      // yuqori qismini yo'qotadi — band nisbati pasayadi. 0.45 juda qattiq edi: egasi
+      // baqirmasa kadr "ovoz emas" deb rad etilardi. (1.16.2)
+      this.bandMin = bandMin;
+      this.zcrMin = zcrMin;
+      this.zcrMax = zcrMax;
+      // O'z-o'zini sozlash: shakli ovozga o'xshagan, lekin chegaradan SAL past kadrlar
+      // yig'ilib qolsa (odam gapiryapti, biz eshitmayapmiz) — chegarani o'zi pasaytiradi.
+      // Teskarisi ham bor: juda qisqa (shovqin) bo'laklar ketsa — qaytib ko'tariladi.
+      this.autoSens = autoSens !== false;
+      this.onSens = typeof onSens === 'function' ? onSens : null;
+      this.sens = 1;            // minLoud ga ko'paytirgich: 1 → 0.3 gacha pasayadi
+      this.near = 0;            // "sal yetmadi" kadrlar soni
+      this.shortRun = 0;        // ketma-ket juda qisqa bo'laklar
       this.speaking = false;
       this.voicedRun = 0;
       this.hardRun = 0;
@@ -45,15 +60,23 @@
       this.lastVoiced = false;
     }
 
-    /** Does one frame look like a human voice, given the current room? */
-    looksVoiced({ rms = 0, band = 0, zcr = 0 }) {
-      const loudEnough = rms > Math.max(this.minLoud, this.noise * this.noiseMult);
+    /** Hozirgi balandlik chegarasi (xona shovqini + o'z-o'zini sozlash hisobga olingan). */
+    thresh() {
+      const mult = Math.max(1.8, this.noiseMult * this.sens);
+      return Math.max(this.minLoud * this.sens, this.noise * mult);
+    }
+
+    /** Shakli ovozga o'xshaydimi (balandligidan qat'i nazar)? */
+    voiceShaped({ band = 0, zcr = 0 }) {
       // Speech keeps most of its energy in the voice band; flat noise does not.
-      const voiceShaped = band >= 0.45;
       // Zero crossings per second. Voiced speech sits around 1–3 k, fricatives up to ~5 k;
       // hiss is far above that, mains hum far below.
-      const zcrOk = zcr >= 300 && zcr <= 6000;
-      return loudEnough && voiceShaped && zcrOk;
+      return band >= this.bandMin && zcr >= this.zcrMin && zcr <= this.zcrMax;
+    }
+
+    /** Does one frame look like a human voice, given the current room? */
+    looksVoiced(f) {
+      return (f.rms || 0) > this.thresh() && this.voiceShaped(f);
     }
 
     /** Past, lekin shakli aniq ovozmi? Faqat JIM xonada ishlaydi (noise tagi pastligida):
@@ -63,10 +86,10 @@
       if (!this.allowSoft) return false;
       // minLoud ataylab ko'tarilgan rejimlarda (mashina 0.045, ofis 0.020, qattiq 0.030)
       // yumshoq yo'l yo'q: u yerda radio/yon odam ovozi aynan past ovoz bo'lib keladi.
-      if (this.minLoud > 0.015) return false;
-      if (this.noise > this.minFloor * 1.8) return false;
-      const loudEnough = rms > Math.max(this.minFloor * 1.5, this.noise * 2);
-      return loudEnough && band >= 0.5 && zcr >= 300 && zcr <= 5000;
+      if (this.minLoud > 0.02) return false;
+      if (this.noise > this.minFloor * 2.5) return false;
+      const loudEnough = rms > Math.max(this.minFloor * 1.3, this.noise * 1.8);
+      return loudEnough && band >= this.bandMin + 0.05 && zcr >= this.zcrMin && zcr <= 5500;
     }
 
     /**
@@ -90,12 +113,22 @@
       }
 
       if (!this.speaking) {
+        // "Sal yetmadi": shakli ovoz, lekin balandligi chegaradan pastroq. Odam gapiryapti,
+        // biz eshitmayapmiz — shunday kadrlar yig'ilsa chegarani o'zi pasaytiradi.
+        if (!voiced && this.voiceShaped(f) && rms > this.thresh() * 0.35) {
+          if (++this.near >= 8) this._sens(0.75, 'past ovoz eshitilmay qoldi');
+        } else if (!voiced && this.near > 0) {
+          // Jim kadr — hisob so'niydi: bitta-yarim kadr emas, GAP (ketma-ket kadrlar)
+          // sezgirlikni o'zgartirsin.
+          this.near--;
+        }
         this.voicedRun = voiced ? this.voicedRun + 1 : 0;
         this.hardRun = hard ? this.hardRun + 1 : 0;
         // Baland ovoz odatdagidek 2 kadrda ochadi; faqat yumshoq (past) ovoz 2 kadr KO'PROQ
         // kutadi — tasodifiy shitirlash ochib yubormasin.
         if (this.hardRun >= this.onsetFrames || this.voicedRun >= this.onsetFrames + 2) {
           this.speaking = true; started = true;
+          this.near = 0;
           this.speechMs = this.voicedRun * ms; this.quietMs = 0;
           this.speechRms = rms * this.voicedRun; this.speechFrames = this.voicedRun;
         }
@@ -105,6 +138,11 @@
         if (voiced) this.quietMs = 0;
         else this.quietMs += ms;
         if (this.quietMs >= this.hangMs) {
+          // Juda qisqa bo'lak (250 ms dan kam gap) — ko'pincha shovqin portlashi. Ketma-ket
+          // uchtasi kelsa, o'z-o'zini sozlash ortga qaytadi.
+          if (this.speechMs - this.quietMs <= 250) {
+            if (++this.shortRun >= 3) this._sens(1.4, 'qisqa shovqin bo‘laklari');
+          } else this.shortRun = 0;
           this._end(); ended = true;
         } else if (this.speechMs >= this.maxSpeechMs) {
           // Held open far longer than anyone talks without a pause: that was the room, not
@@ -122,7 +160,18 @@
       this.speechRms = 0; this.speechFrames = 0;
     }
 
-    reset() { this._end(); }
+    /** Chegarani o'zi sozlaydi (k < 1 — sezgirroq, k > 1 — qattiqroq). */
+    _sens(k, why) {
+      this.near = 0; this.shortRun = 0;
+      if (!this.autoSens) return;
+      const before = this.sens;
+      this.sens = Math.min(1, Math.max(0.3, this.sens * k));
+      if (this.sens !== before && this.onSens) {
+        try { this.onSens({ sens: this.sens, thresh: this.thresh(), why: why || '' }); } catch (_) {}
+      }
+    }
+
+    reset() { this._end(); this.near = 0; this.shortRun = 0; }
   }
 
   const exported = { SpeechGate };

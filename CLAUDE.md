@@ -124,9 +124,16 @@ band-pass qilingan signalda — 16 va 48 kHz da bir xil ma’noda), `ms` (kadrni
 16 kHz da 104 ms).
 
 `renderer/speech.js` → `SpeechGate.push(frame, ms)`:
-- `looksVoiced`: `rms > max(0.012, noise*3)` **va** `band ≥ 0.45` **va** `300 ≤ zcr ≤ 6000`
+- `looksVoiced`: `rms > thresh()` **va** `band ≥ 0.35` **va** `220 ≤ zcr ≤ 7000`
+- `thresh()` = `max(minLoud*sens, noise*max(1.8, noiseMult*sens))`; standart `minLoud 0.008`,
+  `noiseMult 2.4` (1.16.2 gacha `0.012`/`3`/`band ≥ 0.45` edi — egasi “baqirishga to‘g‘ri
+  kelyapti” dedi, chegara pasaytirildi)
+- **o‘z-o‘zini sozlash (1.16.2):** shakli ovozga o‘xshagan, lekin chegaradan sal past (≥ 35 %)
+  kadrlar ketma-ket 8 ta kelsa — `sens *= 0.75` (0.3 gacha); ketma-ket 3 ta juda qisqa
+  (≤ 250 ms) bo‘lak kelsa — `sens *= 1.4` (1 dan oshmaydi). O‘zgarganini `onSens` bilan
+  aytadi (`app.js` jurnalga yozadi va bir marta toast ko‘rsatadi). `strict` rejimda o‘chiq.
 - shovqin tagi faqat ovoz bo‘lmagan kadrlardan o‘rganiladi: tez tushadi (0.8/0.2), sekin ko‘tariladi (0.97/0.03)
-- boshlanish: 2 ketma-ket ovozli kadr; tugash: 700 ms jimlik; maksimum 45 s
+- boshlanish: 2 ketma-ket ovozli kadr; tugash: 800 ms jimlik; maksimum 45 s
 - 45 s to‘xtamasdan “ovozga o‘xshash” tovush (ventilyator, trafik) — xona darajasi sifatida
   o‘rganiladi, keyin u gate’ni ocha olmaydi; undan 3 barobar baland ovoz ochadi
 
@@ -134,6 +141,21 @@ Ishlatilishi: `app.js` `Mic` klassi gate’ni chaqiradi, har kadr `{pcm, speakin
 voiced}` bilan dvigatelga boradi. `LiveSession.sendAudio(pcm, speaking)` — ovoz bo‘lmasa o‘sha
 uzunlikda nol bufer yuboradi (server VAD xonani eshitmaydi). `BackupSession.onChunk` — faqat
 `speaking` paytida yozadi, 400 ms dan qisqa yozuvni tashlaydi.
+
+**Modelga ketadigan ovoz kuchaytiriladi (1.16.2).** Gemini past yozilgan gapni yomon tushunadi
+(uzoqdagi mikrofon → to‘qima transkripsiya, “わかんなかった” ko‘rilgan). `renderer/engines.js`:
+`boostPcm16(chunks)` — butun yozuvni bitta koeffitsiyent bilan ko‘taradi: `min(0.13/rms,
+0.95/peak, 10)`, ya’ni balandlik nishonga chiqadi-yu cho‘qqi 0.95 dan oshmaydi (buzilmaydi);
+baland yozuv o‘zgarmaydi (koeffitsiyent 1 dan kichik bo‘lmaydi — shovqin kuchaytirilmaydi).
+Live uchun `AutoGain.frame()` — o‘sha hisob, lekin oqimda: sekin ko‘tariladi (0.2), tez tushadi
+(0.5), jimlikda tiklanadi. Live VAD ham sozlandi: `prefixPaddingMs 60 → 300` (gapning boshi
+kesilmaydi), `startOfSpeechSensitivity: HIGH`, `endOfSpeechSensitivity: LOW`; server bu
+maydonlarni tanimasa — bir marta ularsiz qayta ulanadi (`noVadTune`).
+
+Sozlamalardagi “Mikrofonni sinash” 10 soniyadan keyin **hukm** aytadi (1.16.2): eng baland
+ovoz foizi, modelga qancha kuchaytirilishi, ovoz “gap” deb tanilmagani; 5 % dan past bo‘lsa
+sezgirlikni o‘zi “sezgir” ga o‘tkazib saqlaydi, deyarli jim bo‘lsa macOS kirish darajasini
+tekshirishni aytadi.
 
 Chegara: bu **odam ovozi vs shovqin**. Egasini boshqa odamdan ajratmaydi (bo‘lim 12, g‘oya 1).
 
@@ -468,6 +490,41 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
   `CarMode.heard` faqat `claude-voice` yo‘liga ulangan (Live/hybrid faqat boshqaruv gapini
   o‘tkazadi). Brauzersiz (Gemini grounded) qidiruv bu konteynerdan 403 berdi — egasining
   kaliti bilan tekshirilishi kerak.
+- **EGASINING SINOVIDAN KEYINGI TUZATISHLAR (1.16.1–1.16.2).** Egasi 1.16.0 ni ovozda sinab
+  ko‘rdi va aynan nima ishlamaganini aytdi. Har bir nuqsonning SABABI topilib tuzatildi:
+  (1) **“Rejimini yok” tanilmadi.** STT “yoq” ni “yok” deb yozadi, `carvoice` da esa faqat
+  “yoq” bor edi; qolaversa egasi “mashina” so‘zini aytmay “rejimini yoq” deydi. Endi `yo[qk]`
+  va yalang‘och “rejim…yoq” ham tanaladi, lekin `MODE_OTHER` qo‘rig‘i bilan: “qorong‘i/tungi/
+  parvoz/uyqu/jim rejim” qo‘lsiz rejimni YOQMAYDI (`null` qaytadi, gap modelga ketadi).
+  (2) **Bitta gapga ikki xil javob.** Egasi Live dvigatelda — transkript modelga ham boradi,
+  `parseControl` ham bajaradi. Model “Qaysi dastur uchun ‘mashina rejimini’ yoqmoqchisiz?”
+  deb so‘rab turgan paytda rejim allaqachon yoqilgan edi. Yechim: model ham shu ishni
+  vosita bilan qila olsin — `hands_free_mode`, `queue_status`, `queue_cancel` (85 ta vosita)
+  va promptda “QAYSI REJIM deb SO‘RAMA” qoidasi.
+  (3) **Navbat qotib qolardi.** `stop_now` yoki bitta tarmoq xatosi navbatni PAUZA qilardi va
+  pauza hech qachon ochilmasdi (brauzerning `online` hodisasi kelmasa). Endi yangi buyruq
+  kelsa pauza o‘zi ochiladi va `tarmoqQaytaUrin()` har 30 soniyada o‘zi qayta urinib ko‘radi;
+  “hammasini bekor qil” (`cancel_all`) qo‘shildi, `#navbatBar` dagi tugma navbatni bo‘shatadi.
+  (4) **“Poshkentni ob-havo qanaqa?” javobsiz qoldi.** Qidiruv FAQAT Chrome + AppleScript
+  orqali edi (egasining Mac‘ida o‘chiq). Endi `lib/websearch.js` — Node‘ning `https` moduli
+  bilan to‘g‘ridan-to‘g‘ri (brauzer ochilmaydi, kalit kerak emas, qo‘lsiz rejimda ham
+  ishlaydi, yangi paket yo‘q); DuckDuckGo uch xil parser bilan, YouTube `ytInitialData` dan.
+  Natija bo‘lmasa `ok:false` + o‘zbekcha `note` — `ok:true` + bo‘sh ro‘yxat HECH QACHON
+  qaytmaydi. Brauzer yo‘li zaxira bo‘lib qoldi. Joy nomlari STT_FIXES‘ga qo‘shildi
+  (poshkent→toshkent, samarkand→samarqand, buxara→buxoro, fergana→farg‘ona…).
+  (5) **“わかんなかった” modelga yetib bordi.** `lib/gemini.js` dagi `TRANSCRIBE_SCRIPT`
+  filtri faqat `claude-voice` yo‘lida ishlaydi, Live esa undan o‘tmaydi. Endi
+  `renderer/engines.js` ichida ham `FOREIGN_SCRIPT` bor: begona yozuvli transkript ekranga
+  ham, tarixga ham, boshqaruvga ham bermaydi (jurnalga sababi yoziladi). **Chegara:** Live
+  modelining o‘zi nima “eshitgani”ni mahalliy filtr to‘xtata olmaydi — buning haqiqiy
+  yechimi ovozni kuchaytirish (bo‘lim 4), ya’ni modelga toza, baland yozuv berish.
+  (6) **“Baqirishga to‘g‘ri kelyapti”** — eng muhimi, bo‘lim 4 da: chegaralar pasaytirildi,
+  gate o‘zini sozlaydi, modelga ketadigan ovoz kuchaytiriladi, mikrofon sinovi hukm aytadi.
+  Mashina sozlamasi ikki joyda (`app.js` MIC_SENS.car va `handsfree.micPreset('car')`) endi
+  AYNAN bir xil va test shuni qo‘riqlaydi (ilgari 0.018 va 0.045 edi — ikkisi ham noto‘g‘ri).
+  **Hamon sinalmagan:** `lib/websearch.js` tarmoqli sinovi ruxsat berilgan konteynerda o‘tdi
+  (DuckDuckGo + YouTube), lekin egasining Mac‘idan emas; yangi mikrofon chegaralari sintetik
+  signallarda o‘lchangan, egasining xonasida emas — u sinab aytadi.
 - **“Wi-Fi ulanmagan” deb yolg‘on aytardi (1.15.2):** egasi ulangan turib `system_status`
   “Wi-Fi ulanmagan” derdi. Ikki sabab: (1) qurilma `en0` deb QOTIB yozilgandi — har Mac‘da
   Wi-Fi en0 emas; (2) macOS 14 dan beri tarmoq NOMINI (SSID) faqat Joylashuv ruxsati bor
@@ -649,7 +706,7 @@ Windows’da haqiqiy kompyuterda hali sinalmagan.
   ism), aylanib turuvchi namuna iboralar (`EXAMPLES`, `#greetEg`), seansda ular yashiriladi; xotira paneli statistika
   kartochkalari (`.stat-tiles`). Dizayn o‘zgartirilsa `test/ui-engine.test.js` + Playwright skrinshotlar bilan tekshiring.
 
-### 6.2 Vositalar (78 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
+### 6.2 Vositalar (85 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
 - **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,
   new_folder, move_file, rename_file, write_text_file*, trash_file*, open_path, reveal_in_finder
 - **Dasturlar**: list_apps, whats_open, front_document, open_app, quit_app, focus_app, list_windows
@@ -775,7 +832,7 @@ Screen Recording tekshiruvi — haqiqiy skrinshot + OCR (4+ qator = ishlaydi).
 ---
 
 ## 10. Testlar
-`test/*.test.js` — 27 fayl. Yugurish: `node test/<fayl>`; UI testlari uchun
+`test/*.test.js` — 33 fayl. Yugurish: `node test/<fayl>`; UI testlari uchun
 `PW=<playwright node_modules yo‘li> node test/ui-engine.test.js`. Hammasi:
 ```
 for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; done
@@ -798,7 +855,11 @@ for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; 
 | jarvis | indeks, sandbox, resolveApp, prompt bloklari |
 | mac-tts, tts | ovoz manbalari, bo‘laklash, yopishqoq tanlov |
 | mac-ui | ekran vositalari, OCR skripti, ruxsat tekshiruvlari |
-| speech | SpeechGate + haqiqiy worklet sintetik signallarda |
+| speech | SpeechGate + haqiqiy worklet sintetik signallarda; 1.16.2 — pasaytirilgan chegara, o‘z-o‘zini sozlash, `boostPcm16`/`AutoGain` |
+| websearch | brauzersiz qidiruv: DDG/YouTube parserlari haqiqiy sahifa fixture‘larida, 403/5xx/timeout/redirect; `LIVE=1` bilan haqiqiy so‘rov |
+| qolsiz | CarMode: ovozga qisqartirish, tasdiq, `needsScreen`, `micPreset` |
+| navbat | navbat (`lib/queue.js`): tartib, takror, qayta urinish, saqlanish |
+| ulash | besh modulning ILOVAGA ulanganini qo‘riqlaydi (manba matnini tekshiradi) |
 | ui-engine | Chromium’da haqiqiy index.html, stub ko‘prik: rejim tanlovi, kalit holatlari |
 
 UI ishi uslubi: `index.html` ni Chromium’da stub `window.hamdard` bilan ochib har panelni
@@ -938,4 +999,4 @@ kechikish · 1.10.x Premiere/AE ko‘prigi, auto-ochish, preinstall/relaunch, re
 transkripsiya tuzatildi · 1.11.0 Premiere kesish retseptlari · **1.12.0** keraksiz funksiyalar
 olib tashlandi, SpeechGate, murakkab ish qoidalari + say_progress, dizayn · **1.12.1** Gemini
 402/kalit izohi, haqiqiy kalit testi · **1.13.x** tushunuvchi qatlam, akkaunt/tarif, yangi dizayn,
-server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi) · **1.13.11** eshitilgan gap darhol (partial caption) ko‘rsatiladi · **1.13.12** vocabHint shaxsiy lug‘atdan to‘g‘ri shaklni (meant) beradi — o‘rganilgan ismlarni STT to‘g‘ri yozadi. · **1.13.13** doimiy buyruqlar xotirasi (`mem.commands` — “o‘shani/yana/anaqa” eski suhbatlardan topiladi), muvaffaqiyatli vazifadan ham lug‘at o‘rganadi, bo‘sh-eshitishda “yana ayting” javobi, avtomatik model tanlash (`pickBest` — pullik kalit eng yangi modelni oladi). · **1.13.14** mikrofon uzilishini tiklash (`track` ended), internet holati xabari, mikrofon ko‘rsatkichi (`#micInfo`), “Hey Suhbat” uyg‘otuvchi so‘z (ixtiyoriy). · **1.13.15** transkripsiya aniqligi: kirill→lotin (`cyrillicToLatin`), sahna teglari/video-outro (`SOUND_TAG`/`TRAILING_OUTRO`) olib tashlash, yangi STT_FIXES (chrome/facebook/tiktok/excel/word/powerpoint/viber/discord), `spokenCanon` kanonik shakllarni ham tanaydi. · **1.13.16** ketma-ket 3+ so‘z takrori (“och och och”) bittaga tushiriladi (`collapseRepeats`). · **1.13.17** o‘z-o‘zini tuzatish (“X emas Y” → Y ni oladi, `correctionTarget`). · **1.13.18** lokal aniqlik: “chat”/“suhbat” ChatGPT’ga aylanmaydi (`NOT_APP`), qisqa qisqartma ae/ps/pr/tg tanaladi. · **1.13.19** “Sanjarga yoz” — dastur aytilmasa fakt/odatiy messenjerga lokal bog‘lanadi (`preferredMessenger`). · **1.13.20** qisqa buyruqlar: birlik “eslatma”→Reminders, “yutubni” normallashadi, eval korpusiga “qisqa” toifa. · **1.13.21** ruscha/kirill buyruqlar lokal tanaladi (громкость/звук, открой, закрой). · **1.13.22** bosh ekran chiplari tuzatildi (bosilganda buyruq ishlaydi), niyat normallashgan matndan (“xromni och”→open_app), “takrorla/yana shu” oxirgi buyruqni qaytaradi. · **1.13.23** yozma kiritish va uyg‘otuvchi so‘z yo‘llari ham async-yuborishni to‘g‘ri kutadi (matn yo‘qolmaydi); UI tugmalar auditi. · **1.13.24** mikrofon sezgirligi (Sezgir/O‘rtacha/Qattiq) — shovqinli joyda yon ovozlarni rad etadi (`SpeechGate` minLoud/noiseMult, strict’da AGC o‘chiq). · **1.13.25** kamchilik tugatish: internet uzilish/qaytish toasti ikki marta chiqishi tuzatildi (offline/online ishlovchilari birlashtirildi). · **1.14.0** “Jarvis” HUD interfeysi: to‘q qora/ko‘k palitra, ko‘p qatlamli emotsional yadro (aylanuvchi segmentli halqalar, skanerlovchi yoy, yoy reaktori), holat butun ekranga tarqaladi (st-* + HUD yozuvi + energiya ufqi), to‘q tugmalar; tuzilma xatolari tuzatildi (tab scrollbari, matn ichidagi tugma, ingichka scrollbar). · **1.14.1** yadro — haqiqiy 3D zarrachali shar (canvas, 620 nuqta, qo‘shni iplari, holatga qarab rang/tezlik/titroq), HUD halqalari shar tashqarisiga chiqdi, emoji o‘rniga chizilgan nishonlar, vazmin sarlavhalar va zichroq tuzilma. · **1.14.2** bosh ekran: aylanuvchi misol endi konsol satri (kursor bilan), tayyor buyruqlar — turkum ikonkali ikki ustunli plitkalar, bo‘lim sarlavhasi bilan. · **1.14.3** pastki ko‘rsatkich satri haqiqiy qatorga aylantirildi (tugma bilan to‘qnashmaydi), yadro bo‘yi derazaga moslashadi, turkum aniqlash kuchaytirildi. · **1.14.4** mayda nuqsonlar: barcha shrift belgilari (emoji, yopish/bajarildi/eshitish/strelka) chizilgan SVG’ga, yig‘iladigan sarlavha burchagi o‘z joyiga, model tanlovlari tor oynada kesilmaydi, “undefined” yozuvlari yo‘q, panel chala ma’lumotdan o‘lmaydi. · **1.15.0** FON REJIMI — egasi ishlayotganda ekraniga, kursoriga va klaviaturasiga tegmasdan boshqarish (Accessibility → pid’ga hodisa → fokusni qarzga olish → rad etish), `user_busy`, `app` parametri, oyna rasmi; matn argv orqali — “–” endi “вАУ” bo‘lmaydi; matnni tahrirlash va takrorni tekshirish qoidalari. · **1.15.1–1.15.2** o‘sha kodlash xatosining qolgan yettita joyi (brauzer JS/manzil/varaq, tugma va menyu nomi, fayl o‘chirish, eslatma va kontakt qidiruvi) argv‘ga o‘tkazildi; takror ish endi kod darajasida to‘xtatiladi (bitta eslatma/xabar ikki marta chiqmaydi); jim yiqilgan tugma endi sababini aytadi; “Wi-Fi ulanmagan” yolg‘oni tuzatildi (SSID emas, IP bo‘yicha); javobdagi “saqlandim” → “saqladim”. · **1.15.3** qurilma holatidagi yolg‘on raqamlar: disk foizi (tizim jildi o‘rniga ma’lumot jildi), xotira/RAM qo‘shildi, to‘la batareya, ochiq dasturlar ro‘yxati, ekran ruxsati, yorqinlik tekshiruvi. · **1.15.4** eslatma/kalendar sanasi mintaqadan mustaqil (raqamlar argv orqali), ovoz o‘chiq bo‘lsa yoqiladi, haqiqiy qulf (⌃⌘Q), papka ichidagi dasturlar (Adobe/Utilities) topiladi, o‘chirilgan fayl “topildi” deb aytilmaydi, eskirgan indeks yoshi bilinadi, bufer va oyna joylash halol xabar beradi. · **1.15.5** kalendar oynasi bugundan (o‘tgan tadbir ham ko‘rinadi) va vaqti raqamli, eslatmalar muddati bilan, Notes matnidan qidiradi va parcha qaytaradi, xabarlar `attributedBody`dan o‘qiladi (Ventura+), ikkilik fayl “matn” deb o‘qilmaydi, kesilgan ro‘yxat soni yolg‘on aytilmaydi, “0 soniya oldin tekkan” yolg‘oni yo‘q. · **1.16.0** QO‘LSIZ (mashina) rejimi: navbat (`lib/queue.js`) — aytib ketaverish, ovozga qisqartirilgan javob va ovozli tasdiq (`lib/handsfree.js`), AI‘ga bormaydigan boshqaruv buyruqlari va kod bilan hisoblangan vaqt (`lib/carvoice.js`), Claude CLI‘ga ish topshirish (`lib/mac-claude.js` — `claude_code_check/task/ask`), ekran kerak bo‘lgan ish to‘xtaganda bajariladi, internet uzilsa ish yo‘qolmaydi.
+server proksi, versiyali pkg · **1.13.4** 700+ ibora niyat lug‘ati, tizimni o‘rganish, tugatguncha ishlash · **1.13.5** transkripsiya aniqligi, Windows o‘rnatuvchisi · **1.13.6** 24 soatlik sinov, egasi cheksiz, egasi bilan suhbat · **1.13.7** suiiste’molga qarshi himoya (ro‘yxat/kirish/mehmon limiti, uzilgan token), uzun matnda qotish tuzatildi · **1.13.8** barge-in (gapirayotganda to‘xtab eshitish), tashqi mikrofon/quloqchin tanlash, kinodagidek jarayonni ovozda aytib borish, darhol qabul + tushunishni tezlashtirish, “anaqa qil” kabi kontekstli buyruq, tayyor shablonlar · **1.13.9** tayyor buyruqlarni bosh ekranda bosib ishga tushirish (chiplar + bosiladigan misol), 51 shablon 9 toifada · **1.13.10** eshitilgan gap ekranda to‘g‘ri yoziladi (fixText), STT aniqligi, tezkor lokal yo‘l (qisqa buyruq AI’ga bormaydi) · **1.13.11** eshitilgan gap darhol (partial caption) ko‘rsatiladi · **1.13.12** vocabHint shaxsiy lug‘atdan to‘g‘ri shaklni (meant) beradi — o‘rganilgan ismlarni STT to‘g‘ri yozadi. · **1.13.13** doimiy buyruqlar xotirasi (`mem.commands` — “o‘shani/yana/anaqa” eski suhbatlardan topiladi), muvaffaqiyatli vazifadan ham lug‘at o‘rganadi, bo‘sh-eshitishda “yana ayting” javobi, avtomatik model tanlash (`pickBest` — pullik kalit eng yangi modelni oladi). · **1.13.14** mikrofon uzilishini tiklash (`track` ended), internet holati xabari, mikrofon ko‘rsatkichi (`#micInfo`), “Hey Suhbat” uyg‘otuvchi so‘z (ixtiyoriy). · **1.13.15** transkripsiya aniqligi: kirill→lotin (`cyrillicToLatin`), sahna teglari/video-outro (`SOUND_TAG`/`TRAILING_OUTRO`) olib tashlash, yangi STT_FIXES (chrome/facebook/tiktok/excel/word/powerpoint/viber/discord), `spokenCanon` kanonik shakllarni ham tanaydi. · **1.13.16** ketma-ket 3+ so‘z takrori (“och och och”) bittaga tushiriladi (`collapseRepeats`). · **1.13.17** o‘z-o‘zini tuzatish (“X emas Y” → Y ni oladi, `correctionTarget`). · **1.13.18** lokal aniqlik: “chat”/“suhbat” ChatGPT’ga aylanmaydi (`NOT_APP`), qisqa qisqartma ae/ps/pr/tg tanaladi. · **1.13.19** “Sanjarga yoz” — dastur aytilmasa fakt/odatiy messenjerga lokal bog‘lanadi (`preferredMessenger`). · **1.13.20** qisqa buyruqlar: birlik “eslatma”→Reminders, “yutubni” normallashadi, eval korpusiga “qisqa” toifa. · **1.13.21** ruscha/kirill buyruqlar lokal tanaladi (громкость/звук, открой, закрой). · **1.13.22** bosh ekran chiplari tuzatildi (bosilganda buyruq ishlaydi), niyat normallashgan matndan (“xromni och”→open_app), “takrorla/yana shu” oxirgi buyruqni qaytaradi. · **1.13.23** yozma kiritish va uyg‘otuvchi so‘z yo‘llari ham async-yuborishni to‘g‘ri kutadi (matn yo‘qolmaydi); UI tugmalar auditi. · **1.13.24** mikrofon sezgirligi (Sezgir/O‘rtacha/Qattiq) — shovqinli joyda yon ovozlarni rad etadi (`SpeechGate` minLoud/noiseMult, strict’da AGC o‘chiq). · **1.13.25** kamchilik tugatish: internet uzilish/qaytish toasti ikki marta chiqishi tuzatildi (offline/online ishlovchilari birlashtirildi). · **1.14.0** “Jarvis” HUD interfeysi: to‘q qora/ko‘k palitra, ko‘p qatlamli emotsional yadro (aylanuvchi segmentli halqalar, skanerlovchi yoy, yoy reaktori), holat butun ekranga tarqaladi (st-* + HUD yozuvi + energiya ufqi), to‘q tugmalar; tuzilma xatolari tuzatildi (tab scrollbari, matn ichidagi tugma, ingichka scrollbar). · **1.14.1** yadro — haqiqiy 3D zarrachali shar (canvas, 620 nuqta, qo‘shni iplari, holatga qarab rang/tezlik/titroq), HUD halqalari shar tashqarisiga chiqdi, emoji o‘rniga chizilgan nishonlar, vazmin sarlavhalar va zichroq tuzilma. · **1.14.2** bosh ekran: aylanuvchi misol endi konsol satri (kursor bilan), tayyor buyruqlar — turkum ikonkali ikki ustunli plitkalar, bo‘lim sarlavhasi bilan. · **1.14.3** pastki ko‘rsatkich satri haqiqiy qatorga aylantirildi (tugma bilan to‘qnashmaydi), yadro bo‘yi derazaga moslashadi, turkum aniqlash kuchaytirildi. · **1.14.4** mayda nuqsonlar: barcha shrift belgilari (emoji, yopish/bajarildi/eshitish/strelka) chizilgan SVG’ga, yig‘iladigan sarlavha burchagi o‘z joyiga, model tanlovlari tor oynada kesilmaydi, “undefined” yozuvlari yo‘q, panel chala ma’lumotdan o‘lmaydi. · **1.15.0** FON REJIMI — egasi ishlayotganda ekraniga, kursoriga va klaviaturasiga tegmasdan boshqarish (Accessibility → pid’ga hodisa → fokusni qarzga olish → rad etish), `user_busy`, `app` parametri, oyna rasmi; matn argv orqali — “–” endi “вАУ” bo‘lmaydi; matnni tahrirlash va takrorni tekshirish qoidalari. · **1.15.1–1.15.2** o‘sha kodlash xatosining qolgan yettita joyi (brauzer JS/manzil/varaq, tugma va menyu nomi, fayl o‘chirish, eslatma va kontakt qidiruvi) argv‘ga o‘tkazildi; takror ish endi kod darajasida to‘xtatiladi (bitta eslatma/xabar ikki marta chiqmaydi); jim yiqilgan tugma endi sababini aytadi; “Wi-Fi ulanmagan” yolg‘oni tuzatildi (SSID emas, IP bo‘yicha); javobdagi “saqlandim” → “saqladim”. · **1.15.3** qurilma holatidagi yolg‘on raqamlar: disk foizi (tizim jildi o‘rniga ma’lumot jildi), xotira/RAM qo‘shildi, to‘la batareya, ochiq dasturlar ro‘yxati, ekran ruxsati, yorqinlik tekshiruvi. · **1.15.4** eslatma/kalendar sanasi mintaqadan mustaqil (raqamlar argv orqali), ovoz o‘chiq bo‘lsa yoqiladi, haqiqiy qulf (⌃⌘Q), papka ichidagi dasturlar (Adobe/Utilities) topiladi, o‘chirilgan fayl “topildi” deb aytilmaydi, eskirgan indeks yoshi bilinadi, bufer va oyna joylash halol xabar beradi. · **1.15.5** kalendar oynasi bugundan (o‘tgan tadbir ham ko‘rinadi) va vaqti raqamli, eslatmalar muddati bilan, Notes matnidan qidiradi va parcha qaytaradi, xabarlar `attributedBody`dan o‘qiladi (Ventura+), ikkilik fayl “matn” deb o‘qilmaydi, kesilgan ro‘yxat soni yolg‘on aytilmaydi, “0 soniya oldin tekkan” yolg‘oni yo‘q. · **1.16.0** QO‘LSIZ (mashina) rejimi: navbat (`lib/queue.js`) — aytib ketaverish, ovozga qisqartirilgan javob va ovozli tasdiq (`lib/handsfree.js`), AI‘ga bormaydigan boshqaruv buyruqlari va kod bilan hisoblangan vaqt (`lib/carvoice.js`), Claude CLI‘ga ish topshirish (`lib/mac-claude.js` — `claude_code_check/task/ask`), ekran kerak bo‘lgan ish to‘xtaganda bajariladi, internet uzilsa ish yo‘qolmaydi. · **1.16.2** egasining sinovi bo‘yicha: ovoz chegarasi pasaytirildi va gate o‘zini sozlaydi (`sens`), modelga ketadigan yozuv kuchaytiriladi (`boostPcm16`/`AutoGain`, Live VAD `prefixPadding 300` + sezgirlik HIGH), mikrofon sinovi hukm aytadi, brauzersiz internet qidiruvi (`lib/websearch.js` — ob-havo/YouTube endi Chrome‘siz), “rejimini yok” tanaladi (“qorong‘i rejim” esa yoqmaydi), navbat pauzasi qotib qolmaydi, begona yozuvli to‘qima transkript tashlanadi, joy nomlari STT_FIXES‘da.

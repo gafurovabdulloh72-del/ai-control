@@ -351,7 +351,15 @@ body:has(#captions.hidden) #orbWrap { justify-content: center; }
   margin: var(--s1) auto 0; max-width: 520px; padding: 6px 12px;
   border: 1px solid var(--line); border-radius: 999px;
   font-size: var(--t-sm); color: var(--faint); text-align: center;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
 }
+/* Navbatni bitta bosishda tozalash: sinovda 9 ta ish yig'ilib qoldi va ularni
+   to'xtatishning ko'rinadigan yo'li yo'q edi (1.16.1). */
+.navbat-clear {
+  background: none; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--faint); font-size: var(--t-xs, 11px); padding: 2px 10px; cursor: pointer;
+}
+.navbat-clear:hover { color: var(--text); border-color: var(--hud); }
 body.in-session #status { color: var(--text); font-size: var(--t-lg); margin-top: var(--s4); }
 
 /* Suhbat boshlangach — so'z muhimroq, yadro orqaga chekinadi. */

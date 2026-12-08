@@ -19,6 +19,7 @@ from pathlib import Path
 BUILTIN = {
     'fs', 'path', 'os', 'child_process', 'crypto', 'http', 'https', 'url', 'util',
     'events', 'stream', 'zlib', 'net', 'tls', 'buffer', 'assert', 'readline', 'worker_threads',
+    'querystring', 'string_decoder', 'timers', 'dns', 'tty', 'perf_hooks',
     'electron',
 }
 # Where @electron/asar lives: the project's own node_modules first (npm i -D @electron/asar),

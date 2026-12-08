@@ -304,9 +304,11 @@ t('mashina rejimi eng qattiq chegara', () => {
   assert.ok(car.minLoud > office.minLoud, 'mashina ofisdan qattiq bo‘lishi kerak');
   assert.ok(office.minLoud > quiet.minLoud, 'ofis jim xonadan qattiq bo‘lishi kerak');
   assert.ok(car.noiseMult > office.noiseMult, 'shovqin ko‘paytirgichi oshmagan');
-  // app.js dagi `strict` darajasidan ham qattiq (0.030) — mashinada radio ovozi
-  // ham "odam ovozi" bo‘lib keladi va uni faqat balandlik ajratadi.
-  assert.ok(car.minLoud > 0.030, 'strict darajasidan qattiq emas');
+  // app.js dagi `strict` darajasida (0.022) — 1.16.2 da ikkisi ham pasaytirildi:
+  // 0.045 radio uchun hisoblangan edi, lekin egasining o‘z ovozini ham to‘sib qo‘ydi
+  // ("baqirishga to‘g‘ri kelyapti"). Radioni endi noiseMult (4×) ajratadi.
+  assert.ok(car.minLoud >= 0.022 && car.minLoud <= 0.030, 'app.js strict darajasida bo‘lishi kerak');
+  assert.ok(car.onsetFrames > office.onsetFrames, 'mashinada ochilish kechroq bo‘lishi kerak');
 });
 
 t('mashinada AGC o‘chiq', () => {

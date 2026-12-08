@@ -79,6 +79,32 @@ async function runTool(name, args, s = store.getSettings()) {
       onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
       // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
       sayProgress: (text) => sendToRenderer('hamdard:progress', { text, speak: true }),
+      // Qo'lsiz rejim va navbat — model ham boshqara oladi (Live rejimida lokal regex yo'q).
+      handsFree: (on) => {
+        store.setSettings({ carMode: !!on });
+        const st = on ? carStart(store.getSettings()) : carStop();
+        return { on: carOn(), mode: st, say: on ? 'Qo‘lsiz rejim yoqildi.' : 'Qo‘lsiz rejim o‘chdi.' };
+      },
+      queueStatus: () => {
+        const st = navbat.status();
+        return { pending: st.pending, running: st.running, paused: st.paused,
+          pauseReason: st.pauseReason, handsFree: st.handsFree, say: navbat.summarize({ maxItems: 3 }) };
+      },
+      queueCancel: (which) => {
+        let r;
+        if (which === 'all') { for (const c of activeCancels) c.stop = true; r = navbat.cancelAll(); }
+        else if (which === 'current') {
+          const cur = navbat.current();
+          if (!cur) r = { cancelled: 0 };
+          else { for (const c of activeCancels) c.stop = true; r = navbat.cancel(cur.id); r = { cancelled: r.ok ? 1 : 0 }; }
+        } else {
+          const last = navbat.items().filter(t => t.state === 'pending').pop();
+          r = last ? { cancelled: navbat.cancel(last.id).ok ? 1 : 0 } : { cancelled: 0 };
+        }
+        navbatSave(); navbatPush();
+        const n = r.cancelled || 0;
+        return { cancelled: n, say: n ? `${n} ta ish bekor qilindi.` : 'Bekor qilinadigan ish yo‘q edi.' };
+      },
       // Uzun chiqish (Claude CLI jurnali) faqat jurnalga — modelga BERILMAYDI.
       logRaw: (tag, text) => log.info(tag, String(text).slice(0, 4000)),
       // “Men X deganda Y ni nazarda tutaman” — shaxsiy lug‘atga yoziladi.
@@ -396,6 +422,15 @@ function jarvisPromptBlock(s) {
       '- “Yordam ber”, “qaysi tugmani bosay”, “inbox-ga kirishga yordam ber” kabi gaplarni AYTMA — ' +
         'bu ishni sen qilasan. Bir necha yo‘lni sinab ham bo‘lmasa, shundagina nima ishlamaganini ' +
         'ANIQ ayt: qaysi vosita, qanday xato. “Ko‘ra olmayapman” deb qo‘ya qolma.',
+      '',
+      'QO‘LSIZ REJIM VA NAVBAT:',
+      '- “Mashina rejimini yoq”, “rejimini yoq”, “haydayapman”, “qo‘lim band”, “ekranga qaray '
+        + 'olmayman” — bu hands_free_mode({on:true}). QAYSI REJIM deb SO‘RAMA, qo‘lsiz rejim shu. '
+        + '“Keldim”, “to‘xtadim”, “qo‘lim bo‘sh” — hands_free_mode({on:false}). Qorong‘i/tungi '
+        + 'rejim bu EMAS (u set_appearance).',
+      '- “Nima qilyapsan?”, “navbatda nima bor?” — queue_status; javobdagi `say` ni aynan ayt.',
+      '- “Hammasini bekor qil”, “navbatni tozala” — queue_cancel({which:"all"}); bitta ish uchun '
+        + '“current” yoki “last”. Bekor qilingan ish bajarilmaydi — “bajardim” DEMA.',
       '',
       'CLAUDE CODE — kod ishini topshirish:',
       '- “Claude’imga kirib …”, “Claude’ga aytib …”, “Claude’dan so‘ra …” degan buyruq kelsa, '
@@ -1130,6 +1165,10 @@ function classifyTask(said) {
 }
 
 function navbatAdd(said, extra = {}) {
+  // Egasi YANGI buyruq berdi — demak davom etishni xohlaydi. Pauza o'z-o'zidan
+  // ochilmasdi: "to'xta" deganidan keyin yoki bitta tarmoq xatosidan keyin navbat
+  // ABADIY to'xtab qolardi va keyingi hamma buyruq jim yig'ilaverardi (1.16.1).
+  if (navbat.paused) { log.info('navbat', `pauza ochildi (${navbat.pauseReason || 'sabab yo‘q'}) — yangi buyruq keldi`); navbat.resume(); }
   const { history, ...rest } = extra;
   const r = navbat.add({ said, ...classifyTask(said), ...rest });
   if (r.added && history && history.length) navbatHistory.set(r.id, history);
@@ -1144,6 +1183,19 @@ function navbatAdd(said, extra = {}) {
 // klaviatura talashib matn boshqa oynaga yozilib ketardi.
 let pumping = false;
 const kutib = (ms) => new Promise(r => setTimeout(r, ms));
+// Tarmoq pauzasi faqat `online` hodisasi bilan ochilardi. Lekin qisqa uzilishda brauzer
+// `offline`/`online` bermaydi — navbat abadiy to'xtab qolardi. Endi o'zi qayta urinadi.
+let tarmoqTimer = null;
+function tarmoqQaytaUrin() {
+  if (tarmoqTimer) return;
+  tarmoqTimer = setTimeout(() => {
+    tarmoqTimer = null;
+    if (!navbat.paused || navbat.pauseReason !== 'internet yo‘q') return;
+    navbat.resume(); navbatSave(); navbatPush();
+    log.info('navbat', 'internet qaytganini tekshiryapman');
+    navbatPump();
+  }, 30000);
+}
 const TARMOQ_XATO = /(fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|internet|socket hang up|getaddrinfo)/i;
 
 async function navbatPump() {
@@ -1179,6 +1231,7 @@ async function navbatPump() {
         // urinishlarini sarflardi, keyin "bajarilmadi" degan yolg'on hisobot chiqardi.
         if (TARMOQ_XATO.test(err)) {
           navbat.pause('internet yo‘q');
+          tarmoqQaytaUrin();                      // 30 soniyadan keyin o'zi sinab ko'radi
           if (carOn()) car.networkLost(); else navbatSay('Internet yo‘q — navbatni to‘xtatib turdim.');
         } else if (r.willRetry) await kutib(2000);
       }
@@ -1241,6 +1294,14 @@ async function runControl(ctl, s) {
 
     case 'queue_list':
       return say(navbat.summarize({ maxItems: 3 }));
+
+    case 'cancel_all': {
+      // Hamma ishni tozalash: bajarilayotgani ham to'xtaydi.
+      for (const c of activeCancels) c.stop = true;
+      const r = navbat.cancelAll();
+      navbatSave(); navbatPush();
+      return say(r.cancelled ? `${r.cancelled} ta ishni bekor qildim, navbat bo‘sh.` : 'Navbat allaqachon bo‘sh edi.');
+    }
 
     case 'cancel_task': {
       const target = ctl.arg === 'last'

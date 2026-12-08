@@ -124,7 +124,7 @@ console.log('\nGate: a sentence in a quiet room');
   const start = ev.find(e => e.started), end = ev.find(e => e.ended);
   check('starts within 250 ms of the first word', start && start.t >= 2000 && start.t <= 2250, 'start=' + (start && start.t));
   check('a 300 ms breath does not end the turn', ev.filter(e => e.t > 2300 && e.t < 4600).every(e => e.speaking), ev.map(e => +e.speaking).join(''));
-  check('ends about 700 ms into the silence after the sentence', end && end.t >= 5200 && end.t <= 5450, 'end=' + (end && end.t));
+  check('ends about 800 ms into the silence after the sentence', end && end.t >= 5300 && end.t <= 5550, 'end=' + (end && end.t));
   check('exactly one start and one end', ev.filter(e => e.started).length === 1 && ev.filter(e => e.ended).length === 1);
   check('nothing in the trailing silence is speaking', ev.filter(e => e.t > end.t).every(e => !e.speaking));
 }
@@ -189,7 +189,7 @@ console.log('\nGate: synthetic frames');
 {
   // O'rta balandlikdagi ovoz-shaklli kadr (yondagi odam): voiceShaped + zcrOk, lekin unchalik baland emas.
   const far = { rms: 0.02, band: 0.6, zcr: 1500 };
-  const normal = new SpeechGate();                                   // minLoud 0.012 — 0.02 o'tadi
+  const normal = new SpeechGate();                                   // minLoud 0.008 — 0.02 o'tadi
   const strict = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5 }); // minLoud 0.030 — 0.02 o'tmaydi
   check('normal rejim o‘rtacha ovozni eshitadi', normal.looksVoiced(far) === true);
   check('qattiq rejim o‘rtacha (yon) ovozni rad etadi', strict.looksVoiced(far) === false);
@@ -200,8 +200,9 @@ console.log('\nGate: synthetic frames');
 
 // ---------- yumshoq yo'l: JIM xonada past ovoz ham eshitiladi ----------
 {
-  // Past, lekin shakli aniq ovoz: minLoud*noiseMult (0.018) ga yetmaydi, soft chegaradan (0.012) o'tadi.
-  const soft = { rms: 0.015, band: 0.6, zcr: 1500 };
+  // Past, lekin shakli aniq ovoz: hard chegaradan (0.012) o'tmaydi, soft chegaradan (0.009) o'tadi.
+  // (1.16.2 — chegaralar pasaytirilgani uchun namuna ham pastroq olindi.)
+  const soft = { rms: 0.010, band: 0.6, zcr: 1500 };
   let g = new SpeechGate();
   check("past ovoz bitta kadrda 'hard' emas", !g.looksVoiced(soft));
   check("...lekin jim xonada 'soft' hisoblanadi", g.softVoiced(soft) === true);
@@ -211,7 +212,7 @@ console.log('\nGate: synthetic frames');
   check('...4-kadrda ochiladi', ev[3].started === true && g.speaking, ev.map(e => +e.speaking).join(''));
 
   // strict (allowSoft: false) — yumshoq yo'l butunlay o'chiq
-  g = new SpeechGate({ minLoud: 0.030, noiseMult: 4.5, allowSoft: false });
+  g = new SpeechGate({ minLoud: 0.022, noiseMult: 3.6, allowSoft: false });
   for (let i = 0; i < 10; i++) g.push(soft);
   check('qattiq rejimda yumshoq yo‘l yo‘q', !g.speaking);
 
@@ -235,6 +236,87 @@ console.log('\nGate: synthetic frames');
   g.push({ rms: 0.1, band: 0.7, zcr: 1500 });
   g.push({ rms: 0.1, band: 0.7, zcr: 1500 });
   check('baland ovoz hamon 2 kadrda ochadi', g.speaking);
+}
+
+// ---------- 1.16.2 — egasi baqirmasligi uchun ----------
+// Muammo (egasining so'zi): "ovozni yaxshi eshitmayapti men baqirishga to'g'ri kelyapti".
+// Uch tomondan yechildi: chegara pasaytirildi, gate o'zini sozlaydi, modelga ketadigan
+// yozuv kuchaytiriladi.
+console.log('\n1.16.2: past/uzoq ovoz');
+{
+  const g = new SpeechGate();
+  // Uzoqdagi mikrofon: band nisbati pasayadi (0.40), balandligi 0.02 — avval 0.45 sharti
+  // uni butunlay rad etardi.
+  const far = { rms: 0.02, band: 0.40, zcr: 1500 };
+  check('uzoqdagi (band 0.40) ovoz endi eshitiladi', g.looksVoiced(far) === true);
+  const old = new SpeechGate({ minLoud: 0.012, noiseMult: 3, bandMin: 0.45 });
+  check('...avvalgi sozlamada esa eshitilmasdi', old.looksVoiced(far) === false);
+  check('chegara avvalgisidan past', new SpeechGate().thresh() < 0.012 + 1e-9 && new SpeechGate().thresh() <= 0.0121,
+    'thresh=' + new SpeechGate().thresh().toFixed(4));
+
+  // zcr chegarasi kengaydi: chuqur (bosh) ovoz 250 Hz atrofida ham o'tadi
+  check('juda past zcr (250) endi rad etilmaydi', g.voiceShaped({ band: 0.5, zcr: 250 }) === true);
+  check('shitirlash (zcr 9000) baribir rad etiladi', g.voiceShaped({ band: 0.5, zcr: 9000 }) === false);
+}
+
+console.log('\n1.16.2: gate o‘zini sozlaydi');
+{
+  // Shakli ovoz, lekin chegaradan sal past kadrlar ketma-ket — gate sezgirligini oshiradi.
+  const seen = [];
+  const g = new SpeechGate({ onSens: (r) => seen.push(r) });
+  const before = g.thresh();
+  for (let i = 0; i < 9; i++) g.push({ rms: 0.009, band: 0.5, zcr: 1200 });
+  check('past ovoz ketma-ket kelsa sezgirlik oshadi', g.sens < 1 && seen.length === 1, 'sens=' + g.sens);
+  check('...chegara ham pasaydi', g.thresh() <= before, `${before.toFixed(4)} → ${g.thresh().toFixed(4)}`);
+  check('...sabab aytiladi', seen[0] && typeof seen[0].why === 'string' && seen[0].why.length > 0);
+
+  // Tasodifiy bitta-yarim past kadr hech narsani o'zgartirmasin.
+  const h = new SpeechGate();
+  for (let i = 0; i < 60; i++) h.push(i % 10 === 0 ? { rms: 0.009, band: 0.5, zcr: 1200 } : { rms: 0.001, band: 0.2, zcr: 9000 });
+  check('siyrak past kadrlar sezgirlikni o‘zgartirmaydi', h.sens === 1);
+
+  // Qattiq rejimda o'z-o'zini sozlash o'chiq (egasi ataylab qattiq qo'ygan).
+  const st = new SpeechGate({ minLoud: 0.022, noiseMult: 3.6, autoSens: false });
+  for (let i = 0; i < 20; i++) st.push({ rms: 0.02, band: 0.5, zcr: 1200 });
+  check('qattiq rejimda o‘z-o‘zini sozlash yo‘q', st.sens === 1);
+
+  // Teskari yo'l: qisqa shovqin bo'laklari ketma-ket kelsa sezgirlik qaytib tushadi.
+  const n = new SpeechGate();
+  n.sens = 0.5;
+  for (let k = 0; k < 3; k++) {
+    n.push({ rms: 0.1, band: 0.7, zcr: 1500 }); n.push({ rms: 0.1, band: 0.7, zcr: 1500 });  // ochildi
+    for (let i = 0; i < 9; i++) n.push({ rms: 0.001, band: 0.2, zcr: 9000 });                 // yopildi (qisqa bo'lak)
+  }
+  check('qisqa shovqin bo‘laklari sezgirlikni qaytaradi', n.sens > 0.5, 'sens=' + n.sens.toFixed(2));
+  check('...lekin 1 dan oshmaydi', n.sens <= 1);
+}
+
+console.log('\n1.16.2: modelga ketadigan yozuv kuchaytiriladi');
+{
+  const { boostPcm16, gainFor, AutoGain, FOREIGN_SCRIPT } = require('../renderer/engines.js');
+  const tone = (n, amp) => { const a = new Int16Array(n); for (let i = 0; i < n; i++) a[i] = Math.round(Math.sin(i / 8) * amp * 32767); return a.buffer; };
+  const quiet = [tone(1600, 0.01), tone(1600, 0.012)];
+  const r = boostPcm16(quiet);
+  check('past yozuv kuchaytiriladi', r.gain > 3, 'gain=' + r.gain.toFixed(1));
+  check('...balandligi nishonga yaqinlashadi', r.rms > 0.05, 'rms=' + r.rms.toFixed(3));
+  const peak = Math.max(...new Int16Array(r.chunks[0])) / 32768;
+  check('...cho‘qqi 0.96 dan oshmaydi (buzilmaydi)', peak <= 0.96, 'peak=' + peak.toFixed(2));
+  check('...uzunligi o‘zgarmaydi', r.chunks.length === 2 && r.chunks[0].byteLength === quiet[0].byteLength);
+
+  const loud = [tone(1600, 0.5)];
+  check('baland yozuv o‘zgarmaydi', boostPcm16(loud).gain === 1);
+  check('jim yozuv ham o‘zgarmaydi (shovqin kuchaymasin)', gainFor({ peak: 0, rms: 0 }) === 1);
+
+  const ag = new AutoGain();
+  let last;
+  for (let i = 0; i < 10; i++) last = ag.frame(tone(1600, 0.01));
+  check('Live oqimida ham kuchaytiradi', ag.g > 3, 'g=' + ag.g.toFixed(1));
+  check('...kadr buzilmaydi (0x7fff ga urilmaydi)', Math.max(...new Int16Array(last)) < 32767);
+  ag.reset();
+  check('jimlikda koeffitsiyent nolga qaytadi', ag.g === 1);
+
+  check('to‘qima (yapon) transkripsiya tanib olinadi', FOREIGN_SCRIPT.test('わかん なかっ た 。') === true);
+  check('o‘zbekcha gap tanib olinmaydi (xato pozitiv yo‘q)', FOREIGN_SCRIPT.test('Toshkentda ob-havo qanaqa?') === false);
 }
 
 console.log(`\n${pass} ok, ${fail} fail`);

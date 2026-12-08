@@ -191,28 +191,40 @@
 
   // Mikrofon sezgirligi: yon-atrofdagi (uzoq) ovozni rad etish uchun balandlik chegarasi.
   // “qattiq” — shovqinli joy: faqat yaqin, baland ovoz; auto-gain ham o‘chiriladi (uzoq ovozni kuchaytirmasin).
+  // v1.16.2 — egasi "baqirishga to'g'ri kelyapti" dedi: chegaralar pasaytirildi.
+  // Shovqinli joyda "qattiq" rejim avvalgidek qoldi (faqat yaqin, baland ovoz).
   const MIC_SENS = {
-    sensitive: { minLoud: 0.007, noiseMult: 2, agc: true, soft: true },
-    normal: { minLoud: 0.012, noiseMult: 3, agc: true, soft: true },
-    strict: { minLoud: 0.030, noiseMult: 4.5, agc: false, soft: false },
+    // eng sezgir: shovqin bo'g'uvchi (noiseSuppression) ham o'chadi — u past, uzoq ovozni yeb qo'yadi
+    sensitive: { minLoud: 0.004, noiseMult: 1.9, agc: true, soft: true, ns: false },
+    normal: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true },
+    strict: { minLoud: 0.022, noiseMult: 3.6, agc: false, soft: false, autoSens: false },
     // v1.16 — mashina: dvigatel va yo'l shovqini doimiy, lekin egasi mikrofondan uzoq
-    // (telefon ushlagichda). Chegara 'strict' dan past, lekin shovqin ko'paytirgichi
-    // baland: shovqin o'rtacha balandligi oshganda chegara ham o'zi ko'tariladi.
-    // `soft: false` — yumshoq yo'l jim xona uchun; mashinada shovqin doimiy, past
-    // ovozni qabul qilsa radio va yo'ldagi gap buyruq bo'lib ketardi (1.15.6 qoidasi).
-    // DIQQAT: bu qiymatlar hisoblangan, HAQIQIY mashinada o'lchanmagan (lib/handsfree.js
-    // micPreset bilan bir xil) — egasi sinab, kerak bo'lsa aytadi.
-    car: { minLoud: 0.018, noiseMult: 4, agc: true, soft: false },
+    // (telefon ushlagichda). `soft: false` — yumshoq yo'l jim xona uchun; mashinada
+    // shovqin doimiy, past ovozni qabul qilsa radio gapi buyruq bo'lib ketardi.
+    // Qiymatlar lib/handsfree.js dagi micPreset('car') bilan AYNAN BIR XIL (1.16.2 da
+    // ikkisi ham pasaytirildi: egasi baqirmasin). HAQIQIY mashinada hamon o'lchanmagan.
+    car: { minLoud: 0.022, noiseMult: 4, agc: false, soft: false, onsetFrames: 3, hangMs: 900, floor: 0.012 },
   };
 
   class Mic {
-    constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; this.onLost = null; }
+    constructor() { this.ctx = null; this.stream = null; this.node = null; this.onChunk = null; this.chunks = 0; this.gate = null; this.onLost = null; this.onSens = null; }
     async start(onChunk, deviceId, rate = 16000, sensitivity = 'normal') {
       this.onChunk = onChunk;
       this.rate = rate;
       const sens = MIC_SENS[sensitivity] || MIC_SENS.normal;
-      this.gate = new SpeechGate({ minLoud: sens.minLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false });
-      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: sens.agc, sampleRate: rate };
+      this.gate = new SpeechGate({
+        minLoud: sens.minLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false,
+        autoSens: sens.autoSens !== false,
+        // Mashina rejimida ochilish 3 kadr, jimlik 900 ms, tag 0.012 — lib/handsfree.js
+        // dagi micPreset('car') bilan bir xil bo'lishi uchun shu yerdan beriladi.
+        ...(sens.onsetFrames ? { onsetFrames: sens.onsetFrames } : {}),
+        ...(sens.hangMs ? { hangMs: sens.hangMs } : {}),
+        ...(sens.floor ? { floor: sens.floor } : {}),
+        // Gate o'zini sezgirroq qilganda bir marta aytib qo'yadi: egasi nega o'zgardi deb
+        // o'ylamasin, va kerak bo'lsa "qattiq" rejimga qaytishni bilsin.
+        onSens: (r) => { if (this.onSens) try { this.onSens(r); } catch (_) {} },
+      });
+      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: sens.ns !== false, autoGainControl: sens.agc, sampleRate: rate };
       if (deviceId) audio.deviceId = { exact: deviceId };
       try { this.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
       catch (e) {
@@ -378,6 +390,7 @@
   // Context handed to the engines
   const engineCtx = {
     player, api,
+    log: (lvl, msg) => logR(lvl, msg),
     settings: () => settings,
     pushTranscript: (role, text) => transcript.push({ role, text }),
     caption: captionLine, captionSys, setStatus, setOrb, toast,
@@ -457,6 +470,16 @@
   // Mikrofon ish paytida uzildi (quloqchin sug‘urildi va h.k.). Jim qotmaymiz: xabar berib,
   // standart mikrofonga o‘tishga urinamiz; u ham bo‘lmasa — qayta boshlashni so‘raymiz.
   let micRecovering = false;
+  // Gate o'zini sezgirroq (yoki qattiqroq) qilganda. Birinchi marta egasiga aytib qo'yamiz:
+  // "nega o'zgardi" degan savol tug'ilmasin va kerak bo'lsa sozlamadan qaytarsin.
+  let sensNoted = false;
+  function handleMicSens(r) {
+    logR('info', `mikrofon sezgirligi o‘zi o‘zgardi: ×${r.sens.toFixed(2)} — ${r.why}`);
+    if (sensNoted) return;
+    sensNoted = true;
+    if (r.sens < 1) toast('Ovozingiz past keldi — mikrofon sezgirligi o‘zi oshirildi', 'ok');
+  }
+
   async function handleMicLost() {
     if (!session || micRecovering) return;
     micRecovering = true;
@@ -469,7 +492,7 @@
       await new Promise(r => setTimeout(r, 300));
       if (!session) return;
       await mic.start(micHandler, '', 16000, micSens());   // bo‘sh = standart qurilma
-      mic.onLost = handleMicLost;
+      mic.onLost = handleMicLost; mic.onSens = handleMicSens;
       if (!micMuted) { setOrb('listening'); session.idleStatus(); }
       updateMicInfo();
     } catch (e) {
@@ -612,7 +635,7 @@
           tools: await liveTools(),
         }, engineCtx);
         await mic.start(micHandler, settings.micDeviceId, 16000, micSens());
-        mic.onLost = handleMicLost;
+        mic.onLost = handleMicLost; mic.onSens = handleMicSens;
         updateMicInfo();
         player.ensure();
         session.connect();
@@ -625,7 +648,7 @@
         }) : null;
         const textOnly = isTextOnly(settings.engine);
         session = new BackupSession({ autoEnd: !!settings.autoEndOnFarewell, brain: claudeBrain }, engineCtx);
-        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; updateMicInfo(); }
+        if (!textOnly) { await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; mic.onSens = handleMicSens; updateMicInfo(); }
         player.ensure();
         if (textOnly) {
           typingOn = true;
@@ -1359,13 +1382,41 @@
 
   // mic test: level metering plus the gate's verdict, so he can see what counts as his voice
   let micTest = null;
+  // 1.16.2 — sinovdan keyin HUKM: ovoz balandligi yetarlimi, yetmasa nima qilish kerak.
+  // Egasi "baqirishga to'g'ri kelyapti" dedi — sabab ko'pincha mikrofon uzoq yoki macOS
+  // kirish darajasi past; buni o'lchab aytish kerak, taxmin qilmaslik.
+  function micVerdict(peak, voiced, label) {
+    const note = $('#devNote');
+    if (!note) return;
+    const pct = Math.round(peak * 100);
+    const dev = label || 'mikrofon';
+    if (peak < 0.005) {
+      note.textContent = `“${dev}” dan ovoz deyarli kelmadi (${pct}%). macOS → Sozlamalar → Ovoz → Kirish bo‘limida kirish darajasini ko‘taring yoki boshqa mikrofon tanlang.`;
+      return;
+    }
+    const gain = Math.min(10, 0.13 / Math.max(peak * 0.3, 0.001));
+    let t = `Eng baland ovozingiz: ${pct}%. `;
+    if (peak >= 0.08) t += 'Balandlik yaxshi — baqirish shart emas.';
+    else t += `Ovoz past keldi — mikrofon uzoqda yoki kirish darajasi past. Modelga yuborishda ovoz ~${gain.toFixed(1)}× kuchaytiriladi.`;
+    if (voiced === 0) t += ' Diqqat: ovozingiz “gap” deb tanilmadi.';
+    // Past bo'lsa sezgirlikni o'zi eng sezgir holatga qo'yadi va saqlaydi.
+    const sel = $('#sMicSens');
+    if (peak < 0.05 && sel && sel.value !== 'sensitive') {
+      sel.value = 'sensitive';
+      try { $('#sSave').click(); t += ' Sezgirlikni “sezgir” ga o‘tkazdim va saqladim.'; } catch (_) {}
+    }
+    note.textContent = t;
+  }
   $('#micTest').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (micTest) { micTest.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash'; $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice'); return; }
     if (session) { toast('Avval suhbatni yakunlang'); return; }
     const m = new Mic();
+    let peakRms = 0, voicedFrames = 0;
     try {
       await m.start(({ rms, speaking }) => {
+        if (rms > peakRms) peakRms = rms;
+        if (speaking) voicedFrames++;
         $('#micLevel').style.width = `${Math.min(100, rms * 400)}%`;
         $('#micLevel').classList.toggle('voice', !!speaking);
       }, $('#sMic').value || '');
@@ -1379,7 +1430,12 @@
         if (micTest !== m) return;
         if (!m.heard()) $('#devNote').textContent = `“${got.label || 'mikrofon'}” ochildi, lekin ovoz kelmayapti. Quloqchin simidagi o‘chirish tugmasini va macOS → Ovoz → Kirish bo‘limini tekshiring.`;
       }, 2000);
-      setTimeout(() => { if (micTest === m) { m.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash'; $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice'); } }, 10000);
+      setTimeout(() => {
+        if (micTest !== m) return;
+        m.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash';
+        $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice');
+        micVerdict(peakRms, voicedFrames, got.label);
+      }, 10000);
     } catch (err) { toast('Mikrofon ochilmadi: ' + err.message, 'err'); }
   });
   $('#outTest').addEventListener('click', async (e) => {
@@ -1789,7 +1845,7 @@
     settings = await api.settings.get();
     toast(on ? 'Qo‘lsiz rejim yoqildi — javoblar qisqa va ovozda' : 'Qo‘lsiz rejim o‘chirildi', 'ok');
     if (session && !micMuted) {
-      try { mic.stop(); await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; updateMicInfo(); }
+      try { mic.stop(); await mic.start(micHandler, settings.micDeviceId, 16000, micSens()); mic.onLost = handleMicLost; mic.onSens = handleMicSens; updateMicInfo(); }
       catch (e) { logR('warn', 'mikrofonni qayta ochib bo‘lmadi: ' + e.message); }
     }
   });
@@ -1876,6 +1932,8 @@
     scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
     browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',
     run_web_js: 'sahifada skript bajaryapti', type_text: 'yozyapti', say_progress: 'xabar beryapti',
+    hands_free_mode: 'rejimni almashtiryapti', queue_status: 'navbatni ko‘ryapti',
+    queue_cancel: 'navbatni tozalayapti',
     claude_code_check: 'Claude Code tekshirilyapti', claude_code_task: 'Claude Code ishlayapti',
     claude_code_ask: 'Claude Code’dan so‘ralyapti',
   };
@@ -1918,14 +1976,22 @@
   // Navbat ko'rsatkichi: nechta ish kutyapti (ekranga qaraydigan holat uchun).
   api.on('hamdard:navbat', (st) => {
     const el = $('#navbatBar');
-    if (!el || !st) return;
+    const txt = $('#navbatText');
+    if (!el || !txt || !st) return;
     const n = (st.pending || 0) + (st.running || 0);
     el.classList.toggle('hidden', n === 0);
     if (n === 0) return;
     const cur = st.current ? (st.current.label || st.current.said) : '';
-    el.textContent = st.paused
+    txt.textContent = st.paused
       ? `Navbat to‘xtatilgan (${st.pauseReason || 'sabab yo‘q'}) — ${n} ta ish kutyapti`
       : `${cur ? cur + ' — ' : ''}${n} ta ish navbatda`;
+  });
+  // Navbatni bitta bosishda tozalash. Ovozda ham bor ("hammasini bekor qil"), lekin
+  // ekran oldida o‘tirganda tugma tezroq.
+  if ($('#navbatClear')) $('#navbatClear').addEventListener('click', async () => {
+    const r = await api.navbat.bekor(null);
+    $('#navbatBar').classList.add('hidden');
+    toast(r && r.cancelled ? `${r.cancelled} ta ish bekor qilindi` : 'Navbat bo‘sh edi', 'ok');
   });
 
   api.on('hamdard:confirm', ({ id, question }) => {
