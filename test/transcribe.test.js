@@ -105,6 +105,30 @@ const KEY = 'proxy|http://x|tok';
     assert.ok(!/tts|embedding|imagen/.test(r), r);
   });
 
+  // ---------- kirill → lotin va cleanTranscript ----------
+  await ok('cyrillicToLatin: o‘zbek kirillini lotinga o‘giradi', async () => {
+    assert.strictEqual(gem.cyrillicToLatin('салом дунё'), 'salom dunyo');
+    assert.strictEqual(gem.cyrillicToLatin('раҳмат'), 'rahmat');
+    assert.strictEqual(gem.cyrillicToLatin('ўзбек тили'), 'o‘zbek tili');
+    assert.strictEqual(gem.cyrillicToLatin('қил'), 'qil');
+    assert.strictEqual(gem.cyrillicToLatin('учун оғир'), 'uchun og‘ir');
+  });
+  await ok('cleanTranscript: kirill kelsa lotinga o‘giradi (tashlamaydi)', async () => {
+    const r = gem.cleanTranscript({ text: 'Телеграмни оч', lang: 'uz' }, 'm');
+    assert.strictEqual(r.text, 'Telegramni och');
+  });
+  await ok('cleanTranscript: sahna teglari ([Music]) olib tashlanadi', async () => {
+    assert.strictEqual(gem.cleanTranscript({ text: '[Music]', lang: 'uz' }, 'm').text, '');
+    assert.strictEqual(gem.cleanTranscript({ text: 'telegramni och [Music]', lang: 'uz' }, 'm').text, 'telegramni och');
+  });
+  await ok('cleanTranscript: CJK/arab yozuv — bo‘sh (to‘qima)', async () => {
+    assert.strictEqual(gem.cleanTranscript({ text: '안녕하세요', lang: 'uz' }, 'm').text, '');
+  });
+  await ok('cleanTranscript: uzun gap oxiridagi to‘qima “Thanks for watching” olib tashlanadi', async () => {
+    const r = gem.cleanTranscript({ text: 'menga yordam ber Thanks for watching.', lang: 'uz' }, 'm');
+    assert.strictEqual(r.text, 'menga yordam ber');
+  });
+
   global.fetch = realFetch;
   console.log(`transcribe: ${pass} o‘tdi, ${fail} yiqildi`);
   process.exit(fail ? 1 : 0);

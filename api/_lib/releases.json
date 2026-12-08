@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.14",
-    "url": "/downloads/AI-Suhbat-1.13.14.pkg",
-    "notes": "Ovoz mustahkamligi va Hey Suhbat"
+    "version": "1.13.15",
+    "url": "/downloads/AI-Suhbat-1.13.15.pkg",
+    "notes": "Transkripsiya aniqligi: kirill→lotin, to‘qima tozalash, STT tuzatish"
   },
   "win": null
 }

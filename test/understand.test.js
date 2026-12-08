@@ -46,6 +46,13 @@ t('fixText: dastur nomi + shaxsiy lug‘at (qo‘shimcha saqlanadi) ekranda to�
   assert.strictEqual(u.fixText('alisher keldi', { lexicon: [{ said: 'al', meant: 'Al' }] }), 'alisher keldi');
 });
 
+t('fixText: yangi dastur nomlari (chrome/excel/tiktok/viber) tuzatiladi', () => {
+  assert.ok(/chrome/.test(u.fixText('xromni och', {})), 'xrom → chrome');
+  assert.ok(/excel/.test(u.fixText('ekselni och', {})), 'eksel → excel');
+  assert.ok(/tiktok/.test(u.fixText('tik tok och', {})), 'tik tok → tiktok');
+  assert.ok(/viber/.test(u.fixText('vayberga yoz', {})), 'vayber → viber');
+});
+
 t('fastLocal: qisqa xavfsiz buyruq AI‘ga bormaydi, xavfli/murakkabi boradi', async () => {
   let ai = 0; const ask = async () => { ai++; return { goal: 'x', confidence: 0.9, kind: 'task' }; };
   const ctx = { apps: APPS, front: '', open: [] };
