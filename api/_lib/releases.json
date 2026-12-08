@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.13.24",
-    "url": "/downloads/AI-Suhbat-1.13.24.pkg",
-    "notes": "Mikrofon sezgirligi — shovqinli joyda yon ovozlarni rad etish"
+    "version": "1.13.25",
+    "url": "/downloads/AI-Suhbat-1.13.25.pkg",
+    "notes": "Kamchilik tugatish: internet toasti ikki marta chiqmaydi"
   },
   "win": null
 }

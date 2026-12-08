@@ -79,8 +79,6 @@
   const logR = (level, msg) => { try { api.log.write(level, msg); } catch (_) {} };
   window.addEventListener('error', (e) => logR('error', `${e.message} @${e.filename}:${e.lineno}`));
   window.addEventListener('unhandledrejection', (e) => logR('error', `unhandled: ${(e.reason && (e.reason.stack || e.reason.message)) || e.reason}`));
-  window.addEventListener('offline', () => { toast('Internet uzildi', 'err'); logR('warn', 'offline'); });
-  window.addEventListener('online', () => { toast('Internet qaytdi', 'ok'); });
 
   // ---------- UI helpers ----------
   let toastTimer = null;
@@ -627,13 +625,14 @@
 
   // Internet uzilsa/ulansa — aniq xabar (chalkash texnik xato o‘rniga).
   window.addEventListener('offline', () => {
-    toast('Internet uzildi', 'err');
+    toast('Internet uzildi', 'err'); logR('warn', 'offline');
     if (session) setStatus('Internet uzildi', 'Javob kelmasligi mumkin — ulanishni tekshiring');
     stopWakeListener();
   });
   window.addEventListener('online', () => {
+    toast('Internet qaytdi', 'ok'); logR('info', 'online');
     if (session && !micMuted) { setOrb('listening'); session.idleStatus(); }
-    if (!session) startWakeListener();
+    if (!session && settings && settings.wakeWord) startWakeListener();   // faqat wake yoqilgan bo'lsa
   });
 
   document.querySelectorAll('.card-title.foldable').forEach(h => {
