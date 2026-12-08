@@ -102,8 +102,14 @@
     document.body.classList.add('st-' + state);
     const tag = $('#hudState');
     if (tag) tag.textContent = ORB_LABEL[state] || state.toUpperCase();
+    if (global_JarvisCore()) global_JarvisCore().setState(state);
   }
   // Audio chunks arrive ~10x a second; paint on the screen's schedule, not the audio thread's.
+  // Zarrachali shar (renderer/core.js). Alohida fayl bo'lgani uchun — yo'q bo'lsa ham
+  // ilova ishlayveradi, shunchaki shar chizilmaydi.
+  function global_JarvisCore() { return window.JarvisCore || null; }
+  try { if (window.JarvisCore) window.JarvisCore.mount(document.getElementById('coreCanvas')); } catch (_) {}
+
   let pulseRms = 0, pulseQueued = false;
   function orbPulse(rms) {
     pulseRms = rms;
@@ -113,8 +119,9 @@
       pulseQueued = false;
       const orb = $('#orb'); if (!orb) return;
       const core = orb.querySelector('.core'); if (!core) return;
-      core.style.transform = (orbState === 'listening' || orbState === 'recording')
-        ? `scale(${1 + Math.min(0.35, pulseRms * 4)})` : '';
+      const live = orbState === 'listening' || orbState === 'recording';
+      if (global_JarvisCore()) global_JarvisCore().pulse(live ? pulseRms : 0);
+      core.style.transform = live ? `scale(${1 + Math.min(0.18, pulseRms * 2)})` : '';
     });
   }
 
@@ -1233,7 +1240,9 @@
     out.textContent = 'Ovoz serverlari tekshirilmoqda…';
     const r = await api.tts.diagnose();
     if (!r.ok) { out.textContent = 'Xato: ' + r.error; return; }
-    out.innerHTML = r.rows.map(x => x.ok ? `✅ ${x.endpoint} — ${x.ms} ms` : `⛔️ ${x.endpoint} — ${x.error}`).join('<br>')
+    out.innerHTML = r.rows.map(x => x.ok
+      ? `<i class="m-ok">OK</i> ${x.endpoint} — ${x.ms} ms`
+      : `<i class="m-no">XATO</i> ${x.endpoint} — ${x.error}`).join('<br>')
       + (r.rows.some(x => x.ok) ? '' : '<br><b>Hech biri ishlamadi</b> — Mac ovozi ishlatiladi.');
   });
   $('#sOpenData').addEventListener('click', () => api.app.openUserData());
@@ -1503,7 +1512,13 @@
   } catch (_) {}
 
   // ---------- Jarvis: knowing this Mac and acting on it ----------
-  const PERM_MARK = { true: '✅', false: '⛔️' };
+  // Holat belgisi emoji emas, chizilgan: har Mac'da bir xil ko'rinadi, HUD tiliga mos
+  // va o'lchami/rangi bizda. Emoji bu yerda "o'yinchoq" taassurot qoldirardi.
+  const PERM_ICON = {
+    ok:  '<svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.2"/></svg>',
+    no:  '<svg viewBox="0 0 16 16"><path d="M4.6 4.6l6.8 6.8M11.4 4.6l-6.8 6.8"/></svg>',
+    unk: '<svg viewBox="0 0 16 16"><path d="M4.2 8h7.6"/></svg>',
+  };
 
   async function renderJarvis() {
     const st = await api.jarvis.status();
@@ -1535,11 +1550,11 @@
     const p = await api.jarvis.permissions({ force });
     if (p.platform !== 'darwin') { $('#jPerms').innerHTML = `<div class="help">${p.note || ''}</div>`; return; }
     $('#jPerms').innerHTML = p.items.map(it => {
-      const mark = it.granted === true ? PERM_MARK.true : it.granted === false ? PERM_MARK.false : '⚠️';
-      const state = it.granted === true ? 'Berilgan' : it.granted === false ? 'Berilmagan' : 'Aniqlanmadi';
-      return `<div class="perm-row">
-        <span class="perm-mark">${mark}</span>
-        <span class="perm-main"><b>${it.title}</b><br><span class="help">${it.why} — ${state}. ${it.detail || ''}</span></span>
+      const k = it.granted === true ? 'ok' : it.granted === false ? 'no' : 'unk';
+      const state = k === 'ok' ? 'Berilgan' : k === 'no' ? 'Berilmagan' : 'Aniqlanmadi';
+      return `<div class="perm-row ${k}">
+        <span class="perm-mark">${PERM_ICON[k]}</span>
+        <span class="perm-main"><b>${it.title}</b><span class="help">${it.why} — ${state}. ${it.detail || ''}</span></span>
         ${it.id === 'screen' && it.granted !== true ? '<button class="small" data-ask="screen">Ruxsat so‘rash</button>' : ''}
         <button class="small" data-pane="${it.id}">Ochish</button>
       </div>`;
@@ -1647,8 +1662,9 @@
     const out = $('#jTest');
     out.textContent = 'Sinalmoqda…';
     const r = await api.jarvis.selfTest();
-    out.innerHTML = r.steps.map(s2 => `${s2.ok ? '✅' : '⛔️'} ${s2.name}${s2.detail ? ' — ' + s2.detail : ''}`).join('<br>')
-      + (r.ok ? '<br><b>Hammasi joyida.</b>' : '<br><b>⛔️ belgilangan qadam muammo.</b>');
+    out.innerHTML = r.steps.map(s2 =>
+      `<i class="${s2.ok ? 'm-ok' : 'm-no'}">${s2.ok ? 'OK' : 'XATO'}</i> ${s2.name}${s2.detail ? ' — ' + s2.detail : ''}`).join('<br>')
+      + (r.ok ? '<br><b>Hammasi joyida.</b>' : '<br><b>XATO belgilangan qadamda muammo bor.</b>');
   });
   $('#jRecheck').addEventListener('click', () => renderPerms({ force: true }));
   $('#jRelaunch').addEventListener('click', () => api.jarvis.relaunch());
