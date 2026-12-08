@@ -9,14 +9,15 @@ const path = require('path');
 
 let pass = 0, fail = 0;
 const pending = [];
-const ta = (n, f) => pending.push(async () => {
+const ta = (n, f) => pending.push
+(async () => {
   try { await f(); console.log('  ok   ' + n); pass++; }
   catch (e) { console.log('  FAIL ' + n + '\n       ' + e.message); fail++; }
 });
 const t = (n, f) => { try { f(); console.log('  ok   ' + n); pass++; }
   catch (e) { console.log('  FAIL ' + n + '\n       ' + e.message); fail++; } };
 
-const { BackupSession } = require('../renderer/engines.js');
+const { BackupSession, isStopPhrase } = require('../renderer/engines.js');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const delay = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -161,6 +162,87 @@ t('BackupSession barge-in da speakGen ni oshiradi', () => {
   assert.ok(/this\.speakGen\+\+; this\.c\.player\.stop\(\)/.test(cls), 'barge-in speakGen ni oshirmaydi');
   assert.ok(/const gen = this\.speakGen/.test(cls), 'speak() avlod raqamini olmaydi');
   assert.ok((cls.match(/gen !== this\.speakGen/g) || []).length >= 2, 'speak() har awaitdan keyin tekshirmaydi');
+});
+
+console.log("\nnavbat — band paytdagi gap yo'qolmaydi");
+
+t("isStopPhrase: to'xta/stop qisqa gapda tanaladi, boshqasi yo'q", () => {
+  const assert2 = require('assert');
+  assert2.ok(isStopPhrase("to'xta"));
+  assert2.ok(isStopPhrase('To\u2018xtat!'));
+  assert2.ok(isStopPhrase('stop'));
+  assert2.ok(isStopPhrase('yetar'));
+  assert2.ok(!isStopPhrase('telegramni och'));
+  assert2.ok(!isStopPhrase("to'xtamasdan davom et"));
+  assert2.ok(!isStopPhrase("endi ishni tugatgach albatta menga xabar ber to'xta demagunimcha"));
+});
+
+ta('band paytda aytilgan gap navbatga olinadi va ish tugagach bajariladi', async () => {
+  const player = makePlayer();
+  const ctx = makeCtx(player);
+  ctx.api.stt = { quick: async () => ({ ok: true, text: 'telegramni och' }) };
+  const calls = [];
+  let release;
+  const brain = (w, h, txt) => { calls.push({ wav: !!w, txt }); return new Promise(r => { release = () => r({ ok: true, reply: '' }); }); };
+  const s = new BackupSession({ brain }, ctx);
+  const p1 = s.sendTypedText('birinchi ish');
+  await delay(10);
+  assert.ok(s.busy, 'birinchi ish busy qilishi kerak');
+  // Band paytda gapiradi: 500 ms ovoz, keyin jimlik.
+  for (let i = 0; i < 5; i++) s.onChunk({ pcm: new Float32Array(1600), speaking: true, started: i === 0 });
+  assert.ok(s.recording, 'band paytda ham yozib olishi kerak (ilgari tashlab yuborardi)');
+  s.onChunk({ pcm: new Float32Array(1600), speaking: false, ended: true });
+  await delay(30);
+  assert.strictEqual(s.q.length, 1, 'gap navbatga tushmadi');
+  assert.strictEqual(s.q[0].text, 'telegramni och');
+  release();                       // birinchi ish tugadi
+  await p1; await delay(150);      // drain (60 ms) + ikkinchi brain chaqiruvi
+  assert.ok(calls.length >= 2, 'navbatdagi gap bajarilmadi');
+  assert.strictEqual(calls[1].txt, 'telegramni och');
+  release(); await delay(10);
+});
+
+ta('"to\u2018xta" deyilsa joriy ish darhol to\u2018xtatiladi', async () => {
+  const player = makePlayer();
+  const ctx = makeCtx(player);
+  let cancelled = false;
+  ctx.api.stt = { quick: async () => ({ ok: true, text: "to'xta" }) };
+  ctx.api.claude = { cancel: async () => { cancelled = true; return true; } };
+  let release;
+  const brain = () => new Promise(r => { release = () => r({ ok: true, reply: '' }); });
+  const s = new BackupSession({ brain }, ctx);
+  s.sendTypedText('uzun ish');
+  await delay(10);
+  for (let i = 0; i < 5; i++) s.onChunk({ pcm: new Float32Array(1600), speaking: true, started: i === 0 });
+  s.onChunk({ pcm: new Float32Array(1600), speaking: false, ended: true });
+  await delay(30);
+  assert.ok(cancelled, "claude.cancel chaqirilmadi — ovozli to'xtatish ishlamayapti");
+  assert.strictEqual(s.q.length, 0, "to'xta navbatga tushmasligi kerak");
+  release(); await delay(10);
+});
+
+ta('band paytda yozilgan buyruq ham navbatga olinadi (false qaytarib tashlanmaydi)', async () => {
+  const player = makePlayer();
+  const ctx = makeCtx(player);
+  const calls = [];
+  let release;
+  const brain = (w, h, txt) => { calls.push(txt); return new Promise(r => { release = () => r({ ok: true, reply: '' }); }); };
+  const s = new BackupSession({ brain }, ctx);
+  const p1 = s.sendTypedText('birinchi');
+  await delay(10);
+  const ok2 = await s.sendTypedText('ikkinchi');
+  assert.strictEqual(ok2, true, 'band paytda yozilgan buyruq rad etildi');
+  assert.strictEqual(s.q.length, 1);
+  // navbat 2 tadan oshmaydi — eng eskisi tushib qoladi
+  await s.sendTypedText('uchinchi');
+  await s.sendTypedText("to'rtinchi");
+  assert.strictEqual(s.q.length, 2, 'navbat chegarasi ishlamadi');
+  assert.strictEqual(s.q[0].text, 'uchinchi');
+  release(); await p1; await delay(150);
+  assert.ok(calls.includes('uchinchi'), 'navbatdagi birinchi buyruq bajarilmadi');
+  release(); await delay(150);
+  assert.ok(calls.includes("to'rtinchi"), 'navbatdagi ikkinchi buyruq bajarilmadi');
+  release(); await delay(10);
 });
 
 (async () => {

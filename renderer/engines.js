@@ -402,12 +402,24 @@
   }
 
   // ---------- Backup engine (recorded turn -> brain -> Edge TTS) ----------
+  // "To'xta / stop / yetar" — ish ketayotganda aytilsa, joriy ishni to'xtatish buyrug'i.
+  // Faqat QISQA gap (4 so'zgacha) hisoblanadi: uzun gap ichidagi "to'xtamasdan" kabi so'zlar emas.
+  const STOP_WORD = /(?:^|\s)(?:to[‘’'`]?xta\w*|stop|yetar)(?:$|[\s.!,?])/i;
+  function isStopPhrase(t) {
+    const s = String(t || '').trim();
+    if (!s || s.split(/\s+/).length > 4) return false;
+    if (/to[\u2018\u2019'`]?xtama/i.test(s)) return false;   // "to'xtamasdan davom et" — bu to'xtatish EMAS
+    return STOP_WORD.test(s);
+  }
+
   // opts: { silenceMs, autoEnd, brain? }   brain(wavBase64, history, text) -> { ok, userSaid, lang, reply, ... }
   class BackupSession {
     constructor(opts, ctx) {
       this.o = opts; this.c = ctx;
       this.active = true; this.busy = false; this.recording = false;
       this.rec = []; this.pre = []; this.recMs = 0; this.quietMs = 0; this.voicedMs = 0;
+      // Ish ketayotganda (busy) aytilgan/yozilgan buyruqlar shu yerda kutadi — YO'QOLMAYDI.
+      this.q = [];
       this.history = [];
       // Bumped every time speech must stop (barge-in, typed turn, close). An in-flight speak()
       // loop compares against it after each await and bails the moment it changes, so the reply
@@ -437,7 +449,8 @@
         // ("och"ning "o"si) kesilib "poch/oce" bo'lib eshitilmasin.
         this.pre.push(pcm); if (this.pre.length > 5) this.pre.shift();
         if (started || (speaking && !this.recording)) {
-          if (this.busy && !this.c.player.playing) return;   // still answering, and he is not talking over it
+          // busy bo'lsa ham YOZAMIZ: ilgari bu yerda gap indamay tashlab yuborilardi
+          // ("Tinglayapman"da qotib turgandek). Endi gap yozib olinib navbatga tushadi.
           if (this.c.player.playing) { this.speakGen++; this.c.player.stop(); }  // talking over the reply: cut it off and listen
           this.recording = true; this.rec = this.pre.slice(); this.pre = [];
           this.recMs = this.rec.length * 100;
@@ -449,9 +462,49 @@
       if (ended || !speaking) {
         this.recording = false;
         const chunks = this.rec; this.rec = [];
-        if (this.recMs >= 400) this.process(chunks);
-        else { this.c.setOrb('listening'); this.idleStatus(); }
+        if (this.recMs < 400) { if (!this.busy) { this.c.setOrb('listening'); this.idleStatus(); } return; }
+        if (this.busy) this.enqueue(chunks);   // ish ketyapti — gap navbatga (yo'qolmaydi)
+        else this.process(chunks);
       }
+    }
+    /**
+     * Ish ketayotganda aytilgan gap: darhol matnga aylantiriladi — "to'xta" bo'lsa joriy ish
+     * shu zahoti to'xtatiladi; boshqa buyruq bo'lsa navbatga yoziladi va joriy ish tugashi
+     * bilan bajariladi. Ko'pi bilan 2 ta saqlanadi (eng yangilari).
+     */
+    async enqueue(chunks) {
+      this.c.setOrb('thinking');
+      this.c.setStatus('O‘ylayapti…', 'Gapingizni eshitdim — hozirgi ish tugashi bilan bajaraman');
+      let item = { chunks };
+      try {
+        if (this.c.api.stt && this.c.api.stt.quick) {
+          const t = await this.c.api.stt.quick(b64FromBuffer(encodeWav(chunks, 16000)));
+          const txt = t && t.ok ? String(t.text || '').trim() : '';
+          if (txt && isStopPhrase(txt)) {
+            this.q = [];
+            this.c.setStatus('To‘xtatyapman…');
+            if (this.c.settings().showCaptions) this.c.caption('user', txt, false);
+            if (this.c.api.claude && this.c.api.claude.cancel) await this.c.api.claude.cancel();
+            return;
+          }
+          if (txt) item = { text: txt };
+          else if (t && t.ok) return;   // matnga aylanmadi — shovqin parchasi, navbatga olinmaydi
+        }
+      } catch (_) { /* tez transkripsiya ishlamasa — xom audio navbatda qoladi */ }
+      this.q.push(item);
+      if (this.q.length > 2) this.q.shift();   // juda eski gapdan voz kechamiz, eng yangilari muhim
+      if (!this.busy) this._drain();           // poyga: biz tekshirgunimizcha ish tugagan bo'lishi mumkin
+    }
+    /** Joriy ish tugadi — navbatda kutgan gap bo'lsa, keyingisini bajarish. */
+    _drain() {
+      if (!this.active || this.busy || this.recording || !this.q.length) return;
+      const n = this.q.shift();
+      setTimeout(() => {
+        if (!this.active) return;
+        if (this.busy || this.recording) { this.q.unshift(n); return; }
+        if (n.text) this.sendTypedText(n.text);
+        else this.process(n.chunks);
+      }, 60);
     }
     async process(chunks) {
       if (!this.active) return;
@@ -481,6 +534,7 @@
         // A barge-in during the reply has already switched us to recording; don't stomp that
         // back to the idle orb.
         if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); }
+        this._drain();
       }
     }
     /**
@@ -506,7 +560,14 @@
     }
     async sendTypedText(text) {
       const t = String(text || '').trim();
-      if (!t || !this.active || this.busy) return false;
+      if (!t || !this.active) return false;
+      if (this.busy) {
+        // Band paytda yozilgan buyruq ham yo'qolmaydi — navbatga olinadi.
+        this.q.push({ text: t });
+        if (this.q.length > 2) this.q.shift();
+        this.c.toast('Navbatga oldim — joriy ish tugagach bajaraman', 'ok');
+        return true;
+      }
       this.speakGen++; this.c.player.stop();
       this.c.pushTranscript('user', t);
       this.history.push({ role: 'user', text: t });
@@ -520,7 +581,7 @@
         await this.speak(r.reply, r.lang);
         if (bye && this.active && this.c.onFarewell) this.c.onFarewell();
       } catch (e) { this.c.toast(e.message, 'err'); }
-      finally { this.busy = false; if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); } }
+      finally { this.busy = false; if (this.active && !this.recording) { this.c.setOrb('listening'); this.idleStatus(); } this._drain(); }
       return true;
     }
     /**
@@ -570,10 +631,10 @@
       }
     }
     get speakingPending() { return false; }
-    close() { this.active = false; this.recording = false; this.busy = false; this.speakGen++; this.rec = []; this.pre = []; }
+    close() { this.active = false; this.recording = false; this.busy = false; this.speakGen++; this.rec = []; this.pre = []; this.q = []; }
   }
 
-  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, detectLang, splitSentences, speakChunks, isFarewell, explainGemini, LIVE_URL };
+  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, detectLang, splitSentences, speakChunks, isFarewell, isStopPhrase, explainGemini, LIVE_URL };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   else root.HamdardEngines = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

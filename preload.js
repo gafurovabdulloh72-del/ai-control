@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('hamdard', {
     turn: (wavBase64, history, text) => ipcRenderer.invoke('claude:turn', { wavBase64, history, text }),
     cancel: () => ipcRenderer.invoke('claude:cancel'),
   },
+  stt: {
+    // Qisqa audio -> matn, javob kutilmaydi. Band paytdagi gapni navbatga olishdan oldin
+    // "to'xta"mi yoki buyruqmi bilish uchun.
+    quick: (wavBase64) => ipcRenderer.invoke('stt:quick', wavBase64),
+  },
   jarvis: {
     status: () => ipcRenderer.invoke('jarvis:status'),
     scan: () => ipcRenderer.invoke('jarvis:scan'),

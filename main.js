@@ -985,6 +985,21 @@ ipcMain.handle('wake:check', async (_e, wavBase64) => {
     return { ok: true, hit: m.hit, rest: m.rest, text };
   } catch (e) { return { ok: false, error: e.message }; }
 });
+// Tez transkripsiya: band paytda aytilgan gapni navbatga olishdan oldin matnga aylantiradi
+// ("to'xta"mi yoki yangi buyruqmi). Hech narsa bajarmaydi, faqat eshitadi.
+ipcMain.handle('stt:quick', async (_e, wavBase64) => {
+  try {
+    const s = store.getSettings();
+    const ear = earProvider(s);
+    if (!ear || !wavBase64) return { ok: false };
+    const mem0 = store.getMemory();
+    const t = await gemini.transcribe({
+      ...ear, wavBase64,
+      hint: understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' }),
+    });
+    return { ok: true, text: (t.text || '').trim(), model: t.model };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 // Avtomatik rejimda topilgan modellarni (UI ko'rsatishi uchun) qaytaradi.
 ipcMain.handle('gemini:autoModels', async () => {
   await refreshBestModels().catch(() => {});

@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.16.0",
-    "url": "/downloads/AI-Suhbat-1.16.0.pkg",
-    "notes": "Qo'lsiz (mashina) rejimi va Claude Code"
+    "version": "1.16.1",
+    "url": "/downloads/AI-Suhbat-1.16.1.pkg",
+    "notes": "Band paytdagi gap yo'qolmaydi (navbat + ovozli to'xtatish), tez gap qayta eshitiladi"
   },
   "win": null
 }
