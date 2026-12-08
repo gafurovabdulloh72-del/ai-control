@@ -26,6 +26,17 @@ t('“claude code bo‘limiga kirib ai control chatiga kirib ber” — Claude �
   assert.ok(h.notes.some(n => /Telegram/.test(n)));
 });
 
+t('o‘z-o‘zini tuzatish: “X emas Y” — Y ni oladi, X ni tashlaydi', () => {
+  const A = [{ name: 'Telegram', path: '/Applications/Telegram.app' }, { name: 'WhatsApp', path: '/Applications/WhatsApp.app' }];
+  const h = u.localHints('telegramni emas whatsappni och', { apps: A });
+  assert.strictEqual(h.app, 'WhatsApp');
+  assert.ok(!h.mentioned.includes('Telegram'), 'Telegram tashlanishi kerak');
+  assert.ok(h.notes.some(n => /Tuzatish/.test(n) && /WhatsApp/.test(n)));
+  // Oddiy “emas” (dastur tuzatishi emas) — tutib qolmasin.
+  const h2 = u.localHints('bu yaxshi emas, yaxshiroq qil', { apps: A });
+  assert.ok(!h2.notes.some(n => /Tuzatish/.test(n)));
+});
+
 t('o‘rnatilgan dastur nomi qo‘shimchasi bilan topiladi (“telegramga”)', () => {
   const h = u.localHints('telegramga kirib sanjarga yoz', { apps: APPS });
   assert.ok(h.mentioned.includes('Telegram'));
