@@ -4,7 +4,7 @@
   const $ = (s) => document.querySelector(s);
   const api = window.hamdard;
   const { LiveSession, BackupSession, bufferFromB64, b64FromBuffer, encodeWav, explainGemini } = window.HamdardEngines;
-  const { SpeechGate } = window.HamdardSpeech;
+  const { SpeechGate, InputLevel, amplify } = window.HamdardSpeech;
   const APP_NAME = 'AI Suhbat';
   const isClaude = (eng) => /^claude-/.test(eng || '');
   const isTextOnly = (eng) => eng === 'claude-text';
@@ -196,7 +196,10 @@
   const MIC_SENS = {
     // eng sezgir: shovqin bo'g'uvchi (noiseSuppression) ham o'chadi — u past, uzoq ovozni yeb qo'yadi
     sensitive: { minLoud: 0.004, noiseMult: 1.9, agc: true, soft: true, ns: false },
-    normal: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true },
+    // 1.16.7 — `ns` bu yerda ham o'chirildi: brauzerning shovqin bo'g'uvchisi past va
+    // uzoqdan kelgan ovozni SHOVQIN deb yeb qo'yadi, ya'ni egasini baqirishga majburlaydi.
+    // Kirish darajasi endi `InputLevel` bilan tenglashtiriladi, shovqin bo'g'uvchi shart emas.
+    normal: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false },
     strict: { minLoud: 0.022, noiseMult: 3.6, agc: false, soft: false, autoSens: false },
     // v1.16 — mashina: dvigatel va yo'l shovqini doimiy, lekin egasi mikrofondan uzoq
     // (telefon ushlagichda). `soft: false` — yumshoq yo'l jim xona uchun; mashinada
@@ -212,6 +215,10 @@
       this.onChunk = onChunk;
       this.rate = rate;
       const sens = MIC_SENS[sensitivity] || MIC_SENS.normal;
+      // KIRISH DARAJASINI TENGLASHTIRISH (1.16.7). Qattiq/mashina rejimida O'CHIQ: u yerda
+      // egasi ataylab "faqat yaqin, baland ovoz" degan — past ovozni ko'tarsak, o'sha
+      // rejimning butun ma'nosi yo'qoladi.
+      this.level = new InputLevel({ enabled: sens.autoSens !== false && sens.soft !== false });
       this.gate = new SpeechGate({
         minLoud: sens.minLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false,
         autoSens: sens.autoSens !== false,
@@ -256,8 +263,15 @@
         // getUserMedia's sampleRate is a request, not a promise: resample to what the engine was told.
         if (this.rateUsed && this.rateUsed !== this.rate) d.pcm = resamplePcm16(d.pcm, this.rateUsed, this.rate);
         // Is this him, or the room? The gate decides; every engine reads its verdict.
-        const g = this.gate.push({ rms: d.rms, band: d.band, zcr: d.zcr }, d.ms || 100);
-        this.onChunk({ pcm: d.pcm, rms: d.rms, speaking: g.speaking, started: g.started, ended: g.ended, voiced: g.voiced });
+        // Avval kirish darajasi tenglashtiriladi: gate ham, dvigatel ham BIR XIL darajadagi
+        // ovozni ko'radi, mikrofon qanday ulangani ahamiyatsiz (1.16.7).
+        const k = this.level.frame(d.rms);
+        const rms = d.rms * k;
+        const pcm = amplify(d.pcm, k);
+        // `band` va `zcr` nisbat — koeffitsiyentdan o'zgarmaydi, shuning uchun shakl sharti
+        // avvalgidek ishlaydi.
+        const g = this.gate.push({ rms, band: d.band, zcr: d.zcr }, d.ms || 100);
+        this.onChunk({ pcm, rms, rawRms: d.rms, gain: k, speaking: g.speaking, started: g.started, ended: g.ended, voiced: g.voiced });
       };
       // Microphone → worklet → a destination that is not hardware. Both links matter.
       src.connect(this.node);
@@ -267,12 +281,16 @@
       if (this.rateUsed !== rate) logR('warn', `mikrofon ${this.rateUsed} Hz da ochildi (${rate} so‘ralgandi) — qayta namunalanadi`);
     }
     heard() { return (this.chunks || 0) > 0; }
+    /** Mikrofon qayta ochildi — darajani ham, iliqlanishni ham yangidan o'lchaymiz. */
+    recalibrate() { try { this.level && this.level.reset(); } catch (_) {} try { this.gate && this.gate.warmUp(); } catch (_) {} }
     setMuted(on) {
       this.muted = !!on;
       try { this.stream && this.stream.getAudioTracks().forEach(t => { t.enabled = !this.muted; }); } catch (_) {}
       // O'chirilgan track jim kadr beradi — qayta yoqilganda brauzerning shovqin
-      // bo'g'uvchisi yana sozlanadi, demak iliqlanish davri qaytadan kerak (1.16.4).
-      if (this.gate) { this.gate.reset(); if (!this.muted) this.gate.warmUp(); }
+      // bo'g'uvchisi va auto-gain'i yana sozlanadi, demak iliqlanish ham, kirish
+      // darajasi ham qaytadan o'lchanadi (1.16.4, 1.16.7).
+      if (this.gate) this.gate.reset();
+      if (!this.muted) this.recalibrate();
       return this.muted;
     }
     stop() {
@@ -468,8 +486,25 @@
 
   // Bitta mikrofon ishlovchisi — ikkala dvigatel uchun ham (shu sabab mikrofon uzilsa shu bilan
   // qayta ulanamiz). Live: nutqni Gemini’ga uzatadi; Backup: gate bilan yozadi.
+  // JIM QOLMASLIK (1.16.8). Egasi 39 soniyalik video yubordi: olti marta gapirdi
+  // ("Salom", "Telegramni och"), ilova esa "Tinglayapman…" da turib HECH NARSA demadi —
+  // na eshitgani, na eshitmagani bilinmadi. Endi ovoz kelib turib gate 12 soniya
+  // ochilmasa, ilova buni OCHIQ aytadi va nima qilish kerakligini ko'rsatadi.
+  let heardAt = Date.now(), missFrames = 0, deafNoted = false;
+  function watchDeaf(d) {
+    if (d.speaking || d.started) { heardAt = Date.now(); missFrames = 0; deafNoted = false; return; }
+    const raw = typeof d.rawRms === 'number' ? d.rawRms : (d.rms || 0);
+    if (raw <= 0.004) return;                       // jim xona — kutamiz, bu nuqson emas
+    missFrames++;
+    if (deafNoted || missFrames < 40 || Date.now() - heardAt < 12000) return;
+    deafNoted = true;
+    logR('warn', 'ovoz kelyapti, lekin “gap” deb tanilmadi — mikrofon sinovi kerak');
+    toast('Ovozingiz kelyapti, lekin “gap” deb tanilmayapti. Sozlamalar → Qurilma → Mikrofonni sinash', 'err');
+  }
+
   function micHandler(d) {
     orbPulse(d.rms);
+    watchDeaf(d);
     if (!session) return;
     if (session instanceof BackupSession) { session.onChunk(d); return; }
     session.noteSpeech(d.speaking);
@@ -1420,7 +1455,10 @@
   // 1.16.2 — sinovdan keyin HUKM: ovoz balandligi yetarlimi, yetmasa nima qilish kerak.
   // Egasi "baqirishga to'g'ri kelyapti" dedi — sabab ko'pincha mikrofon uzoq yoki macOS
   // kirish darajasi past; buni o'lchab aytish kerak, taxmin qilmaslik.
-  function micVerdict(peak, voiced, label) {
+  // 1.16.7 — `peak` endi MIKROFONNING XOM darajasi (`rawRms`), `gain` esa kirish
+  // darajasini tenglashtirgan koeffitsiyent. Ilgari hukm tenglashtirilgan ovozni
+  // o'lchardi va "balandlik yaxshi" deb aytardi — egasi esa baribir baqirardi.
+  function micVerdict(peak, voiced, label, gain) {
     const note = $('#devNote');
     if (!note) return;
     const pct = Math.round(peak * 100);
@@ -1429,14 +1467,17 @@
       note.textContent = `“${dev}” dan ovoz deyarli kelmadi (${pct}%). macOS → Sozlamalar → Ovoz → Kirish bo‘limida kirish darajasini ko‘taring yoki boshqa mikrofon tanlang.`;
       return;
     }
-    const gain = Math.min(10, 0.13 / Math.max(peak * 0.3, 0.001));
-    let t = `Eng baland ovozingiz: ${pct}%. `;
-    if (peak >= 0.08) t += 'Balandlik yaxshi — baqirish shart emas.';
-    else t += `Ovoz past keldi — mikrofon uzoqda yoki kirish darajasi past. Modelga yuborishda ovoz ~${gain.toFixed(1)}× kuchaytiriladi.`;
+    const k = gain > 1.02 ? gain : 1;
+    const even = peak * k;
+    let t = `Eng baland ovozingiz: ${pct}%`;
+    if (k > 1.02) t += ` — kirish darajasi ${k.toFixed(1)}× ga tenglashtirildi (${Math.round(even * 100)}%)`;
+    t += '. ';
+    if (even >= 0.06) t += 'Balandlik yetarli — baqirish shart emas.';
+    else t += 'Ovoz juda past — mikrofon uzoqda yoki macOS kirish darajasi past; mikrofonni yaqinlashtiring yoki macOS → Ovoz → Kirish da darajani ko‘taring.';
     if (voiced === 0) t += ' Diqqat: ovozingiz “gap” deb tanilmadi.';
-    // Past bo'lsa sezgirlikni o'zi eng sezgir holatga qo'yadi va saqlaydi.
+    // Xom daraja juda past bo'lsa sezgirlikni o'zi eng sezgir holatga qo'yadi va saqlaydi.
     const sel = $('#sMicSens');
-    if (peak < 0.05 && sel && sel.value !== 'sensitive') {
+    if (peak < 0.02 && sel && sel.value !== 'sensitive') {
       sel.value = 'sensitive';
       try { $('#sSave').click(); t += ' Sezgirlikni “sezgir” ga o‘tkazdim va saqladim.'; } catch (_) {}
     }
@@ -1447,10 +1488,15 @@
     if (micTest) { micTest.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash'; $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice'); return; }
     if (session) { toast('Avval suhbatni yakunlang'); return; }
     const m = new Mic();
-    let peakRms = 0, voicedFrames = 0;
+    let peakRms = 0, voicedFrames = 0, lastGain = 1;
     try {
-      await m.start(({ rms, speaking }) => {
-        if (rms > peakRms) peakRms = rms;
+      await m.start(({ rms, rawRms, speaking, gain }) => {
+        // Hukm XOM darajani o'lchaydi (tenglashtirilgani har doim nishonga chiqadi),
+        // ko'rsatkich chizig'i esa tenglashtirilganini ko'rsatadi — egasi gate nimani
+        // ko'rayotganini ko'radi (1.16.7).
+        const raw = typeof rawRms === 'number' ? rawRms : rms;
+        if (raw > peakRms) peakRms = raw;
+        if (typeof gain === 'number' && gain > 0) lastGain = gain;
         if (speaking) voicedFrames++;
         $('#micLevel').style.width = `${Math.min(100, rms * 400)}%`;
         $('#micLevel').classList.toggle('voice', !!speaking);
@@ -1469,7 +1515,7 @@
         if (micTest !== m) return;
         m.stop(); micTest = null; btn.textContent = 'Mikrofonni sinash';
         $('#micLevel').style.width = '0'; $('#micLevel').classList.remove('voice');
-        micVerdict(peakRms, voicedFrames, got.label);
+        micVerdict(peakRms, voicedFrames, got.label, lastGain);
       }, 10000);
     } catch (err) { toast('Mikrofon ochilmadi: ' + err.message, 'err'); }
   });
@@ -1595,10 +1641,21 @@
       if (session && typeof session.sendTypedText === 'function') { try { return await session.sendTypedText(t); } catch (_) { return false; } }
       return false;
     };
-    for (let i = 0; i < 6; i++) {               // ~6×0.4s: seans ulanib/bo‘shaguncha kutamiz
+    // 1.16.8 — kutish oynasi 2.4 s edi: Live ulanishi (1–3 s) yoki uzun ish shu oynaga
+    // sig'masdi va egasi "band, qayta bosing" degan ko'r javob olardi. Endi ~6 s, va
+    // seansning o'zi o'lgan bo'lsa — aybdor qilmasdan QAYTA boshlab yuboramiz.
+    let revived = false;
+    for (let i = 0; i < 12; i++) {              // ~12×0.5s
       if (await trySend()) return;
       if (!session) { toast('Suhbat yopildi — buyruq yuborilmadi', 'err'); return; }
-      await new Promise(r => setTimeout(r, 400));
+      if (session.active === false && !revived) {
+        revived = true;
+        try { await endSession({ silent: true }); } catch (_) {}
+        try { await startSession(); } catch (_) {}
+        if (!session) { toast('Suhbat yopildi — buyruq yuborilmadi', 'err'); return; }
+        continue;
+      }
+      await new Promise(r => setTimeout(r, 500));
     }
     toast('Buyruqni hozir yuborib bo‘lmadi — suhbat band. Biroz kutib qayta bosing.', 'err');
   }

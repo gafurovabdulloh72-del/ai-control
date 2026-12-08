@@ -23,7 +23,7 @@
   class SpeechGate {
     constructor({ hangMs = 800, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.005, minLoud = 0.008, noiseMult = 2.4,
                   allowSoft = true, bandMin = 0.35, zcrMin = 220, zcrMax = 7000, autoSens = true,
-                  warmFrames = 15, onSens = null } = {}) {
+                  warmFrames = 15, onSens = null, nearOpen = null } = {}) {
       this.hangMs = hangMs;
       this.onsetFrames = onsetFrames;
       this.maxSpeechMs = maxSpeechMs;
@@ -55,6 +55,13 @@
       // iliqlanish ham yo'q: u yerda chegarani 1.5 s ga bo'lsa ham pasaytirish yondagi
       // odam ovozini kiritib yuborardi.
       this.warm = this.autoSens ? warmFrames : 0;
+      // TEZ GAPIRGANDA (1.16.8): "sal yetmadi" kadrlar 600 ms yig'ilguncha kutish uzun edi —
+      // tez aytilgan "Telegramni och" BUTUNLAY shu oyna ichiga sig'ardi va gate umuman
+      // ochilmasdan gap tugardi. Endi 300 ms yetadi.
+      // Qattiq/mashina rejimida (allowSoft o'chiq) eski 600 ms qoladi: u yerda past
+      // ovoz ko'pincha RADIO yoki yondagi odam — tez pasaytirish ularni ichkariga
+      // qo'yib yuborardi.
+      this.nearOpen = Number.isFinite(nearOpen) ? nearOpen : (this.allowSoft ? 3 : 6);
       this.near = 0;            // "sal yetmadi" kadrlar soni
       this.shortRun = 0;        // ketma-ket juda qisqa bo'laklar
       this.speaking = false;
@@ -129,7 +136,7 @@
         // `rms > noise * 1.3` sharti muhim: 45 s xavfsizlik kesimidan keyin xonaning
         // o'zi shu darajada o'rganilgan bo'ladi — o'sha tovush gate'ni qayta ochmasin.
         if (!voiced && this.voiceShaped(f) && rms > this.thresh() * 0.35 && rms > this.noise * 1.3) {
-          if (++this.near >= 6) {
+          if (++this.near >= this.nearOpen) {
             this._sens(0.7, 'past ovoz eshitilmay qoldi');
             // 1.16.5 — chegarani pasaytirish KELGUSI gap uchun foyda qiladi, bu gap esa
             // shu payt ketyapti. 600 ms davomida shakli ovoz keldi: odam ALLAQACHON
@@ -162,7 +169,14 @@
       } else {
         this.speechMs += ms;
         this.speechRms += rms; this.speechFrames++;
-        if (voiced) this.quietMs = 0;
+        // ULANGAN NUTQ (1.16.8): tez gapirilganda so'zlar orasidagi portlovchi undoshlar
+        // ([t], [k], [p]) va qisqartirilgan unlilar chegaradan PAST kadr beradi — gap
+        // o'rtasida gate yopilib, serverga jimlik ketardi va gap ikkiga bo'linardi
+        // ("Telegramni och" → "Tele" + "och"). Gap BOSHLANGANDAN keyin shart yumshaydi:
+        // shakli ovoz bo'lib, xonadan sezilarli baland kadr — hali ham GAP.
+        const holding = voiced
+          || (this.voiceShaped(f) && rms > Math.max(this.noise * 1.2, this.minFloor));
+        if (holding) this.quietMs = 0;
         else this.quietMs += ms;
         if (this.quietMs >= this.hangMs) {
           // Juda qisqa bo'lak (250 ms dan kam gap) — ko'pincha shovqin portlashi. Ketma-ket
@@ -204,7 +218,85 @@
     warmUp(frames) { this.warm = Number.isFinite(frames) ? frames : 15; }
   }
 
-  const exported = { SpeechGate };
+  /**
+   * KIRISH DARAJASINI TENGLASHTIRISH (1.16.7) — "baqirishga to'g'ri kelyapti" ning ASL sababi.
+   *
+   * Gate'ning chegarasi MUTLAQ raqamga tayanadi (`minLoud`, rms 0.008). Lekin rms — bu
+   * mikrofondan KELGAN signal, odamning ovozi emas. MacBook'ning o'z mikrofoni, macOS
+   * kirish darajasi 30 % da, odam ekrandan yarim metr narida — o'sha aynan ovoz rms 0.003
+   * bo'lib keladi. U holda chegaradan o'tishning yagona yo'li — BAQIRISH. Chegarani yana
+   * pasaytirish esa yechim emas: boshqa Mac'da yoki quloqchin bilan o'sha raqam shovqinni
+   * ichkariga qo'yib yuboradi.
+   *
+   * To'g'ri yechimi: chegarani emas, SIGNALNI tenglashtirish. Bu sinf oxirgi ~20 soniyadagi
+   * eng baland kadrni kuzatadi (so'nuvchi cho'qqi) va signalni nishonga ko'taradigan
+   * koeffitsiyent beradi. Shundan keyin gate ham, modelga ketadigan yozuv ham HAR DOIM bir
+   * xil darajadagi ovozni ko'radi — mikrofon qanday bo'lishidan qat'i nazar.
+   *
+   * Shovqin ham birga ko'tariladi, ya'ni gate'ning NISBIY qismi (`noise * mult`) va shakl
+   * sharti (`band`, `zcr`) o'zgarishsiz qoladi — himoya yo'qolmaydi, faqat mutlaq chegara
+   * endi "mikrofon qanchalik baland ulangan" degan tasodifga bog'liq emas.
+   */
+  class InputLevel {
+    /**
+     * @param {object} o
+     * @param {number} [o.target]   nishon: tenglashtirilgandan keyingi gap cho'qqisi (rms)
+     * @param {number} [o.max]      eng katta koeffitsiyent (shovqinni osmonga ko'tarmaslik uchun)
+     * @param {number} [o.decayMs]  cho'qqining yarimlanish vaqti
+     */
+    constructor({ target = 0.08, max = 12, decayMs = 20000, enabled = true } = {}) {
+      this.target = target;
+      this.max = max;
+      this.enabled = enabled !== false;
+      // 100 ms kadr uchun so'nish koeffitsiyenti: decayMs da yarmiga tushsin.
+      this.decay = Math.pow(0.5, 100 / Math.max(1000, decayMs));
+      this.peak = 0;
+      this.g = 1;          // silliq (joriy) koeffitsiyent
+      this.frames = 0;
+    }
+    /** Bitta kadr: xom rms beriladi, qo'llaniladigan koeffitsiyent qaytadi. */
+    frame(rms) {
+      const r = Number.isFinite(rms) ? Math.max(0, rms) : 0;
+      this.frames++;
+      this.peak = Math.max(r, this.peak * this.decay);
+      if (!this.enabled) { this.g = 1; return 1; }
+      // Cho'qqi hali o'lchanmagan (ilk kadrlar) — tegmaymiz, aks holda jimlikda 12× bo'lib ketadi.
+      const want = this.peak > 1e-5 ? Math.min(this.max, Math.max(1, this.target / this.peak)) : 1;
+      // Tez ko'tariladi (odam gapira boshladi — kechikmaylik), sekin tushadi.
+      const k = want > this.g ? 0.25 : 0.05;
+      this.g += (want - this.g) * k;
+      if (this.g < 1) this.g = 1;
+      return this.g;
+    }
+    /** Mikrofon qayta ochildi / qurilma almashdi — o'lchov yangidan. */
+    reset() { this.peak = 0; this.g = 1; this.frames = 0; }
+  }
+
+  /**
+   * Int16 kadrni koeffitsiyentga ko'paytiradi. Cho'qqi 0.95 dan oshmaydi: kesilgan
+   * (clipping) ovozni Gemini yomon eshitadi — "kuchaytirdik" deb buzib qo'ymaymiz.
+   * @param {ArrayBuffer} buf
+   * @param {number} gain
+   * @returns {ArrayBuffer} — koeffitsiyent 1 ga teng bo'lsa AYNAN o'sha bufer
+   */
+  function amplify(buf, gain) {
+    if (!buf || !(gain > 1.02)) return buf;
+    const src = new Int16Array(buf);
+    let peak = 0;
+    for (let i = 0; i < src.length; i++) { const v = src[i] < 0 ? -src[i] : src[i]; if (v > peak) peak = v; }
+    if (!peak) return buf;
+    const limit = (0.95 * 32767) / peak;
+    const g = Math.min(gain, limit);
+    if (!(g > 1.02)) return buf;
+    const out = new Int16Array(src.length);
+    for (let i = 0; i < src.length; i++) {
+      const v = Math.round(src[i] * g);
+      out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+    }
+    return out.buffer;
+  }
+
+  const exported = { SpeechGate, InputLevel, amplify };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   else root.HamdardSpeech = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

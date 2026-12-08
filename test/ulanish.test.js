@@ -208,9 +208,10 @@ t('jim kadr darhol ketmaydi — navbatda kutadi', () => {
 
 t('navbat to‘lsa eski kadr serverga JIMLIK bo‘lib ketadi (xona o‘tmaydi)', () => {
   const { s, sent } = ready();
-  for (let i = 0; i < 12; i++) s.sendAudio(frame(0.02), false);
+  const over = 4;
+  for (let i = 0; i < s.LOOK_MAX + over; i++) s.sendAudio(frame(0.02), false);
   const a = audioFrames(sent);
-  assert.strictEqual(a.length, 4, 'chiqqan kadrlar soni noto‘g‘ri: ' + a.length);
+  assert.strictEqual(a.length, over, 'chiqqan kadrlar soni noto‘g‘ri: ' + a.length);
   assert.ok(a.every(m => !loud(m)), 'xona shovqini serverga asl holda ketdi');
   assert.strictEqual(s.look.length, s.LOOK_MAX, 'navbat chegarasi ishlamadi');
 });
@@ -254,9 +255,9 @@ t('close() navbatni tozalaydi', () => {
   assert.strictEqual(s.look.length, 0);
 });
 
-t('800 ms zaxira — bitta so‘zning boshi sig‘adi', () => {
+t('zaxira 1.2 s — tez aytilgan gapning boshi ham sig‘adi (1.16.8)', () => {
   const { s } = ready();
-  assert.ok(s.LOOK_MAX * 100 >= 800, 'zaxira juda qisqa: ' + s.LOOK_MAX * 100 + ' ms');
+  assert.ok(s.LOOK_MAX * 100 >= 1200, 'zaxira juda qisqa: ' + s.LOOK_MAX * 100 + ' ms');
 });
 
 console.log(`\n${pass} ok, ${fail} fail`);

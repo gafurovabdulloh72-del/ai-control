@@ -359,5 +359,108 @@ console.log('\n1.16.2: modelga ketadigan yozuv kuchaytiriladi');
   check('o‘zbekcha gap tanib olinmaydi (xato pozitiv yo‘q)', FOREIGN_SCRIPT.test('Toshkentda ob-havo qanaqa?') === false);
 }
 
+// ---------- 1.16.7: kirish darajasini tenglashtirish ----------
+// Egasi: "men baqirishimga to'g'ri kelyapti". Chegara pasaytirish bu muammoni
+// yopmadi, chunki `minLoud` MUTLAQ qiymat: mikrofon qanday daraja bersa, shunga
+// qarab qaror qilinardi. Endi avval DARAJA tenglashtiriladi.
+console.log('\n1.16.7: kirish darajasi tenglashtiriladi (baqirish shart emas)');
+{
+  const { InputLevel, amplify } = require('../renderer/speech.js');
+
+  const run = (lvl, rms, n) => { let k = 1; for (let i = 0; i < n; i++) k = lvl.frame(rms); return k; };
+
+  const quiet = new InputLevel();
+  const kq = run(quiet, 0.006, 60);
+  check('past mikrofon ko‘tariladi', kq > 6, 'k=' + kq.toFixed(2));
+  check('...tenglashgan gap chegaradan o‘tadi', 0.006 * kq > 0.008, 'rms=' + (0.006 * kq).toFixed(4));
+  check('...koeffitsiyent chegaradan oshmaydi', kq <= 12, 'k=' + kq.toFixed(2));
+
+  const loud = new InputLevel();
+  const kl = run(loud, 0.12, 60);
+  check('baland mikrofon kuchaytirilmaydi', Math.abs(kl - 1) < 0.01, 'k=' + kl.toFixed(2));
+  check('...koeffitsiyent 1 dan kichik bo‘lmaydi', kl >= 1);
+
+  // Mutlaq jimlikda koeffitsiyent oshadi, lekin kuchaytirilgan shovqin ham chegaradan
+  // past qoladi — ya'ni gate xonani "gap" deb ocholmaydi.
+  const mute = new InputLevel();
+  const km = run(mute, 0.0003, 60);
+  const gate = new SpeechGate();
+  check('jimlikda shovqin chegaradan past qoladi', 0.0003 * km < gate.thresh() || 0.0003 * km < 0.008,
+    'rms=' + (0.0003 * km).toFixed(4));
+
+  // O'chirilgan holat: qattiq/mashina rejimida daraja tenglashtirilmaydi.
+  const off = new InputLevel({ enabled: false });
+  check('qattiq rejimda o‘chiq (koeffitsiyent 1)', run(off, 0.004, 40) === 1);
+
+  const lvl2 = new InputLevel();
+  run(lvl2, 0.006, 40);
+  lvl2.reset();
+  check('reset: daraja yangidan o‘lchanadi', lvl2.g === 1 && lvl2.peak === 0);
+
+  // amplify: PCM bufer
+  const tone = (n, amp) => { const a = new Int16Array(n); for (let i = 0; i < n; i++) a[i] = Math.round(Math.sin(i / 8) * amp * 32767); return a.buffer; };
+  const src = tone(1600, 0.01);
+  const amp = amplify(src, 8);
+  const peakOf = (b) => { let m = 0; const a = new Int16Array(b); for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i])); return m / 32768; };
+  check('amplify: ovoz ko‘tariladi', peakOf(amp) > peakOf(src) * 5, 'peak=' + peakOf(amp).toFixed(3));
+  check('amplify: uzunlik o‘zgarmaydi', amp.byteLength === src.byteLength);
+  check('amplify: cho‘qqi 0.96 dan oshmaydi (buzilmaydi)', peakOf(amplify(tone(1600, 0.4), 12)) <= 0.96);
+  check('amplify: koeffitsiyent 1 bo‘lsa o‘sha bufer qaytadi', amplify(src, 1) === src);
+
+  // Butun zanjir: worklet o'lchovi → daraja → gate. Past ovozli gap endi ochadi.
+  const soft = voice(16000, 1200, 0.007, 140);
+  const frames = makeProcessor(16000).measure(soft);
+  const g2 = new SpeechGate();
+  const lvl3 = new InputLevel();
+  let opened = false;
+  for (const f of frames) {
+    const k = lvl3.frame(f.rms);
+    const r = g2.push({ rms: f.rms * k, band: f.band, zcr: f.zcr }, f.ms);
+    if (r.started || r.speaking) opened = true;
+  }
+  check('past ovozli gap gate’ni ochadi (tenglashtirishdan keyin)', opened);
+}
+
+// ---------- 1.16.8: tez (ulangan) nutq ----------
+// Egasi: "dona dona gapirsam tushunyapti, tez gapirsam yo'q". Sabab ikkita va ikkalasi
+// ham gate'da: (a) gap o'rtasidagi portlovchi undoshlar chegaradan past kadr beradi —
+// gate yopilib, gap ikkiga bo'linardi; (b) "sal yetmadi" hisobi 600 ms yig'ilguncha
+// tez aytilgan gap tugab bo'lardi.
+console.log('\n1.16.8: tez gapirilganda gap bo‘linmaydi');
+{
+  const loudF = { rms: 0.03, band: 0.6, zcr: 1500 };     // unli — chegaradan baland
+  const stopF = { rms: 0.006, band: 0.5, zcr: 1600 };    // [t]/[k] — past, lekin shakli ovoz
+  const roomF = { rms: 0.002, band: 0.2, zcr: 60 };      // jim xona
+
+  const g = new SpeechGate();
+  let starts = 0, ends = 0;
+  for (let i = 0; i < 3; i++) g.push(loudF, 100);
+  // "Te-le-gram-ni och" — har ikki kadrda bitta past (undosh) kadr
+  for (let i = 0; i < 14; i++) { const r = g.push(i % 3 === 2 ? stopF : loudF, 100); if (r.started) starts++; if (r.ended) ends++; }
+  check('gap o‘rtasida gate yopilmaydi', ends === 0 && g.speaking, 'ends=' + ends);
+  check('...bitta bo‘lak bo‘lib qoladi', starts === 0, 'starts=' + starts);
+  // Gap tugadi — 800 ms jimlikdan keyin yopiladi (cho‘zilib qolmaydi).
+  let closed = false;
+  for (let i = 0; i < 12; i++) if (g.push(roomF, 100).ended) closed = true;
+  check('gap tugagach yopiladi', closed && !g.speaking);
+
+  // Past ovozli TEZ gap: 300 ms "sal yetmadi" yetadi (ilgari 600 ms kerak edi va
+  // tez aytilgan butun gap shu oynaga sig'ib ketardi).
+  const g2 = new SpeechGate();
+  for (let i = 0; i < 20; i++) g2.push(roomF, 100);      // xona tagini o‘rgansin
+  const near = { rms: 0.0075, band: 0.5, zcr: 1500 };     // chegaradan past, shakli ovoz
+  let opened = 0;
+  for (let i = 0; i < 4; i++) if (g2.push(near, 100).started) opened = i + 1;
+  check('past, tez gap 300 ms da ochadi', opened > 0 && opened <= 4, 'kadr=' + opened);
+  check('ochilish chegarasi 3 kadr', new SpeechGate().nearOpen === 3);
+
+  // Xona shovqini (shakli ovoz emas) gate'ni ushlab turolmaydi.
+  const g3 = new SpeechGate();
+  for (let i = 0; i < 4; i++) g3.push(loudF, 100);
+  let shut = false;
+  for (let i = 0; i < 12; i++) if (g3.push({ rms: 0.006, band: 0.15, zcr: 80 }, 100).ended) shut = true;
+  check('shakli ovoz bo‘lmagan tovush gapni cho‘zmaydi', shut);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

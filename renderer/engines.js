@@ -203,7 +203,9 @@
       // o'rniga "ga kir" eshitardi. Endi jim kadr darhol ketmaydi — LOOK_MAX kadr navbatda
       // kutadi; shu vaqt ichida gate ochilsa, ular ASL ovoz bo'lib, tartibi bilan ketadi.
       this.look = [];
-      this.LOOK_MAX = 8;           // 800 ms — bitta so'zning boshi bemalol sig'adi
+      // 1.16.8 — 800 ms tez aytilgan gapning BIRINCHI SO'ZI uchun kam edi: tez gapirganda
+      // gate kechroq ochiladi, ya'ni saqlanishi kerak bo'lgan qism uzunroq. 1.2 s.
+      this.LOOK_MAX = 12;          // 1.2 s — tez aytilgan gapning boshi ham sig'adi
       this.preText = [];           // ulanishdan oldin yozilgan/bosilgan buyruqlar
       // Mikrofon past bo'lsa kadrlarni jo'natishdan oldin kuchaytiramiz.
       this.gain = new AutoGain();

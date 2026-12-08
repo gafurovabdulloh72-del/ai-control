@@ -355,6 +355,52 @@ t('mikrofon chegaralari pasaytirilgan (baqirish shart emas)', () => {
   assert.ok(/mic\.onSens = handleMicSens/.test(appSrc), 'sezgirlik o‘zgarishi aytilmaydi');
 });
 
+// 1.16.7 — chegara pasaytirish yetarli bo'lmadi: `minLoud` MUTLAQ qiymat, mikrofon
+// qanday daraja bersa, shunga qarab qaror qilinadi. Endi kadr gate'ga ham,
+// dvigatelga ham TENGLASHTIRILGAN darajada boradi.
+t('kirish darajasi tenglashtirib beriladi (1.16.7)', () => {
+  assert.ok(/InputLevel, amplify/.test(appSrc), 'InputLevel/amplify olinmagan');
+  assert.ok(/this\.level = new InputLevel\(/.test(appSrc), 'daraja o‘lchovchi yaratilmagan');
+  const i = appSrc.indexOf('this.node.port.onmessage');
+  const h = appSrc.slice(i, i + 1400);
+  assert.ok(/const k = this\.level\.frame\(d\.rms\)/.test(h), 'kadr darajasi o‘lchanmaydi');
+  assert.ok(/const rms = d\.rms \* k/.test(h), 'gate xom darajani ko‘rib turadi');
+  assert.ok(/const pcm = amplify\(d\.pcm, k\)/.test(h), 'dvigatelga ketadigan kadr tenglashtirilmaydi');
+  assert.ok(/rawRms: d\.rms/.test(h) && /gain: k/.test(h), 'xom daraja/koeffitsiyent uzatilmaydi');
+  // Mikrofon qayta ochilganda (mute'dan chiqish) daraja ham yangidan o'lchanadi.
+  assert.ok(/recalibrate\(\) \{/.test(appSrc), 'recalibrate yo‘q');
+  assert.ok(/if \(!this\.muted\) this\.recalibrate\(\);/.test(appSrc), 'mute’dan chiqishda qayta o‘lchanmaydi');
+  // Hukm XOM darajani aytadi, aks holda "balandlik yaxshi" deb yolg'on chiqadi.
+  assert.ok(/micVerdict\(peakRms, voicedFrames, got\.label, lastGain\)/.test(appSrc), 'hukmga koeffitsiyent berilmagan');
+  assert.ok(/kirish darajasi \$\{k\.toFixed\(1\)\}×/.test(appSrc), 'hukm koeffitsiyentni aytmaydi');
+});
+
+t('brauzerning shovqin bo‘g‘uvchisi past ovozni yeb qo‘ymaydi', () => {
+  const m = /normal: \{[^}]*\}/.exec(appSrc);
+  assert.ok(m && /ns: false/.test(m[0]), 'normal rejimda noiseSuppression hamon yoqiq');
+  const sm = /sensitive: \{[^}]*\}/.exec(appSrc);
+  assert.ok(sm && /ns: false/.test(sm[0]), 'sezgir rejimda noiseSuppression hamon yoqiq');
+});
+
+// 1.16.8 — 39 soniyalik videoda egasi olti marta gapirdi, ilova esa "Tinglayapman…" da
+// turib HECH NARSA demadi. Jim qolish — nuqson: eshitilmasa ham aytilishi kerak.
+t('ovoz kelib, gap tanilmasa ilova jim qolmaydi (1.16.8)', () => {
+  assert.ok(/function watchDeaf\(d\)/.test(appSrc), 'quloq qo‘riqchisi yo‘q');
+  assert.ok(/watchDeaf\(d\);/.test(appSrc), 'mikrofon ishlovchisiga ulanmagan');
+  const i = appSrc.indexOf('function watchDeaf(d)');
+  const w = appSrc.slice(i, i + 900);
+  assert.ok(/Date\.now\(\) - heardAt < 12000/.test(w), 'kutish oynasi yo‘q');
+  assert.ok(/Mikrofonni sinash/.test(w), 'nima qilish kerakligi aytilmaydi');
+});
+
+t('chip/misol buyrug‘i "band" deb o‘lmaydi — seans tiklanadi (1.16.8)', () => {
+  const i = appSrc.indexOf('async function runCommand(text)');
+  const r = appSrc.slice(i, i + 1600);
+  assert.ok(/for \(let i = 0; i < 12; i\+\+\)/.test(r), 'kutish oynasi hamon qisqa');
+  assert.ok(/session\.active === false && !revived/.test(r), 'o‘lgan seans qayta boshlanmaydi');
+  assert.ok(/await startSession\(\);/.test(r), 'qayta boshlash yo‘q');
+});
+
 t('mashina rejimi sozlamalari ikki joyda bir xil', () => {
   const { micPreset } = require('../lib/handsfree');
   const p = micPreset('car');

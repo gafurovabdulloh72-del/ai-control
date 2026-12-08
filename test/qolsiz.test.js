@@ -336,7 +336,9 @@ t('haqiqiy SpeechGate bilan: radio darajasidagi ovoz mashinada gate ochmaydi', (
   const { SpeechGate } = require('../renderer/speech');
   const mk = (mode) => {
     const p = micPreset(mode);
-    return new SpeechGate({ minLoud: p.minLoud, noiseMult: p.noiseMult, floor: p.floor });
+    // `allowSoft` — renderer/app.js xuddi shunday uzatadi (`sens.soft !== false`):
+    // mashinada yumshoq (past ovozli) yo'l yopiq, aks holda radio gapi o'tib ketadi.
+    return new SpeechGate({ minLoud: p.minLoud, noiseMult: p.noiseMult, floor: p.floor, allowSoft: p.soft !== false });
   };
   const road = { rms: 0.02, band: 0.30, zcr: 200 };   // dvigatel/yo‘l: ovozga o‘xshamaydi
   const radio = { rms: 0.07, band: 0.60, zcr: 1500 }; // radio gapi: "odam ovozi" ko‘rinishida
