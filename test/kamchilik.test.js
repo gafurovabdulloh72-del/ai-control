@@ -987,6 +987,28 @@ t('1.25.1: AVVAL Edge\'ning uz-UZ ovozi — `say` faqat zaxira va u O‘ZBEKCHA 
     'ovoz tilining tekshiruvi yo‘q');
 });
 
+
+t('1.25.1: sound_check ILOVANING ovoz zanjiridan o‘tadi (Mac ovoziga tushsa — ochiq aytadi)', () => {
+  // O'lchandi (egasining Mac'i, 2026-12-09): Edge `HTTP 403` beradi VA turkcha ovoz
+  // o'rnatilmagan, ya'ni `say` o'zbek matnini **Albert** (inglizcha) bilan o'qiydi.
+  // Shuning uchun vosita endi ctx.ttsFile orqali ilovaning haqiqiy zanjirini
+  // (klon → Edge uz-UZ → Gemini → Mac) ishlatadi va Mac ovoziga tushilsa YASHIRMAYDI.
+  const srca = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-actions.js'), 'utf8');
+  const blk = srca.slice(srca.indexOf('sound_check:'), srca.indexOf('my_voice_say:'));
+  assert.ok(/ctx\.ttsFile/.test(blk), 'sound_check ovoz zanjirini ishlatmaydi');
+  assert.ok(/voice_source: t\.source/.test(blk), 'ovoz manbasi qaytarilmaydi');
+  assert.ok(/zanjiri ishlamadi/.test(blk), 'zanjir xatosi aytilmaydi');
+  assert.ok(/O‘zbekcha gapirdim” DEMA/.test(blk), 'inglizcha ovoz haqida ogohlantirish yo‘q');
+  assert.ok(/t\.source === 'mac' && !t\.turkish/.test(blk), 'Mac ovozi tekshirilmaydi');
+
+  // main.js zanjirni vositaga UZATADI va Gemini'ning xom PCM'iga WAV sarlavhasi yozadi.
+  const srcMain = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/ttsFile: \(text, lang\) => ttsToFile/.test(srcMain), 'ctx.ttsFile ulanmagan');
+  assert.ok(/async function ttsToFile/.test(srcMain), 'ttsToFile yo‘q');
+  assert.ok(/h\.write\('RIFF', 0\)/.test(srcMain), 'Gemini PCM uchun WAV sarlavhasi yo‘q');
+  assert.ok(/speakText\(String\(text \|\| ''\), lang\)/.test(srcMain), 'zanjir chaqirilmaydi');
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${ok} ok, ${fail} fail`);
   if (fail) process.exit(1);

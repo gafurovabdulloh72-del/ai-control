@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.25.0",
-    "url": "/downloads/AI-Suhbat-1.25.0.pkg",
-    "notes": "1187 iltimos, ovoz rostdan tekshirildi, egasining klonlangan ovozi"
+    "version": "1.25.1",
+    "url": "/downloads/AI-Suhbat-1.25.1.pkg",
+    "notes": "Ovoz o'zbekcha gapiradi: ovoz zanjiri (klon → Edge → Gemini → Mac) va halol ogohlantirish"
   },
   "win": null
 }

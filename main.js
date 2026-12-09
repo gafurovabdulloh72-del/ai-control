@@ -111,6 +111,9 @@ async function runTool(name, args, s = store.getSettings()) {
         key: s.elevenKey || '', voiceId: s.elevenVoiceId || '',
         voiceName: s.elevenVoiceName || '', model: s.elevenModel || eleven.DEF_MODEL,
       }),
+      // 1.25.1: ilovaning HAQIQIY ovozi (zanjir bilan) faylga yoziladi — `sound_check`
+      // shu faylni chaladi, ya'ni o'zbek matnini inglizcha ovoz o'qib yubormaydi.
+      ttsFile: (text, lang) => ttsToFile(text, lang || 'uz'),
       // A tool that takes minutes (opening Premiere) says what it is doing meanwhile.
       onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
       // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
@@ -2294,6 +2297,49 @@ async function speakText(text, lang, prosody, settings = store.getSettings()) {
   }
   log.error('tts', errors.join(' | '));
   return { ok: false, error: errors.join(' | ') || 'Ovoz manbai topilmadi' };
+}
+
+/**
+ * 1.25.1: OVOZNI FAYLGA YOZISH — `sound_check` shu orqali gapiradi.
+ * Egasi "qaysi tilda gapiryapsan o'zbekcha gapirsin" dedi. Sabab o'lchandi:
+ * `sound_check` o'zi `say` ni chaqirardi, egasining Mac'ida esa o'zbek/turkcha
+ * ovoz YO'Q (`pickVoice(…,'uz')` → **Albert**, inglizcha), ya'ni o'zbek matni
+ * inglizcha o'qilardi. Endi vosita butun ovoz ZANJIRIDAN o'tadi
+ * (klon ovoz → Edge uz-UZ → Gemini → Mac), ya'ni ilova gapiradigan ovozning
+ * AYNAN o'zi chalinadi; manba qaytariladi va Mac ovoziga tushilsa buni
+ * chaqiruvchi ochiq aytadi ("o'zbekcha gapirdim" DEMA).
+ */
+async function ttsToFile(text, lang = 'uz') {
+  const r = await speakText(String(text || ''), lang);
+  if (!r || !r.ok) return { ok: false, note: (r && r.error) || 'ovoz olinmadi' };
+  const base = path.join(require('os').tmpdir(), `aisuhbat-ovoz-${Date.now()}`);
+  try {
+    if (r.mp3Base64) {
+      const f = base + '.mp3';
+      fs.writeFileSync(f, Buffer.from(r.mp3Base64, 'base64'));
+      return { ok: true, file: f, source: r.source };
+    }
+    if (r.wavBase64) {
+      const f = base + '.wav';
+      fs.writeFileSync(f, Buffer.from(r.wavBase64, 'base64'));
+      return { ok: true, file: f, source: r.source, voice: r.voice || '', turkish: !!r.turkish };
+    }
+    if (r.pcmBase64) {
+      // Gemini xom PCM qaytaradi (16-bit, mono) — `afplay` uchun WAV sarlavhasi kerak.
+      const pcm = Buffer.from(r.pcmBase64, 'base64');
+      const rate = Number(r.sampleRate) || 24000;
+      const h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
+      h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20);
+      h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28);
+      h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+      h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+      const f = base + '.wav';
+      fs.writeFileSync(f, Buffer.concat([h, pcm]));
+      return { ok: true, file: f, source: r.source };
+    }
+  } catch (e) { return { ok: false, note: 'faylga yozilmadi: ' + e.message }; }
+  return { ok: false, note: 'ovoz ma’lumoti bo‘sh' };
 }
 
 /** One voice source. Returns a reply, or null so the caller tries the next. */

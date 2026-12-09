@@ -1189,6 +1189,52 @@ o‘zbek tili rasmiy emas, shuning uchun talaffuz yoqmasa `elevenModel` ni almas
 (b) oylik limit tugaganda zanjirning Edge’ga tushishi (kod yo‘li testda, haqiqiy 429 javobi
 bilan emas); (c) klon ovozdagi mp3 ni `afplay` bilan chalib mikrofon tasdiqlashi.
 
+#### 1.25.1 — “QAYSI TILDA GAPIRYAPSAN?” (ovoz o‘zbekcha bo‘lmagan sabab topildi)
+
+Egasi 1.25.0 ning ovozli hisobotini eshitib: **“qaysi tilda gapiryapsan o‘zbekcha
+gapirsin”**. Javob o‘zbekcha YOZILGAN edi, lekin o‘zbekcha AYTILMAGAN. Sabab taxmin
+qilinmadi — egasining Mac’ida o‘lchandi (macOS 27.2.1, 2026-12-09):
+
+| o‘lchov | natija |
+|---|---|
+| `sound_check` dagi `say` chaqirig‘i | ovoz nomi (`-v`) BERILMAGAN — macOS standart INGLIZCHA ovozi o‘qigan |
+| `mac-tts.pickVoice(voices, 'uz')` | **Albert (en-US)** — bu Mac’da turkcha/o‘zbekcha ovoz O‘RNATILMAGAN |
+| Edge TTS (`uz-UZ-SardorNeural`, `uz-UZ-MadinaNeural`) | **ikkala endpoint ham HTTP 403** — Microsoft bu tarmoqdan ovoz bermaydi |
+| Gemini TTS (`gemini-2.5-flash-preview-tts`) | **ishlaydi** (24 kHz xom PCM) |
+| uzun hisobotning `say` bilan o‘qilishi | 17 s taymautda O‘LDIRILGAN → `played:false`, gapning dumi yo‘qolgan |
+
+Ya’ni nuqson bitta emas, uchta: (a) ovoz nomi berilmagan; (b) berilsa ham bu Mac’da
+o‘zbek ovozi yo‘q; (c) uzun gap kesilgan. Va eng muhimi — **Edge 403 bo‘lgani uchun
+ilovaning asosiy o‘zbek ovozi shu Mac’da UMUMAN ishlamaydi**, demak zanjir har safar
+Mac ovoziga tushib o‘zbek matnini inglizcha o‘qib bergan.
+
+**Tuzatish.**
+1. `lib/mac-sound.js` — `soundCheck` endi matnni AVVAL Edge’ning `uz-UZ-SardorNeural`
+   ovozi bilan mp3 qiladi va `afplay` bilan chaladi (vaqtinchalik mp3 chalingach
+   o‘chiriladi); Edge bo‘lmasa `say` ga tushadi, LEKIN `-v` bilan va javobda
+   `voice_source` / `voice_note` bo‘ladi: ovoz tili `tr`/`uz` bo‘lmasa “talaffuz
+   o‘zbekcha EMAS, «o‘zbekcha gapirdim» DEMA” deb ochiq yoziladi. `playMs` —
+   fayl uchun 15 daqiqa, gap uchun uzunligiga qarab, ya’ni hisobot kesilmaydi.
+2. `main.js` — `ttsToFile(text, lang)`: ilovaning HAQIQIY ovoz zanjiri
+   (klon ovoz → Edge → **Gemini** → Mac) bilan sintez qilib faylga yozadi; Gemini xom
+   PCM qaytargani uchun 44 baytli WAV sarlavhasi kodda yasaladi. `ctx.ttsFile` bo‘lib
+   vositalarga uzatiladi.
+3. `lib/mac-actions.js` — `sound_check({say})` endi o‘zi `say` ni chaqirmaydi:
+   zanjirdan fayl oladi va o‘sha faylni chaladi, ya’ni **ilova gapiradigan ovozning
+   AYNAN o‘zi** o‘lchanadi. Zanjir Mac ovoziga tushsa va u turkcha bo‘lmasa — javobda
+   ogohlantirish; zanjir umuman ishlamasa sababi aytiladi (“aytdim” deb o‘tib ketmaydi).
+
+**Egasi uchun amaliy xulosa:** shu Mac’da haqiqiy o‘zbek ovozi uchun uch yo‘ldan biri
+kerak — (a) **o‘z Gemini kaliti** Sozlamalarda bo‘lsa zanjir Gemini ovozini oladi
+(Edge 403 bo‘lsa ham ishlaydi); (b) **ElevenLabs klon ovozi** (o‘z ovozi — eng yaxshisi);
+(c) System Settings › Accessibility › Spoken Content dan Turkish → **Yelda** ovozini
+yuklash (sintetik, lekin internetsiz ishlaydi). Edge’ning 403’i tarmoqqa bog‘liq —
+VPN bilan qaytishi mumkin.
+
+Test: `test/kamchilik.test.js` (89 → **91 ta**) — Edge tartibi `say` dan OLDIN,
+vaqtinchalik mp3 o‘chirilishi, `voice_source`/`voice_note`, zanjirning ulanishi,
+Gemini PCM uchun WAV sarlavhasi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -1994,7 +2040,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | ekran | 1.18.0: oyna rasmidan o‘qish (`windowId`+`box`), o‘z oynasini tanish (`self`), mayda savolni ushlash, yolg‘on ruxsat ayblovi |
 | boshqaruv | 1.19.0: tortish/kutish/menyu/oyna, xabar va pochta yuborish (raqam to‘qilmaydi, tasdiq), media, tizim kalitlari va quvvat, sandbox, Safari, `trimTalk` (GAPSIZ), 17 yangi vositaning ulanishi |
 | zanjir | 1.20.0: ketma-ket vazifa bo‘linishi (xabar tanasi va shart BO‘LINMAYDI), boshqa AI chatiga topshiriq (yuborilmasa “yubordim” demaslik, parol yozmaslik), Instagram = varaq, gate o‘zi yon berishi, o‘lchangan mikrofon chegarasi |
-| kamchilik | **1.25.0**: 1187 kundalik iltimos skaneri — ovoz ROSTDAN karnaydan chiqqanini mikrofon bilan o‘lchash (`wavWindows` `data` bo‘lagini QIDIRADI, 44 bayt deb taxmin qilmaydi), mikrofon ruxsati yo‘qligida `heard:null`, mute sababi, SIP balansi va ogohlantirish ovozi rad etilishi, 13 yangi vosita, EGASINING KLONLANGAN OVOZI (kalitsiz hech narsa yuborilmaydi, mp3 imzosi tekshiriladi, limit tugasa `quota` → Edge/Mac, kalit jurnalga chiqmaydi, “ovozingizda aytdim” yolg‘oni mumkin emas), split yig‘indisining asl hajmga tengligi, nomsiz savat qaytarishning rad etilishi, ikkilik faylni matn deb o‘qimaslik, bildirishnoma SONINI to‘qimaslik, tanimagan shaharda vaqtni to‘qimaslik, `tidy_scan` hech narsa o‘chirmasligi; 1.21.0 + 1.22.0 + 1.23.0 + 1.24.0: 977 kundalik iltimos skaneri — 10 kirish-qulaylik/fayl/hisobot vositasi, SIP domeniga YOZILMASLIGI va “yoqdim” demaslik, Spotlight teg kechikishi, `/usr/bin/log` to‘liq yo‘li (zsh ichki buyrug‘i), `.diag` sarlavhasi, `calendar_add` takrorlanishini qayta o‘qishi, Office yo‘qligi; 777 kundalik iltimos skaneri: 777 kundalik iltimos skaneri — 5 fayl/media vositasi (pdf_action/image_action/media_convert/media_info/screen_time), `parsePages`, yo‘q fayl uchun “bajardim” demaslik, QILA OLMAYDIGAN amallarning rad etilishi (mp3/redact/remove_bg/speed/join), EXIF chegarasi, `jxaJson` JSON talabi, Dock joyining qayta o‘qilishi; 577 kundalik iltimos skaneri (`test/eval/scan.js`) — 25 yangi vosita, takror niyat kaliti, `TOOL_NAMES` eksporti, `URL_ACTS` ok:false, parol to‘qilmasligi, `git_action` yozishni rad etishi, `memory.forget`; 349 iltimos skaneri (`test/eval/scan.js`) — veb-xizmat jadvali, 29 yangi vosita va ularning UI yorliqlari, promptdagi vositalar ro‘yxatining haqiqiyligi, noto‘g‘ri ulangan niyatlar, “PDF’ni” kabi qisqartma + apostrof |
+| kamchilik | **1.25.1**: `sound_check` ovoz ZANJIRIDAN o‘tishi (Edge uz-UZ → Gemini → Mac), vaqtinchalik mp3 ning o‘chirilishi, Mac ovozi inglizcha bo‘lsa “o‘zbekcha gapirdim” demaslik, Gemini xom PCM uchun WAV sarlavhasi; **1.25.0**: 1187 kundalik iltimos skaneri — ovoz ROSTDAN karnaydan chiqqanini mikrofon bilan o‘lchash (`wavWindows` `data` bo‘lagini QIDIRADI, 44 bayt deb taxmin qilmaydi), mikrofon ruxsati yo‘qligida `heard:null`, mute sababi, SIP balansi va ogohlantirish ovozi rad etilishi, 13 yangi vosita, EGASINING KLONLANGAN OVOZI (kalitsiz hech narsa yuborilmaydi, mp3 imzosi tekshiriladi, limit tugasa `quota` → Edge/Mac, kalit jurnalga chiqmaydi, “ovozingizda aytdim” yolg‘oni mumkin emas), split yig‘indisining asl hajmga tengligi, nomsiz savat qaytarishning rad etilishi, ikkilik faylni matn deb o‘qimaslik, bildirishnoma SONINI to‘qimaslik, tanimagan shaharda vaqtni to‘qimaslik, `tidy_scan` hech narsa o‘chirmasligi; 1.21.0 + 1.22.0 + 1.23.0 + 1.24.0: 977 kundalik iltimos skaneri — 10 kirish-qulaylik/fayl/hisobot vositasi, SIP domeniga YOZILMASLIGI va “yoqdim” demaslik, Spotlight teg kechikishi, `/usr/bin/log` to‘liq yo‘li (zsh ichki buyrug‘i), `.diag` sarlavhasi, `calendar_add` takrorlanishini qayta o‘qishi, Office yo‘qligi; 777 kundalik iltimos skaneri: 777 kundalik iltimos skaneri — 5 fayl/media vositasi (pdf_action/image_action/media_convert/media_info/screen_time), `parsePages`, yo‘q fayl uchun “bajardim” demaslik, QILA OLMAYDIGAN amallarning rad etilishi (mp3/redact/remove_bg/speed/join), EXIF chegarasi, `jxaJson` JSON talabi, Dock joyining qayta o‘qilishi; 577 kundalik iltimos skaneri (`test/eval/scan.js`) — 25 yangi vosita, takror niyat kaliti, `TOOL_NAMES` eksporti, `URL_ACTS` ok:false, parol to‘qilmasligi, `git_action` yozishni rad etishi, `memory.forget`; 349 iltimos skaneri (`test/eval/scan.js`) — veb-xizmat jadvali, 29 yangi vosita va ularning UI yorliqlari, promptdagi vositalar ro‘yxatining haqiqiyligi, noto‘g‘ri ulangan niyatlar, “PDF’ni” kabi qisqartma + apostrof |
 | tushunish | 1.19.1: baholashdan chiqqan kamchiliklar — yalang‘och dastur nomi (“ps”) vazifa deb tanilishi, STT tuzatishlarining qo‘shimcha bilan ishlashi va takror qo‘llanmasligi, joy zanjiri (“chromeda youtube”), promptdagi vositalar ro‘yxatining haqiqiyligi, yangi niyatlar, baholash harnessining proksi muhiti |
 | ulanish | ulanish oynasida aytilgan gap yo‘qolmasligi (soxta WebSocket + haqiqiy LiveSession), mikrofon iliqlanishi, TO‘LIQ ESHITISH (1.17.0 `openEar`) |
 | tosiq | 1.16.6: “o‘sha sozlamani yoq” (allow_now), bajarilmagan ishni “qildim” demaslik (guardDone), uyg‘otuvchi so‘z, “Tayyormi?” kartasi |
