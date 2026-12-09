@@ -1275,6 +1275,40 @@ Test: `test/speech.test.js` (106 → **112 ok**) — past gap 10× dan ko‘proq
 0.95 da qolishi, oddiy ovoz o‘zgarmasligi, soft yo‘lning 2.5→3× chegarasi; `lib/intents.js`
 so‘z-son tuzatishi `extractParams` orqali (kamchilik testida emas, ichki tekshiruvda).
 
+#### 1.25.3 — EGASINING OVOZLI TESTIDAN: BRAUZER BUZUQ EDI (jurnaldan isbot)
+
+Egasi 1.25.2 ni o‘rnatib HAQIQIY ovozli test qildi: “YouTube’ga kir, hafta yangiliklar deb
+qidir”. Ilova YouTube’ni ocholmay umumiy internet qidiruviga tushdi (kun.uz natijalari),
+keyin bosishga o‘tib “ruxsat kerak — Maxsus imkoniyatlar” dedi (egasi: “men ruxsat
+berganman-ku”). Sabab TAXMIN qilinmadi — **ilovaning o‘z jurnali** (`ai-suhbat.log`,
+egasining Mac’ida) o‘qildi va aniq xatolar topildi:
+
+| jurnaldagi xato | sabab (kodda) | tuzatish |
+|---|---|---|
+| `open_web` / `open_web_service`: **`The variable tabs is not defined (-2753)`** | `lib/mac-browser.js` `openUrl`: Chrome tarmog‘ida `tell window 1 to make new tab at end of tabs …` — `tabs` aniqlanmagan o‘zgaruvchi (macOS 27’da bu bir-qatorli `tell … to` shaklida ishlamaydi). Sayt ochish BUTUNLAY buzuq edi, shuning uchun model har safar `web_search` (umumiy qidiruv) yoki ekranga bosishga tushib ketardi | `make new tab with properties {URL:…}` (Safari tarmog‘idagidek — `tabs` ga murojaat yo‘q). Haqiqiy Mac’da `osacompile` bilan tasdiqlandi |
+| `mail_search`: **`syntax error: Expected “end” but found “on” (-2741)`** | `lib/mac-comm.js`: `osaArgs` skriptni `on run argv … end run` ichiga o‘raydi, lekin skriptning O‘ZIDA yuqori darajali `on clean(t) … end clean` handler bor edi — handler ICHIDA handler bo‘lmaydi | tozalash inline qilindi (`text item delimiters` bilan bevosita), handler olib tashlandi. `osacompile` bilan tasdiqlandi |
+| `click`: “ruxsat yo‘q — Maxsus imkoniyatlar” qayta-qayta | yuqoridagi `open_web` buzuq bo‘lgani uchun model brauzer JS (`click_web`/`fill_web`) o‘rniga EKRANGA bosishga tushardi — bu esa boshqa yo‘l. Asl sabab brauzer qatlami edi, Accessibility emas (egasi aslida bergan) | `open_web` tuzatilgach bu kaskad yo‘qoladi: model saytni ochib brauzer ichida ishlaydi, ekranga bosish shart emas |
+
+**Qo‘shimcha ikki himoya (ishora, hech narsani bloklamaydi, `lib/understand.js`):**
+1. **INKOR buyruq** (`negatedImperative`). Egasi “o‘sha tizimni **ochib bermang**” dedi — ilova
+   baribir ochdi. Endi inkor-buyruq (-mang/-manglar/-masin/-masangiz, “…ib ber+ma/mang”, yoki
+   ma’lum fe’l o‘zagi + ma) aniqlanadi va izoh beriladi: “bu ishni BAJARMA, qilmoqchi bo‘lsang
+   to‘xta”. Yuqori aniqlik — “nima/hamma/tugma/qiyma/och” kabi so‘zlarga tegmaydi (test
+   qo‘riqlaydi).
+2. **Sayt ICHIDA qidirish** (`SITE_SEARCH_RE`). Tanish veb-xizmat (YouTube, Gmail…) aytilib
+   “qidir/izla” bo‘lsa — izoh: o‘sha saytni `open_web` bilan ochib, `fill_web` bilan uning
+   QIDIRUV MAYDONIGA yozib qidir, umumiy `web_search` ISHLATMA (boshqa saytdan natija beradi).
+
+**Halol chegara:** ikkala AppleScript `osacompile` bilan egasining Mac’ida kompilyatsiyadan
+o‘tdi (sintaksis/aniqlanmagan-o‘zgaruvchi xatolari endi mumkin emas), lekin uchidan-uchiga
+ishlashi — Chrome’da varaq ochib, qidirib — ilovaning o‘zida, egasining Automation ruxsati
+bilan sinalishi kerak: terminaldagi `node` jarayoni Chrome Automation ruxsatiga ega emas
+(6.16 saboqi, TCC jarayon bo‘yicha).
+
+Test: `test/understand.test.js` (43 → **47 ok**) — INKOR aniqlash + yolg‘on moslik yo‘qligi,
+sayt-ichida-qidirish izohi, `open_web` da `at end of tabs` qaytmasligi, `mail_search` da ikkinchi
+handler qolmasligi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,

@@ -408,6 +408,36 @@ t('Jarvis prompti: tushunilgan buyruq va qurilma vositalari tilga olingan', () =
   }
 });
 
+// --- 1.25.3: egasining haqiqiy ovozli testidan chiqqan kamchiliklar ---
+
+t('INKOR buyruq aniqlanadi (“ochib bermang”, “qilmang”), otlarga tegmaydi', () => {
+  const A = [{ name: 'Google Chrome' }, { name: 'Telegram' }];
+  for (const s of ["o'sha tizimni ochib bermang", 'ochma', 'telegramni ochmang', 'yubormang buni']) {
+    assert.strictEqual(!!u.localHints(s, { apps: A }).negate, true, 'inkor topilmadi: ' + s);
+  }
+  for (const s of ['nima qilyapsan', "hamma fayllarni ko'rsat", 'tugmani bos', "Chrome'ni och", 'qiyma retsepti']) {
+    assert.strictEqual(!!u.localHints(s, { apps: A }).negate, false, 'yolg‘on inkor: ' + s);
+  }
+});
+
+t('Sayt ichida qidirish: “youtubega kirib … qidir” — web_search EMAS, open_web+fill_web', () => {
+  const r = u.localHints('youtubega kirib hafta yangiliklar deb qidir', { apps: [{ name: 'Google Chrome' }] });
+  const note = (r.notes || []).find(n => n.includes('ICHIDA qidir'));
+  assert.ok(note, 'sayt-ichida-qidirish izohi yo‘q');
+  assert.ok(/web_search ISHLATMA/i.test(note), 'web_search taqiqi yo‘q');
+});
+
+t('mac-browser openUrl: aniqlanmagan `tabs` o‘zgaruvchisi yo‘q (-2753 qaytmaydi)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-browser.js'), 'utf8');
+  assert.ok(!/at end of tabs\b/.test(src), '“at end of tabs” AppleScript xatosi qaytdi');
+});
+
+t('mac-comm mailSearch: `on run` ichida ikkinchi handler yo‘q (-2741 qaytmaydi)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
+  assert.ok(!/\non clean\(t\)/.test(src), 'mailSearch ichida `on clean` handler qolgan (sintaksis xatosi)');
+  assert.ok(/set bodyText to \(bodyText as text\)/.test(src), 'inline tozalash yo‘q');
+});
+
 run().then(() => {
   console.log(`\n${pass} ok, ${fail} fail`);
   process.exit(fail ? 1 : 0);
