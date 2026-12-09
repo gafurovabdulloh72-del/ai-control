@@ -153,6 +153,35 @@ async function runTool(name, args, s = store.getSettings()) {
       learn: (o) => learnTask(o, s),
       // BOSHQA AI CHATIGA TOPSHIRIQ (1.20.0): matnni ILOVA yozadi — egasi faqat
       // maqsadni aytadi ("buni men aytmayman, o'zing aytgin").
+      // ILOVANING O'Z HOLATI (1.24.0): "o'zingni tekshir", "yangi versiya bormi",
+      // "qancha so'rov sarfladim", "nimani o'rgandingiz". Bilinmagan narsa `null` qoladi —
+      // `app_status` nolni to'qimaydi, "ma'lumot kelmadi" deydi.
+      appInfo: () => {
+        const mem = store.getMemory() || {};
+        let qn = null;
+        try { const st = navbat.status(); qn = (st && (st.pending ?? st.count)) ?? null; } catch (_) { qn = null; }
+        const sarf = lastUsage && lastUsage.sarf ? lastUsage.sarf : null;
+        return {
+          version: app.getVersion(),
+          tools: macActions.TOOLS.length,
+          intents: intents.intentCount ? intents.intentCount() : null,
+          phrases: intents.phraseCount ? intents.phraseCount() : null,
+          memory: {
+            facts: (mem.facts || []).length,
+            people: (mem.people || []).length,
+            commands: (mem.commands || []).length,
+            recipes: (mem.recipes || []).length,
+            lexicon: (mem.lexicon || []).length,
+          },
+          queue: qn,
+          log_path: log.path ? log.path() : null,
+          plan: lastUsage ? lastUsage.plan : null,
+          usage: sarf ? { today: sarf.today ?? sarf.bugun ?? null, limit: sarf.limit ?? sarf.chegara ?? null } : null,
+          update: updateInfo,
+          uptime_min: Math.round(process.uptime() / 60),
+          permissions: lastPerms,
+        };
+      },
       composeAsk: async (prompt) => {
         const ask = learnAsk(s);          // gemini (yoki Claude) — kalit/akkaunt bo'yicha
         if (!ask) return '';
@@ -634,6 +663,34 @@ function jarvisPromptBlock(s) {
         'videolarni qo‘shish, shovqinni tozalash, subtitr yopish. image_action strip FAQAT rang ' +
         'profilini oladi — EXIF/GPS QOLADI, shuni ochiq ayt. Natija fayli diskdan QAYTA o‘qiladi: ' +
         'ok:false kelsa fayl yozilmagan.',
+      '',
+      'KIRISH-QULAYLIK, FAYL TARTIBI, HISOBOT (1.24.0 — 977 ta iltimos skanerdan o‘tkazildi, '
+        + '100 teshik yopildi): '
+        + 'KIRISH-QULAYLIK — access_setting: diktovka, voiceover, sticky_keys, slow_keys, '
+        + 'reduce_motion, zoom, onscreen_keyboard, voice_control, cursor_size, color_blind, '
+        + 'audio_balance. DIQQAT: bularni macOS SIP bilan qulflagan — KOD BILAN YOQIB BO‘LMAYDI '
+        + '(egasining Mac’ida o‘lchandi: `defaults write com.apple.universalaccess` → '
+        + '“Could not write domain”). Vosita bo‘limni ochadi va ok:false qaytaradi — '
+        + '“YOQDIM” DEMA, “bo‘limni ochdim, bir marta o‘zingiz bosasiz” de. '
+        + 'Faqat cursor_speed/trackpad_speed yoziladi va tekshiriladi. '
+        + 'FAYL TARTIBI — file_manage: hide/unhide (yashirish), readonly/writable, alias '
+        + '(yorliq), by_tag (rangli teg bo‘yicha topish — yangi teg Spotlight indeksiga darhol '
+        + 'tushmasligini ayt), renumber (ketma-ket raqamlash), sort_by_type (turi bo‘yicha '
+        + 'papkalarga), empty_folders (bo‘sh papkalar; delete:true bilan o‘chiradi). '
+        + 'HISOBOT — crash_reports: list (dastur nega yiqilgani), syslog (tizim jurnali). '
+        + 'Hisobot yo‘q bo‘lsa SABABNI TO‘QIMA. '
+        + 'BOSHQA: icloud_status (iCloud’da bo‘sh joy), mic_level (mikrofon darajasi, 0–100), '
+        + 'pick_color (ekrandagi rang — sichqoncha turgan nuqtadan), photo_place (rasm qaysi '
+        + 'joyda olingani — GPS bo‘lmasa TAXMIN QILMA), contacts_extra (tug‘ilgan kunlar, '
+        + 'bu raqam kimning), app_status (o‘zingni tekshir, yangi versiya, sarf, nimani '
+        + 'o‘rgandingiz). '
+        + 'HUJJAT — office_doc: kind doc|sheet|slides. EGASINING MAC’IDA WORD, EXCEL, '
+        + 'POWERPOINT HAM, PAGES, NUMBERS, KEYNOTE HAM YO‘Q (o‘lchandi) — faqat TextEdit. '
+        + 'Shuning uchun hujjat RTF, jadval CSV bo‘lib yasaladi (Word/Excel bilan ochiladi) va '
+        + 'buni ochiq ayt. Taqdimot uchun fayl YASALMAYDI — Google Slides ochiladi. '
+        + 'YO‘Q DASTURNI “ochdim” DEMA. '
+        + 'SHOVQIN TOZALASH, OVOZNI KANALGA BO‘LISH, 2FA/kamerani kod bilan o‘chirish, '
+        + 'brauzer izlarini tozalash — QILIB BO‘LMAYDI: bo‘limni ochib halol ayt.',
       '',
       'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
         'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +
@@ -2052,7 +2109,14 @@ ipcMain.handle('jarvis:search', async (_e, { query, kind, limit }) => {
   return { ok: true, files: macIndex.search(ix, query, { kind: kind || null, limit: limit || 20 }) };
 });
 
-ipcMain.handle('jarvis:permissions', async (_e, opts) => permissions.checkAll(opts || {}));
+// 1.24.0: `app_status` vositasi uchun oxirgi ma'lum holat keshlanadi (appInfo() sinxron).
+let lastPerms = null;
+let lastUsage = null;
+ipcMain.handle('jarvis:permissions', async (_e, opts) => {
+  const r = await permissions.checkAll(opts || {});
+  try { lastPerms = r && r.items ? r.items : r; } catch (_) {}
+  return r;
+});
 ipcMain.handle('jarvis:requestScreen', async () => {
   try { return await permissions.requestScreen(); }
   catch (e) { return { ok: false, note: e.message }; }
@@ -2320,6 +2384,7 @@ async function syncAccountMemory() {
 ipcMain.handle('account:status', async () => {
   const s = store.getSettings();
   const u = s.accountToken ? await account.usage(s) : null;
+  if (u) lastUsage = { plan: u.plan || '', sarf: u.sarf || null };
   return {
     plan: u ? u.plan : '', sarf: u ? u.sarf : null, devices: u ? u.devices : [], unread: u ? u.unread : 0,
     loggedIn: !!s.accountToken,

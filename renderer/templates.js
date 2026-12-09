@@ -206,6 +206,55 @@
       'Yigirma besh daqiqa ishlab tanaffus qilaman',
       'Qancha fayl yaratdim',
     ]],
+    // ---- 1.24.0: 977 ta iltimos skaneridan chiqqan toifalar ----
+    ['Fayl tartibi', [
+      'Bu papkani yashir',
+      'Ish stolida yorliq yasa',
+      'Fayllarni turi bo‘yicha ajrat',
+      'Fayl nomlarini ketma-ket raqamla',
+      'Bu faylni faqat o‘qish qilib qo‘y',
+      'Qizil tegli fayllarni ko‘rsat',
+    ]],
+    ['Kirish qulayligi', [
+      'Diktovkani yoq',
+      'Harakatni kamaytir',
+      'Kursorni sekinlashtir',
+      'Ekran klaviaturasini ko‘rsat',
+      'Ovoz balansini o‘rtaga qo‘y',
+      'Mikrofon darajasini ko‘rsat',
+    ]],
+    ['Hisobot va holat', [
+      'Dastur nega yiqildi',
+      'Jurnal faylini ko‘rsat',
+      'O‘zingni tekshir',
+      'Yangi versiya bormi',
+      'Qancha so‘rov sarfladim',
+      'iCloud‘da qancha joy bor',
+    ]],
+    ['Hujjat va ish', [
+      'Jadval yasab ber',
+      'Hujjat yasab ochib ber',
+      'Narx hisobini tayyorla',
+      'Oylik hisobotni tuz',
+      'Shartnomani tekshir',
+      'Referat yozib ber',
+    ]],
+    ['Rang va ijod', [
+      'Ekrandagi rangni ol',
+      'Logotip uchun g‘oya ber',
+      'Hashtag tanla',
+      'Sarlavha variantlarini ber',
+      'Shrift tavsiya qil',
+      'Reels uchun g‘oya ber',
+    ]],
+    ['Oila va rasm', [
+      'Tug‘ilgan kunlarni ro‘yxat qil',
+      'Bu raqam kimning',
+      'Rasm olingan joyni ayt',
+      'Rasmni ish stoliga fon qil',
+      'Bir xil rasmlarni top',
+      'Tadbirni takrorlanadigan qil',
+    ]],
   ];
 
   function flat() {

@@ -73,8 +73,8 @@ t('localHints har bir veb-xizmat uchun izoh beradi (faqat Instagram emas)', () =
 });
 
 // ---------- yangi vositalar ----------
-t('vosita soni 165 va har birining ijrosi bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 165);
+t('vosita soni 175 va har birining ijrosi bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 175);
   for (const tool of acts.TOOLS) assert.strictEqual(typeof acts.impl[tool.name], 'function', tool.name);
 });
 
@@ -354,10 +354,10 @@ t('1.22.0 shablon toifalari bosh ekranda', () => {
   assert.ok(tpl.flat().length >= 115, 'shablon soni: ' + tpl.flat().length);
 });
 
-t('165 vosita, 28 tasi xavfli deb belgilangan', () => {
-  assert.ok(acts.TOOLS.length >= 165, 'vosita soni: ' + acts.TOOLS.length);
+t('175 vosita, 30 tasi xavfli deb belgilangan', () => {
+  assert.ok(acts.TOOLS.length >= 175, 'vosita soni: ' + acts.TOOLS.length);
   const dang = acts.TOOLS.filter((x) => x.danger).length;
-  assert.ok(dang >= 28, 'danger soni: ' + dang);
+  assert.ok(dang >= 30, 'danger soni: ' + dang);
   const seen = new Set();
   for (const x of acts.TOOLS) { assert.ok(!seen.has(x.name), 'takror vosita: ' + x.name); seen.add(x.name); }
 });
@@ -481,6 +481,237 @@ t('1.23.0: niyat lug‘ati o‘sdi va har bir niyat HAQIQIY vositaga ishora qila
     if (!tool) continue;
     assert.ok(acts.BY_NAME[tool], `“${id}” mavjud bo‘lmagan vositaga ishora qiladi: ${tool}`);
   }
+});
+
+
+// ================= 1.24.0 — 977 iltimos: kirish-qulaylik, fayl tartibi, hisobot =================
+// Nega: 777 iltimosda nol kamchilik ko'rsatgan ro'yxat 977 ga uzaytirilganda yana 100 teshik
+// chiqdi (5-marta). Eng muhim topilma — `defaults write com.apple.universalaccess` SIP bilan
+// qulflangan: kod bilan yozib bo'lmaydi, shuning uchun "yoqdim" deyish tuzilma jihatdan
+// mumkin bo'lmasligi KERAK. Shu fayl buni qo'riqlaydi.
+const msys2 = require('../lib/mac-sys2');
+
+t('1.24.0: 977 iltimosning HAMMASI niyat yoki vazifa bo‘lib tanaladi', () => {
+  const list = require('./eval/kamchilik');
+  assert.ok(list.length >= 977, 'iltimos soni: ' + list.length);
+  const bad = [];
+  for (const [cat, phrase] of list) {
+    const det = intents.detectIntents(intents.norm(phrase));
+    const h = u.localHints(phrase, { apps: [] });
+    if (!det.length && !u.isTaskLike(phrase, h)) { bad.push(cat + ': ' + phrase); continue; }
+    for (const d of det) {
+      if (d.tool && !acts.TOOLS.some((x) => x.name === d.tool)) bad.push(cat + ': ' + phrase + ' → yo‘q vosita ' + d.tool);
+    }
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+t('1.24.0: 10 yangi vosita TOOLS da, ijrosi, yorlig‘i va prompt ro‘yxatida bor', () => {
+  const names = ['access_setting', 'file_manage', 'crash_reports', 'icloud_status', 'mic_level',
+    'office_doc', 'pick_color', 'photo_place', 'contacts_extra', 'app_status'];
+  const label = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  for (const n of names) {
+    assert.ok(acts.BY_NAME[n], 'TOOLS da yo‘q: ' + n);
+    assert.ok(acts.impl[n], 'ijrosi yo‘q: ' + n);
+    assert.ok(new RegExp(`\\b${n}:\\s*'`).test(label), 'UI yorlig‘i yo‘q: ' + n);
+    assert.ok(u.TOOL_NAMES.includes(n), 'tushunuvchi ro‘yxatida yo‘q: ' + n);
+  }
+  // Fayl yozadigan/ko'chiradigan ikkitasi — danger; qolgani faqat o'qiydi yoki bo'lim ochadi.
+  assert.ok(acts.isDanger('file_manage'), 'file_manage danger emas');
+  assert.ok(acts.isDanger('office_doc'), 'office_doc danger emas');
+  for (const n of ['access_setting', 'crash_reports', 'icloud_status', 'mic_level', 'pick_color',
+    'photo_place', 'contacts_extra', 'app_status']) {
+    assert.ok(!acts.isDanger(n), 'o‘qish vositasi danger deb belgilangan: ' + n);
+  }
+});
+
+t('1.24.0: access_setting SIP qulflangan domenga YOZMAYDI', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys2.js'), 'utf8');
+  // "defaults write ... universalaccess" hech qayerda bo'lmasligi kerak — haqiqiy Mac'da
+  // "Could not write domain" beradi, ya'ni yozilgan deb o'ylash YOLG'ON natija bo'lardi.
+  const writes = src.match(/'write'[^\n]*/g) || [];
+  for (const w of writes) assert.ok(!/universalaccess/.test(w), 'SIP domeniga yozish: ' + w);
+  assert.ok(/universalaccess/.test(src), 'domen nomi izohda ham yo‘q — holat o‘qilmaydi');
+  assert.ok(/SIP/.test(src), 'SIP chegarasi izohlanmagan');
+});
+
+ta('1.24.0: SIP sozlamasi uchun “yoqdim” DEYILMAYDI (ok:false + needs_user)', async () => {
+  const r = await msys2.accessSetting({ item: 'voiceover' });
+  assert.strictEqual(r.ok, false, 'ok:true qaytdi — “yoqdim” yolg‘oni mumkin: ' + JSON.stringify(r));
+  assert.strictEqual(r.applied, false);
+  assert.strictEqual(r.needs_user, true);
+  assert.ok(/SIP|qulfla/i.test(r.note || ''), 'sabab tushuntirilmagan: ' + r.note);
+  const bad = await msys2.accessSetting({ item: 'yoq-narsa' });
+  assert.strictEqual(bad.ok, false);
+  assert.ok(Array.isArray(bad.items) && bad.items.includes('dictation'), 'ro‘yxat berilmadi');
+});
+
+ta('1.24.0: file_manage — fayl yo‘q bo‘lsa “yashirdim” DEMAYDI', async () => {
+  const r = await msys2.fileManage({ action: 'hide', path: '/tmp/yoq-papka-124-' + Date.now() });
+  assert.strictEqual(r.ok, false);
+  assert.ok(/DEMA/.test(r.note || ''), 'halol izoh yo‘q: ' + r.note);
+  const no = await msys2.fileManage({ action: 'yoq-amal' });
+  assert.strictEqual(no.ok, false);
+  assert.ok(no.actions.includes('renumber') && no.actions.includes('alias'), 'amallar ro‘yxati yo‘q');
+  const tag = await msys2.fileManage({ action: 'by_tag' });
+  assert.strictEqual(tag.ok, false);
+  assert.ok(tag.tags.includes('Red'), 'teg ro‘yxati yo‘q');
+});
+
+t('1.24.0: by_tag Spotlight indeksi kechikishini OGOHLANTIRADI', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys2.js'), 'utf8');
+  const i = src.indexOf("action === 'by_tag'");
+  assert.ok(i > 0);
+  const body = src.slice(i, i + 2200);
+  assert.ok(/Spotlight/.test(body), 'indeks kechikishi aytilmaydi');
+  assert.ok(/qat'iy aytma|qat’iy aytma/i.test(body), '“umuman yo‘q” deb aytmaslik qoidasi yo‘q');
+});
+
+t('1.24.0: tizim jurnali `/usr/bin/log` to‘liq yo‘li bilan chaqiriladi', () => {
+  // `log` — zsh'ning ICHKI buyrug'i: "log show" → "too many arguments" (Mac'da o'lchandi).
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys2.js'), 'utf8');
+  assert.ok(/'\/usr\/bin\/log'/.test(src), 'to‘liq yo‘l ishlatilmagan — zsh ichki buyrug‘i yeb qo‘yadi');
+  assert.ok(!/run\('log',/.test(src), 'yalang‘och “log” chaqirilgan');
+});
+
+ta('1.24.0: crash_reports — hisobot bo‘lmasa SABABNI TO‘QIMAYDI', async () => {
+  const r = await msys2.crashReports({ action: 'list', app: 'yoq-dastur-124' });
+  assert.ok(r.ok === false || Array.isArray(r.items), JSON.stringify(r).slice(0, 200));
+  if (r.ok === false) {
+    assert.ok(!r.reason, 'ok:false bo‘lsa sabab qaytmasligi kerak');
+    assert.ok(String(r.note || '').length > 10, 'izoh yo‘q');
+  }
+});
+
+t('1.24.0: `.diag` sarlavhasi JSON bo‘lib o‘qiladi (haqiqiy Mac namunasi)', () => {
+  const f = path.join(require('os').tmpdir(), `ais-diag-${Date.now()}.diag`);
+  fs.writeFileSync(f, '{"timestamp":"2026-12-09 17:00:00.00 +0500","bug_type":"226","os_version":"macOS 27.2.1 (26B131)"}\n{"ichi":1}\n');
+  const h = msys2.readReportHead(f);
+  try { fs.unlinkSync(f); } catch (_) {}
+  assert.strictEqual(h.type, '226');
+  assert.ok(/27\.2\.1/.test(h.os || ''), 'os_version o‘qilmadi: ' + JSON.stringify(h));
+  assert.ok(h.when, 'vaqt yo‘q');
+});
+
+ta('1.24.0: icloud_status — raqam o‘qilmasa GB TO‘QIMAYDI', async () => {
+  const r = await msys2.icloudStatus();
+  if (r.ok === false) {
+    assert.ok(r.free === undefined && r.free_bytes === undefined, 'ok:false bo‘lsa raqam qaytmaydi: ' + JSON.stringify(r));
+    assert.ok(String(r.note || '').length > 10);
+  } else {
+    assert.ok(typeof r.free_bytes === 'number');
+  }
+});
+
+ta('1.24.0: mic_level chegaradan tashqari qiymatni rad etadi', async () => {
+  const r = await msys2.micLevel({ value: 500 });
+  assert.strictEqual(r.ok, false);
+  assert.ok(/0.?100|0–100/.test(r.note || ''), 'chegara aytilmagan: ' + r.note);
+});
+
+ta('1.24.0: office_doc — Keynote/PowerPoint yo‘q bo‘lsa taqdimot YASAMAYDI', async () => {
+  const has = msys2.OFFICE.slides.some((x) => fs.existsSync(x.path));
+  const r = await msys2.officeDoc({ kind: 'slides', web: false });
+  if (!has) {
+    assert.strictEqual(r.ok, false, 'dastur yo‘q, lekin ok:true: ' + JSON.stringify(r));
+    assert.ok(!r.path, 'fayl yasalgan deb qaytdi');
+    assert.ok(/o‘rnatilmagan/.test(r.note || ''), 'sabab aytilmagan: ' + r.note);
+  }
+  // Jadval/hujjat esa HAQIQIY fayl bo‘lishi kerak — yo‘lni tekshiradi.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys2.js'), 'utf8');
+  assert.ok(/fs\.existsSync\(out\)/.test(src), 'yasalgan fayl diskdan qayta o‘qilmaydi');
+  assert.ok(/textutil/.test(src), 'RTF uchun textutil ishlatilmagan');
+});
+
+ta('1.24.0: photo_place — GPS bo‘lmasa joyni TAXMIN QILMAYDI', async () => {
+  const r = await msys2.photoPlace({ path: '/tmp/yoq-rasm-124-' + Date.now() + '.jpg' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(!r.lat && !r.lon, 'koordinata to‘qilgan');
+  assert.ok(/to‘qimayman|topilmadi/.test(r.note || ''), 'halol izoh yo‘q: ' + r.note);
+});
+
+ta('1.24.0: app_status — ma’lumot ulanmagan bo‘lsa RAQAM TO‘QIMAYDI', async () => {
+  const r = await msys2.appStatus({ what: 'all' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.version === undefined && r.tools === undefined, 'raqam qaytdi: ' + JSON.stringify(r));
+  const ok2 = await msys2.appStatus({ what: 'all', info: { version: '1.24.0', tools: 175, intents: 523, memory: { facts: 2 }, permissions: { screen: false } } });
+  assert.strictEqual(ok2.ok, true);
+  assert.ok(ok2.problems.some((x) => /screen/.test(x)), 'yetishmagan ruxsat muammo deb ko‘rsatilmadi');
+});
+
+ta('1.24.0: contacts_extra — qisqa raqamni rad etadi, ismni to‘qimaydi', async () => {
+  const r = await msys2.contactsExtra({ action: 'whose_number', number: '12' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(!r.people, 'odam ro‘yxati to‘qilgan');
+});
+
+t('1.24.0: calendar_add takrorlanish/kun bo‘yi belgisini QAYTA O‘QIYDI', () => {
+  const c = acts.BY_NAME['calendar_add'];
+  assert.ok(c.parameters.properties.repeat, 'repeat parametri yo‘q');
+  assert.ok(c.parameters.properties.all_day, 'all_day parametri yo‘q');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-actions.js'), 'utf8');
+  const i = src.indexOf('async calendar_add(');
+  const body = src.slice(i, i + 2600);
+  assert.ok(/recurrence of ev/.test(body), 'takrorlanish qayta o‘qilmaydi');
+  assert.ok(/verified = false|verified: false|r\.verified = false/.test(body), 'tasdiqlanmagan holat belgilanmaydi');
+  assert.ok(/DEMA/.test(body), '“takrorlanadigan qildim” taqiqi yo‘q');
+});
+
+t('1.24.0: sozlama bo‘limlari qo‘shildi (Mac‘da ochilib tekshirilgan)', () => {
+  for (const k of ['appleid', 'lockscreen', 'dictation']) {
+    assert.ok(extra.PANES[k], 'bo‘lim yo‘q: ' + k);
+  }
+  assert.ok(/Dictation/.test(extra.PANES.dictation), 'diktovka langari yo‘q');
+});
+
+t('1.24.0: fayl turlari va rang nomlari to‘g‘ri ishlaydi', () => {
+  assert.strictEqual(msys2.typeGroup('a.jpg'), 'Rasmlar');
+  assert.strictEqual(msys2.typeGroup('b.mov'), 'Videolar');
+  assert.strictEqual(msys2.typeGroup('c.pdf'), 'Hujjatlar');
+  assert.strictEqual(msys2.typeGroup('d.qanaqadir'), 'Boshqa');
+  assert.strictEqual(msys2.typeGroup('kengaytmasiz'), 'Boshqa');
+  assert.strictEqual(msys2.colorName(0, 0, 0), 'qora');
+  assert.strictEqual(msys2.colorName(255, 255, 255), 'oq');
+});
+
+t('1.24.0: yangi shablon toifalari bosh ekranda', () => {
+  const tpl = require('../renderer/templates');
+  const cats = tpl.TEMPLATES.map(([c]) => c);
+  for (const c of ['Fayl tartibi', 'Kirish qulayligi', 'Hisobot va holat', 'Hujjat va ish',
+    'Rang va ijod', 'Oila va rasm']) {
+    assert.ok(cats.includes(c), 'toifa yo‘q: ' + c);
+  }
+  assert.ok(tpl.flat().length >= 181, 'shablon soni: ' + tpl.flat().length);
+});
+
+t('1.24.0: niyat lug‘ati 523 ga yetdi va takror kalit yo‘q', () => {
+  assert.ok(Object.keys(intents.INTENTS).length >= 523, 'niyat soni: ' + Object.keys(intents.INTENTS).length);
+  let n = 0;
+  for (const k of Object.keys(intents.PHRASES)) n += intents.PHRASES[k].length;
+  assert.ok(n >= 2149, 'ibora soni: ' + n);
+  // Yangi niyatlar AYNAN yangi vositalarga ulangan (1.19.0 saboqi 5-marta qaytmasin).
+  const I = intents.INTENTS;
+  assert.strictEqual(I.dictation_on[0], 'access_setting');
+  assert.strictEqual(I.hide_folder[0], 'file_manage');
+  assert.strictEqual(I.why_crashed[0], 'crash_reports');
+  assert.strictEqual(I.icloud_space[0], 'icloud_status');
+  assert.strictEqual(I.mic_level_show[0], 'mic_level');
+  assert.strictEqual(I.screen_color[0], 'pick_color');
+  assert.strictEqual(I.photo_location[0], 'photo_place');
+  assert.strictEqual(I.birthdays_list[0], 'contacts_extra');
+  assert.strictEqual(I.self_check[0], 'app_status');
+  assert.strictEqual(I.word_doc[0], 'office_doc');
+  // “branchni almashtir” git_action FAQAT O'QIYDI — run_shell ga ulangan bo'lishi kerak.
+  assert.strictEqual(I.git_switch[0], 'run_shell');
+});
+
+t('1.24.0: promptda SIP chegarasi va Office yo‘qligi ochiq yozilgan', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/1\.24\.0/.test(src), 'prompt bo‘limi yo‘q');
+  assert.ok(/SIP/.test(src), 'SIP chegarasi promptda yo‘q');
+  assert.ok(/universalaccess/.test(src), 'o‘lchangan xato promptda aytilmagan');
+  assert.ok(/POWERPOINT HAM, PAGES|PAGES, NUMBERS/.test(src), 'Office yo‘qligi promptda yo‘q');
+  assert.ok(/appInfo/.test(src), 'app_status uchun holat qatlami ulanmagan');
 });
 
 Promise.all(pending).then(() => {
