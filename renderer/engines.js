@@ -50,7 +50,12 @@
     return { peak: peak / 32768, rms: n ? Math.sqrt(sumSq / n) / 32768 : 0, samples: n };
   }
   /** Bitta kuchaytirish koeffitsiyenti: ham nishon balandlik, ham cho'qqi cheklovi. */
-  function gainFor({ peak, rms }, { targetRms = 0.13, peakCeil = 0.95, maxGain = 10 } = {}) {
+  // maxGain 10 → 16 (past ovoz): egasi “past ovozni ham tushunsin” dedi. rms 0.008 lik gap
+  // 10× bilan 0.08 ga chiqardi — Gemini uchun hali jim; 16× bilan nishonga (0.13) yetadi.
+  // XAVFSIZ: bu faqat YOZIB OLINGAN gapga qo‘llanadi (jimlikka emas) va cho‘qqi `peakCeil`
+  // (0.95) bilan cheklangan — buzilish yo‘q, shovqin o‘z-o‘zidan kuchaymaydi. Oddiy ovoz
+  // (rms ≳ 0.013) baribir `targetRms/rms` bilan cheklanadi, ya’ni o‘zgarmaydi.
+  function gainFor({ peak, rms }, { targetRms = 0.13, peakCeil = 0.95, maxGain = 16 } = {}) {
     if (!rms || !peak) return 1;
     const g = Math.min(targetRms / rms, peakCeil / peak, maxGain);
     return g > 1 ? g : 1;    // pasaytirmaydi: baland ovoz o'zi yaxshi eshitiladi
@@ -72,7 +77,9 @@
   }
   /** Live uchun: oqim davomida silliq kuchaytirish (oldinga qarab ko'rish imkoni yo'q). */
   class AutoGain {
-    constructor({ targetRms = 0.13, maxGain = 10, peakCeil = 0.95 } = {}) {
+    // Live oqimi uchun ehtiyotkorroq (13×): bu yerda jim kadrlar ham keladi; rms < 0.004
+    // bo‘lsa kuchaytirmaydi (pastda), ya’ni xona shovqini 16× ga ko‘tarilib ketmaydi.
+    constructor({ targetRms = 0.13, maxGain = 13, peakCeil = 0.95 } = {}) {
       this.o = { targetRms, maxGain, peakCeil }; this.g = 1;
     }
     reset() { this.g = 1; }

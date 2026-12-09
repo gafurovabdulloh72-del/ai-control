@@ -359,6 +359,29 @@ console.log('\n1.16.2: modelga ketadigan yozuv kuchaytiriladi');
   check('o‘zbekcha gap tanib olinmaydi (xato pozitiv yo‘q)', FOREIGN_SCRIPT.test('Toshkentda ob-havo qanaqa?') === false);
 }
 
+console.log('\nPast ovozni ham tushunadi (egasi: “past ovozni ham tushunsin”)');
+{
+  const { boostPcm16, gainFor } = require('../renderer/engines.js');
+  const tone = (n, amp) => { const a = new Int16Array(n); for (let i = 0; i < n; i++) a[i] = Math.round(Math.sin(i / 8) * amp * 32767); return a.buffer; };
+  // JUDA past gap (amp 0.006 ≈ rms 0.0042): eski shift (10×) uni 0.042 ga ko‘tarardi —
+  // Gemini uchun hali jim. Yangi shift (16×) nishonga yaqinlashtiradi.
+  const vq = boostPcm16([tone(1600, 0.006), tone(1600, 0.006)]);
+  check('juda past gap 10× dan ko‘proq kuchayadi (Gemini eshitadi)', vq.gain > 12, 'gain=' + vq.gain.toFixed(1));
+  check('...balandligi nishonga yaqinlashadi', vq.rms > 0.05, 'rms=' + vq.rms.toFixed(3));
+  const vpeak = Math.max(...new Int16Array(vq.chunks[0])) / 32768;
+  check('...cho‘qqi baribir 0.96 dan oshmaydi (buzilmaydi)', vpeak <= 0.96, 'peak=' + vpeak.toFixed(2));
+  // Oddiy ovoz (rms ≈ 0.07) o‘zgarmaydi — faqat `targetRms/rms` bilan cheklanadi.
+  const normal = gainFor({ peak: 0.14, rms: 0.07 });
+  check('oddiy ovoz ortiqcha kuchaymaydi (≈ nishon/rms)', normal <= 0.13 / 0.07 + 1e-9, 'g=' + normal.toFixed(2));
+
+  // Yumshoq yo‘l: biroz shovqinli xonada (noise = 2.6× floor) past, shakli aniq ovoz endi o‘tadi.
+  const g = new SpeechGate();
+  g.noise = 0.0005 * 0 + 0.013;   // minFloor (=0.005) ning 2.6 baravari — eski 2.5× chegaradan yuqori
+  check('biroz shovqinli xonada past ovoz o‘tadi (2.5→3× floor)', g.softVoiced({ rms: 0.03, band: 0.6, zcr: 1500 }) === true, 'noise=' + g.noise);
+  g.noise = 0.0175;               // 3.5× floor — rostdan shovqinli: soft baribir o‘chadi
+  check('rostdan shovqinli xonada soft baribir o‘chadi', g.softVoiced({ rms: 0.05, band: 0.6, zcr: 1500 }) === false, 'noise=' + g.noise);
+}
+
 // ---------- 1.16.7: kirish darajasini tenglashtirish ----------
 // Egasi: "men baqirishimga to'g'ri kelyapti". Chegara pasaytirish bu muammoni
 // yopmadi, chunki `minLoud` MUTLAQ qiymat: mikrofon qanday daraja bersa, shunga

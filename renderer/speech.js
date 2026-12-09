@@ -126,7 +126,11 @@
       // minLoud ataylab ko'tarilgan rejimlarda (mashina 0.045, ofis 0.020, qattiq 0.030)
       // yumshoq yo'l yo'q: u yerda radio/yon odam ovozi aynan past ovoz bo'lib keladi.
       if (this.minLoud > 0.02) return false;
-      if (this.noise > this.minFloor * 2.5) return false;
+      // 2.5 → 3 (past ovoz): egasi “past ovozni ham tushunsin” dedi. Deyarli mutlaq jim
+      // xona kam uchraydi (ventilyator, ko‘cha shovqini bor); 3× bilan biroz shovqinli
+      // xonada ham past, shakli aniq ovoz o‘tadi. Shovqinli xonada (noise ≫ floor) baribir
+      // o‘chadi — shakl sharti (band/zcr) va `loudEnough` himoya bo‘lib qoladi.
+      if (this.noise > this.minFloor * 3) return false;
       const loudEnough = rms > Math.max(this.minFloor * 1.3, this.noise * 1.8);
       return loudEnough && band >= this.bandMin + 0.05 && zcr >= this.zcrMin && zcr <= 5500;
     }
