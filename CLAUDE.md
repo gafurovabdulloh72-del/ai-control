@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 638 niyat × 2496 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 663 niyat × 2608 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1309,6 +1309,59 @@ Test: `test/understand.test.js` (43 → **47 ok**) — INKOR aniqlash + yolg‘o
 sayt-ichida-qidirish izohi, `open_web` da `at end of tabs` qaytmasligi, `mail_search` da ikkinchi
 handler qolmasligi.
 
+### 6.21 1387 TA ILTIMOS — «VAQTI YO‘Q ODAM» TO‘LQINI, 80 KAMCHILIK TUZATILDI (1.26.0)
+
+Egasining so‘zi (1.25.3 kechasi): “ovozli buyurilishining sababi — insonning vaqti va
+energiyasini tejash; gapirayotganda tushuntirishga vaqti yo‘q, mashinada bo‘lishi mumkin.
+Uni yanada tushunarliroq, ongliroq qil, buyurilgan ish HAR QANDAY holatda bajarilsin.”
+Shu talabdan 7-to‘lqin: ro‘yxatga aynan VAQTI YO‘Q odam aytadigan 200 qisqa gap qo‘shildi.
+
+| o‘lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.25.0 yakuni | 1187 | 0 |
+| ro‘yxat 1387 ga kengaytirildi (10 toifa × 20) | 1387 | **80** (NOINT 51, MISS 29) |
+| hozirgi holat | 1387 | **0** |
+
+11-bo‘lim saboqining **yettinchi** tasdiqlanishi. Yangi 10 toifa: `kesik2` (ikki so‘zli
+buyruqlar: “boshidan”, “shuni yop”), `eslat2`, `yolda` (mashinada/qo‘li band), `charchoq`
+(“cho‘zma”, “so‘ramasdan qil”), `davom2` (“qolganini tugat”, “men uxlayman sen ishla”),
+`vaziyat` (“bola uxlayapti sekin”, “majlisdaman”), `ertaga2` (keyinga qoldirish),
+`ishxona`, `tezyordam`, `uyqu2`.
+
+**Bu to‘lqinda YANGI VOSITA YO‘Q (ataylab).** Ish tunda, egasi uxlayotganda qilindi —
+yangi Mac-vositani ovozli/ko‘rinadigan sinovsiz qo‘shish 1.21.1 saboqiga zid. Shuning
+uchun barcha 80 teshik MAVJUD 188 vositaga yoki vositasiz (javob-niyat) ulanadi.
+
+**1. 25 yangi niyat (638 → 663), +112 ibora (2496 → 2608).** Muhimlari:
+- Holat-niyatlar (vositasiz, ijrochiga xulq ko‘rsatmasi): `no_explain` (“cho‘zma”, “faqat
+  natijani ayt”), `full_autonomy` (“so‘ramasdan qil”, “o‘zing hal qil”), `busy_now`,
+  `good_night`, `speak_it` (“ovozda ayt”), `not_working`, `cold_complaint`.
+- Mavjud vositaga ulanganlar: `close_all`→whats_open (+quit_app zanjiri),
+  `unfinished_list`→queue_status, `night_work`→system_toggle(caffeinate, “o‘zingdan ish
+  to‘qima”), `quiet_please`→set_volume, `screen_off`→power_action, `uptime_q`→system_status,
+  `unread_all`→mail_search, `last_msg_from`→messages_search, `work_hours`→screen_time
+  (intent kaliti `screen_time` band edi — sozlama paneli niyati, takror-kalit saboqi),
+  `plan_tomorrow`→calendar_events, `important_tasks`→reminders_list, `mark_note`/`ready_by`→
+  reminder_add, `work_setup`→open_app, `reply_msg`→message_send, `start_over`→media_control,
+  `continue_work` (vositasiz: “chala ishni top va TUGAT”).
+- `watch_messages` (“muhim xabar bo‘lsa ayt”) — HALOL chegara: ilova fonda doimiy
+  kuzatuv qila olmaydi, niyat izohi shuni aytishni va bir martalik tekshiruvni buyuradi.
+- `ready_by` izohi ham halol: ilova yopiq bo‘lsa o‘zi ishga tusha olmasligini aytadi.
+
+**2. 14 mavjud niyatga iboralar:** hands_free (“yo‘lda ketyapman”, “mashinadaman”,
+“ekranga qarolmayman”, “qo‘lim band”), do_later (9 ta: “dushanbaga qoldir”, “bugun emas
+ertaga”, “shoshilinch emas”…), keep_awake (“kompyuter o‘chib qolmasin”, “quvvat
+tugamasin”), stop_now (“bo‘ldi yetarli”, “to‘xtat hammasini”), go_faster (“kech qoldim”,
+“shoshyapman”), timer (“besh daqiqadan keyin ayt” — so‘z bilan son), force_quit (“qotib
+qoldi”), next_event (“yig‘ilish qachon”), morning_brief (“uyg‘ondim”), date_today,
+brightness_up (“yorug‘roq”), prev_track (“oldingisi”), close_window (“shuni yop”),
+send_message (“javobini yozib yubor”).
+
+**Halol chegara (sinalmagan):** hammasi lokal skaner va testlar bilan tekshirildi
+(skaner 0/1387, intents top-1 93.2%, top-3 100%); yangi niyatlarning ijro yo‘llari mavjud
+vositalar bo‘lgani uchun alohida Mac-sinov qilinmadi — ovozli uchidan-uchiga sinovni egasi
+ertalab qiladi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2097,7 +2150,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 2496 ibora/638 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 2608 ibora/663 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
