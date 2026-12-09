@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.25.3",
-    "url": "/downloads/AI-Suhbat-1.25.3.pkg",
-    "notes": "Brauzer tuzatildi + Mac'ning o'z vositasi bilan (timer/lokal)"
+    "version": "1.26.0",
+    "url": "/downloads/AI-Suhbat-1.26.0.pkg",
+    "notes": "Vaqti yo'q odamni tushunish: 25 yangi niyat, 1387 iltimos skaneri"
   },
   "win": null
 }
