@@ -949,6 +949,21 @@ t('1.25.0: promptda ovoz va klon ovoz chegaralari ochiq yozilgan', () => {
   assert.ok(/RAQAM TO‘QIMA/.test(src), 'bildirishnoma chegarasi promptda yo‘q');
 });
 
+
+t('1.25.1: `say` ga OVOZ NOMI beriladi — inglizcha ovoz o‘zbekchani o‘qimaydi', () => {
+  // Egasi 1.25.0 ni eshitib "qaysi tilda gapiryapsan?" dedi: ovoz nomi berilmagani
+  // uchun Mac'ning standart INGLIZCHA ovozi o'zbek matnini o'qigan edi.
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/sayVoice/.test(srcm), 'ovoz tanlanmaydi');
+  assert.ok(/mac-tts/.test(srcm), 'o‘zbekchaga mos ovoz mac-tts dan olinmaydi');
+  assert.ok(/'-v'/.test(srcm), '`say` ga -v berilmaydi');
+  assert.ok(/playMs/.test(srcm), 'uzun gap kesilishidan himoya yo‘q');
+  assert.ok(!/timeout: \(secs \+ 5\) \* 1000/.test(srcm), 'eski qisqa taymaut qolgan');
+  const tool = acts.BY_NAME['sound_check'];
+  assert.ok(tool.parameters.properties.voice, 'sxemada voice yo‘q');
+  assert.ok(tool.parameters.properties.file, 'sxemada file yo‘q');
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${ok} ok, ${fail} fail`);
   if (fail) process.exit(1);
