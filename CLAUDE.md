@@ -291,7 +291,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: ~120 niyat × 736 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 225 niyat × 1227 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -631,10 +631,10 @@ ochilardi.
 | “notionni och”, “uzumni och” | `open_web_service` |
 | “internetdan shu faylni yuklab ol” | `download_file` |
 
-**3. Niyat lug‘ati: 131 → 202 niyat, 736 → 1227 ibora.** Veb-xizmat iboralari jadvaldan
+**3. Niyat lug‘ati: 131 → 225 niyat (94 yangi), 785 → 1227 ibora (+442).** Veb-xizmat iboralari jadvaldan
 YASALADI (66 × 2 naqsh) — qo‘lda yozilsa yarmi esdan chiqadi.
 
-**4. Yana sakkiz niyat NOTO‘G‘RI vositaga ishora qilardi** (1.19.0 saboqi uchinchi marta
+**4. Yana to‘qqiz niyat NOTO‘G‘RI vositaga ishora qilardi** (1.19.0 saboqi uchinchi marta
 qaytdi — niyat tanaladi, ijro esa boshqa ish qiladi):
 
 | niyat | eski (xato) | yangi |
@@ -1472,7 +1472,7 @@ for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; 
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 700+ ibora/120 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 1227 ibora/225 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
