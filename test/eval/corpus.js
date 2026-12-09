@@ -190,4 +190,29 @@ add('qisqa', "tg ni och", { kind: 'task', app: 'Telegram', action: ['open'] });
 add('qisqa', "eslatma qo'sh", { kind: 'task', app: 'Reminders' });
 add('qisqa', "fotoshopni och", { kind: 'task', app: 'Photoshop', action: ['open'] });
 
+// ---- M. 1.19.0 vositalari: egasining ODDIY iltimoslari (ilgari vosita yo'q edi) ----
+// Bu toifa tushunuvchini YANGI imkoniyatlar bo'yicha o'lchaydi: media, xabar yuborish,
+// tizim kalitlari, oyna boshqaruvi, arxiv. Noto'g'ri talqin qimmat: "to'xtat" = media,
+// OVOZNI pasaytirish EMAS; "yop" = oyna, dasturni o'chirish emas.
+add('yangi', "musiqani to'xtat", { kind: 'task', action: ['media', 'control', 'play'] });
+add('yangi', "qo'shiqni to'xtatib qo'y", { kind: 'task', action: ['media', 'control', 'play'] });
+add('yangi', "keyingi qo'shiqqa o't", { kind: 'task', action: ['media', 'control', 'play'] });
+add('yangi', "hozir nima o'ynayapti", { kind: 'task', action: ['read', 'media', 'find'] });
+add('yangi', "spotifyda musiqa qo'y", { kind: 'task', app: 'Spotify', action: ['media', 'play', 'open', 'control'] });
+add('yangi', "sanjarga imessage orqali yetib keldim deb yubor", { kind: 'task', action: ['send', 'write'] });
+add('yangi', "dilnozaga pochta yoz hisobni yubordim deb", { kind: 'task', action: ['send', 'write'] });
+add('yangi', "pochtamda o'qilmagan xatlar bormi", { kind: 'task', action: ['read', 'find'] });
+add('yangi', "wifini o'chir", { kind: 'task', action: ['system', 'control'] });
+add('yangi', "blutusni yoqib qo'y", { kind: 'task', action: ['system', 'control'] });
+add('yangi', "bezovta qilmaslik rejimini yoq", { kind: 'task', action: ['system', 'control'] });
+add('yangi', "mac uxlab qolmasin", { kind: 'task', action: ['system', 'control'] });
+add('yangi', "kompyuterni qayta ishga tushir", { kind: 'task', action: ['system', 'control'] });
+add('yangi', "bu oynani yig'ib qo'y", { kind: 'task', action: ['control', 'system', 'other'] }, { front: 'Telegram' });
+add('yangi', "premiereni to'liq ekran qil", { kind: 'task', app: 'Premiere', action: ['control', 'system', 'other'] });
+add('yangi', "chromeni o'ng tomonga sur", { kind: 'task', app: 'Chrome', action: ['control', 'system', 'other', 'move'] });
+add('yangi', "desktopdagi reels papkasini arxivla", { kind: 'task', action: ['other', 'move', 'control', 'write'] });
+add('yangi', "shu faylni ko'rib ber ochmasdan", { kind: 'task', action: ['read', 'open', 'find'] }, { front: 'Finder' });
+add('yangi', "savatni bo'shat", { kind: 'task', action: ['delete', 'system', 'other'] });
+add('yangi', "eksport tugaganini kutib tur keyin aytasan", { kind: 'task', action: ['read', 'find', 'control', 'other'] }, { front: 'Adobe Premiere Pro 2025' });
+
 module.exports = { CASES: C, APPS, OPEN, FACTS, PEOPLE };

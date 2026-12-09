@@ -37,6 +37,12 @@ function makeAsk(model = process.env.EVAL_MODEL || 'gemini-3.5-flash-lite', thin
         nextSlot = Math.max(nextSlot, Date.now() + wait);
         continue;
       }
+      // 403 — deyarli har doim kalit yetib bormagani: proksi muhit o‘zgaruvchisi yo‘q
+      // (NODE_USE_ENV_PROXY=1) yoki kalit berilmagan. Qayta urinish foyda bermaydi, sababini AYT.
+      if (res.status === 403) {
+        throw new Error('HTTP 403 — Gemini kaliti yetib bormadi. Konteynerda: ' +
+          'NODE_USE_ENV_PROXY=1 node test/eval/run.js … (proksi kalitni o‘zi qo‘yadi). ' + txt.slice(0, 120));
+      }
       throw new Error(last + ' ' + txt.slice(0, 200));
     }
     throw new Error('Gemini javob bermadi (' + last + ')');

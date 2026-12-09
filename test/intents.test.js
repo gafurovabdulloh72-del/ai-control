@@ -97,7 +97,10 @@ ok('real hayotiy gaplar (shikoyat, kesik, kirill) to‘g‘ri tushiniladi', () =
 
 ok('kirill → lotin', () => {
   assert.strictEqual(I.translit('Қайта ишга туширинг'), 'qayta ishga tushiring');
-  assert.strictEqual(I.norm('ЎЗБЕК’ча   «gap»'), "o'zbek'cha gap");
+  // 1.19.1: nom va qo‘shimcha orasidagi apostrof olib tashlanadi (“Chrome’ni och” tanilishi
+  // uchun) — “o'zbek'cha” ham to‘g‘ri yozilishiga (“o'zbekcha”) keladi. O‘/g‘ harflari tegilmaydi.
+  assert.strictEqual(I.norm('ЎЗБЕК’ча   «gap»'), "o'zbekcha gap");
+  assert.strictEqual(I.norm("to‘da bo‘limga kir"), "to'da bo'limga kir");
 });
 
 ok('parametrlar: foiz, vaqt, email, sayt, fayl', () => {

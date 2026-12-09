@@ -3,6 +3,17 @@
 //   NODE_USE_ENV_PROXY=1 node test/eval/run.js [--model gemini-2.5-flash] [--cat joy,xabar] [--only 12] [--out natija.json]
 // Har holat: gap + kontekst → understand() → kutilgan dastur/joy/harakat/kind bilan solishtiriladi.
 const fs = require('fs');
+
+// Konteynerdagi HTTPS proksi: Node‘ning o‘z `fetch`i `HTTPS_PROXY` ni O‘ZI O‘QIMAYDI —
+// `NODE_USE_ENV_PROXY=1` kerak. Bo‘lmasa har so‘rov kalitsiz to‘g‘ridan-to‘g‘ri ketadi va 403
+// “Permission denied on the service” qaytadi, ya’ni butun baholash “AI javob bermadi” bo‘lib
+// chiqadi (bir marta shunday adashtirdi). Shuning uchun o‘zimizni shu muhit bilan QAYTA yuramiz.
+if (!process.env.NODE_USE_ENV_PROXY && (process.env.HTTPS_PROXY || process.env.https_proxy)) {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [__filename, ...process.argv.slice(2)],
+    { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
+  process.exit(r.status == null ? 1 : r.status);
+}
 const u = require('../../lib/understand');
 const { makeAsk } = require('./gemini-ask');
 const { CASES, APPS, OPEN, FACTS, PEOPLE } = require('./corpus');

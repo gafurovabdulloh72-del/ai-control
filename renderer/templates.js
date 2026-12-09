@@ -70,6 +70,18 @@
       'Oxirgi skrinshotni topib och',
       'Shu rasmni ko‘rib, nima ekanini ayt',
     ]],
+    ['Musiqa va video', [
+      'Musiqani to‘xtat',
+      'Keyingi qo‘shiqqa o‘t',
+      'Hozir nima o‘ynayotganini ayt',
+      'Spotify’da oxirgi pleylistni qo‘y',
+    ]],
+    ['Oyna va ish stoli', [
+      'Shu oynani yig‘ib qo‘y',
+      'Premiere’ni to‘liq ekran qil',
+      'Chrome’ni o‘ng tomonga sur',
+      'Mac uxlab qolmasin',
+    ]],
     ['Qo‘ng‘iroq va kontakt', [
       'Onamga qo‘ng‘iroq qil',
       'Sanjarning raqamini top',
