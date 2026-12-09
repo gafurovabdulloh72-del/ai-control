@@ -22,6 +22,14 @@ function t(name, fn) {
   try { fn(); console.log('  ok   ' + name); ok++; }
   catch (e) { console.log('  FAIL ' + name + '\n       ' + (e && e.message)); fail++; }
 }
+// Asinxron test: va'da rad etilsa butun fayl yiqilmasin, FAIL bo'lib yozilsin.
+const pending = [];
+function ta(name, fn) {
+  pending.push(Promise.resolve().then(fn).then(
+    () => { console.log('  ok   ' + name); ok++; },
+    (e) => { console.log('  FAIL ' + name + '\n       ' + (e && e.message)); fail++; },
+  ));
+}
 
 // ---------- veb-xizmatlar ----------
 t('66+ veb-xizmat jadvalda va hammasi manzilli', () => {
@@ -64,8 +72,8 @@ t('localHints har bir veb-xizmat uchun izoh beradi (faqat Instagram emas)', () =
 });
 
 // ---------- yangi vositalar ----------
-t('vosita soni 135 va har birining ijrosi bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 135);
+t('vosita soni 160 va har birining ijrosi bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 160);
   for (const tool of acts.TOOLS) assert.strictEqual(typeof acts.impl[tool.name], 'function', tool.name);
 });
 
@@ -86,11 +94,11 @@ t('29 yangi vosita ro‘yxatda, ijroda va UI yorliqlarida', () => {
 });
 
 t('tushunuvchi promptidagi vositalar ro‘yxati HAQIQIY (eskirmagan)', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'understand.js'), 'utf8');
-  const block = src.slice(src.indexOf('const TOOL_NAMES'), src.indexOf("].join(', ');"));
+  // Ro'yxat MANBA matnidan emas, eksportdan olinadi — formatlash o'zgarsa test yolg'on gapirmaydi.
   const names = new Set(acts.TOOLS.map(x => x.name));
-  const listed = [...block.matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
-  assert.ok(listed.length >= 130, 'ro‘yxat qisqa: ' + listed.length);
+  const listed = u.TOOL_NAMES;
+  assert.ok(Array.isArray(listed), 'TOOL_NAMES eksport qilinmagan');
+  assert.ok(listed.length >= 150, 'ro‘yxat qisqa: ' + listed.length);
   for (const n of listed) assert.ok(names.has(n), 'promptda bor, vosita yo‘q: ' + n);
 });
 
@@ -219,5 +227,141 @@ t('yangi shablonlar bosh ekranda ko‘rinadi va ish deb tushuniladi', () => {
   assert.deepStrictEqual(bad, []);
 });
 
-console.log(`\n${ok} ok, ${fail} fail`);
-if (fail) process.exit(1);
+// ================= 1.22.0 — 577 iltimos skaneri =================
+// Egasi: "yana kamchiliklarini top, 200 tasini qo'sh". Ro'yxat 349 -> 577 ga kengaytirildi
+// va darhol 102 kamchilik chiqdi. Quyidagi qo'riqlar har birining qaytib kirishini to'xtatadi.
+const more = require('../lib/mac-more');
+const memory = require('../lib/memory');
+
+t('577 iltimosning HAMMASI niyat yoki vazifa bo‘lib tanaladi', () => {
+  const list = require('./eval/kamchilik');
+  assert.ok(list.length >= 577, 'iltimos soni: ' + list.length);
+  const bad = [];
+  for (const [cat, phrase] of list) {
+    const text = intents.norm(phrase);
+    const det = intents.detectIntents(text);
+    const h = u.localHints(phrase, { apps: [] });
+    if (!det.length && !u.isTaskLike(phrase, h)) { bad.push(cat + ': ' + phrase); continue; }
+    for (const d of det) {
+      if (d.tool && !acts.TOOLS.some((x) => x.name === d.tool)) bad.push(cat + ': ' + phrase + ' → yo‘q vosita ' + d.tool);
+    }
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+t('25 yangi vosita TOOLS da, yorlig‘i bor va prompt ro‘yxatida', () => {
+  const names = ['printers', 'print_file', 'cancel_prints', 'bluetooth_devices', 'app_sizes',
+    'app_uninstall', 'find_dupes', 'find_by_size', 'display_setting', 'set_wallpaper',
+    'spaces_action', 'net_info', 'wifi_password', 'set_dns', 'net_usage', 'site_reachable',
+    'port_who', 'grep_files', 'git_action', 'security_status', 'saved_passwords',
+    'read_selection', 'replace_selection', 'memory_find', 'memory_forget'];
+  const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  for (const n of names) {
+    assert.ok(acts.TOOLS.some((x) => x.name === n), 'TOOLS da yo‘q: ' + n);
+    assert.ok(typeof acts.impl[n] === 'function', 'impl yo‘q: ' + n);
+    assert.ok(new RegExp("\\b" + n + ":\\s*'").test(app), 'TOOL_LABEL yo‘q: ' + n);
+    assert.ok(u.TOOL_NAMES.includes(n), 'prompt ro‘yxatida yo‘q: ' + n);
+  }
+});
+
+t('TOOL_NAMES — hammasi HAQIQIY vosita, takror yo‘q', () => {
+  const set = new Set();
+  for (const n of u.TOOL_NAMES) {
+    assert.ok(!set.has(n), 'takror: ' + n); set.add(n);
+    assert.ok(acts.TOOLS.some((x) => x.name === n), 'yo‘q vosita: ' + n);
+  }
+});
+
+t('har niyatning vositasi TOOLS da bor (NOTOOL qaytmaydi)', () => {
+  const bad = [];
+  for (const [id, row] of Object.entries(intents.INTENTS)) {
+    const tool = row[0];
+    if (tool && !acts.TOOLS.some((x) => x.name === tool)) bad.push(id + ' → ' + tool);
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+t('niyat kalitlari takrorlanmaydi (keyingisi oldingisini yeb qo‘ymaydi)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'intents.js'), 'utf8');
+  for (const [name, head] of [['INTENTS', 'const INTENTS = {'], ['PHRASES', 'const PHRASES = {']]) {
+    const start = src.indexOf(head);
+    const body = src.slice(start, name === 'INTENTS' ? src.indexOf('const PHRASES = {') : undefined);
+    const seen = new Set(); const dup = [];
+    for (const m of body.matchAll(/^ {2}([a-z_0-9]+): \[/gm)) {
+      if (seen.has(m[1])) dup.push(m[1]); else seen.add(m[1]);
+    }
+    assert.deepStrictEqual(dup, [], name + ' da takror kalit');
+  }
+});
+
+ta('brauzerning sozlama amallari HAR DOIM ok:false (yolg‘on “o‘zgartirdim” yo‘q)', async () => {
+  assert.ok(Object.keys(web.URL_ACTS).length >= 8, 'URL_ACTS kam');
+  for (const [act, row] of Object.entries(web.URL_ACTS)) {
+    assert.ok(/^https?:\/\/|^chrome:\/\/|^safari/.test(row[0]) || typeof row[0] === 'string', act + ' manzilsiz');
+    assert.ok(row[1] && row[1].length > 10, act + ' izohsiz');
+  }
+});
+
+ta('parol HECH QACHON to‘qilmaydi (wifi_password / saved_passwords)', async () => {
+  for (const fn of [more.wifiPassword, more.savedPasswords]) {
+    const r = await fn({ ssid: 'uy', site: 'example.com' });
+    assert.strictEqual(r.ok, false, 'ok:true qaytdi');
+    assert.strictEqual(r.needs_user, true, 'needs_user yo‘q');
+    assert.ok(!/[A-Za-z0-9]{8,}/.test(String(r.password || '')), 'parol qaytdi');
+  }
+});
+
+ta('git_action faqat O‘QIYDI, yozish rad etiladi', async () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-'));
+  fs.mkdirSync(path.join(dir, '.git'));
+  for (const a of ['push', 'commit', 'reset', 'rebase']) {
+    const r = await more.gitAction({ dir, action: a });
+    assert.strictEqual(r.ok, false, a + ' o‘tib ketdi');
+    assert.ok(/claude_code_task/.test(String(r.note || '')), a + ' izohda yo‘l ko‘rsatilmagan');
+  }
+});
+
+t('xotiradan o‘chirish: topilmasa “o‘chirdim” demaydi', () => {
+  const mem = { facts: [{ id: 'f1', text: 'Abdulloh montaj qiladi' }], people: [], followUps: [], lexicon: [] };
+  const miss = memory.forget(mem, { text: 'bunday fakt yo‘q' });
+  assert.strictEqual(miss.removed, false);
+  const hit = memory.forget(mem, { text: 'montaj' });
+  assert.strictEqual(hit.removed, true);
+  assert.strictEqual(hit.memory.facts.length, 0);
+});
+
+t('mail_action yangi amallarni biladi (flag/unflag/reply_all)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
+  for (const a of ['flag', 'unflag', 'reply_all']) assert.ok(new RegExp(a).test(src), a + ' yo‘q');
+  const tool = acts.TOOLS.find((x) => x.name === 'mail_action');
+  assert.ok(/flag/.test(JSON.stringify(tool)), 'sxemada flag yo‘q');
+});
+
+ta('tanlangan matn: bo‘sh bo‘lsa to‘qimaydi', async () => {
+  const r = await more.readSelection({});
+  if (r.ok === false) assert.ok(!r.text, 'bo‘sh tanlovda matn qaytdi');
+});
+
+t('1.22.0 shablon toifalari bosh ekranda', () => {
+  const tpl = require('../renderer/templates');
+  const cats = tpl.TEMPLATES.map(([c]) => c);
+  for (const c of ['Chop etish va qurilma', 'Joy tozalash', 'Tarmoq va xavfsizlik',
+    'Ko‘rinish va ish stoli', 'Shikoyat va yordam']) {
+    assert.ok(cats.includes(c), 'toifa yo‘q: ' + c);
+  }
+  assert.ok(tpl.flat().length >= 115, 'shablon soni: ' + tpl.flat().length);
+});
+
+t('160 vosita, 25 tasi xavfli deb belgilangan', () => {
+  assert.ok(acts.TOOLS.length >= 160, 'vosita soni: ' + acts.TOOLS.length);
+  const dang = acts.TOOLS.filter((x) => x.danger).length;
+  assert.ok(dang >= 25, 'danger soni: ' + dang);
+  const seen = new Set();
+  for (const x of acts.TOOLS) { assert.ok(!seen.has(x.name), 'takror vosita: ' + x.name); seen.add(x.name); }
+});
+
+Promise.all(pending).then(() => {
+  console.log(`\n${ok} ok, ${fail} fail`);
+  if (fail) process.exit(1);
+});

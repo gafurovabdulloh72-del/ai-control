@@ -138,6 +138,16 @@ async function runTool(name, args, s = store.getSettings()) {
       logRaw: (tag, text) => log.info(tag, String(text).slice(0, 4000)),
       // “Men X deganda Y ni nazarda tutaman” — shaxsiy lug‘atga yoziladi.
       rememberPhrase: (said, meant) => { store.setMemory(memoryLib.addLexicon(store.getMemory(), said, meant)); },
+      // 1.22.0: XOTIRANI QIDIRISH va YOZUVNI O'CHIRISH. Ilgari model xotiradan faqat
+      // promptdagi qisqa xulosani ko'rardi — "men haqimda nima bilasan", "do'stimning
+      // tug'ilgan kuni qachon", "shu faktni o'chir" degan iltimoslar bajarilmasdi.
+      memory: () => store.getMemory(),
+      memoryForget: (id, text) => {
+        const mem = store.getMemory();
+        const hit = memoryLib.forget(mem, { id, text });
+        if (hit.removed) store.setMemory(hit.memory);
+        return { removed: hit.removed, kind: hit.kind, text: hit.text };
+      },
       // O'RGANISH (1.17.0): bilmagan ishni internetdan o'rganib, XOTIRAGA yozadi.
       // Ikkinchi marta internet shart emas — qadamlar darhol xotiradan keladi.
       learn: (o) => learnTask(o, s),
@@ -588,6 +598,25 @@ function jarvisPromptBlock(s) {
         '(arxiv/spam/javob) va mail_send({attach}); aloqa — make_call. ' +
         'Qoida o‘zgarmaydi: vositaning javobi `ok:false` yoki `verified:false` bo‘lsa ish ' +
         'BITMAGAN — “bajardim” DEMA, sababini ayt.',
+      '',
+      'YANGI VOSITALAR (1.22.0 — 577 ta iltimos skanerdan o‘tkazildi, 102 teshik yopildi): ' +
+        'chop etish — printers (avval printer BORMI), print_file, cancel_prints; qurilma — ' +
+        'bluetooth_devices (quloqchin/sichqoncha zaryadi); dastur — app_sizes, app_uninstall ' +
+        '(butunlay o‘chirish, SAVATGA), joy — find_dupes (takroriy fayl), find_by_size (eng ' +
+        'katta/eski) — IKKISI HAM hech narsa O‘CHIRMAYDI, faqat ro‘yxat beradi; ko‘rinish — ' +
+        'display_setting (shrift/kursor/kontrast/teskari rang), set_wallpaper, spaces_action ' +
+        '(yangi ish stoli, boshqasiga o‘tish, Stage Manager); tarmoq — net_info (IP, Wi-Fi, DNS), ' +
+        'net_usage (“internetni kim yeyapti”), set_dns, site_reachable, port_who (“3000-portni ' +
+        'kim band qilgan”); kod — grep_files (papka ichidan so‘z qidirish), git_action (FAQAT ' +
+        'o‘qish: status/log/diff/branch/remote — commit va push claude_code_task orqali); ' +
+        'xavfsizlik — security_status (FileVault, firewall, Gatekeeper); matn — read_selection ' +
+        '(egasi belgilagan matn; bo‘sh bo‘lsa clipboard_get bilan ol, O‘ZINGDAN TO‘QIMA), ' +
+        'replace_selection (o‘qib, yozib, QAYTA o‘qib tekshiradi); xotira — memory_find ' +
+        '(“men haqimda nima bilasan”), memory_forget (bitta yozuvni o‘chiradi; removed:false ' +
+        'bo‘lsa “o‘chirdim” DEMA). ' +
+        'PAROL: wifi_password va saved_passwords HAR DOIM ok:false qaytaradi — Keychain parolini ' +
+        'kod bilan o‘qish mumkin emas. Parolni O‘YLAB TOPMA; egasiga Keychain Access yoki ' +
+        'Sozlamalar → Parollar bo‘limini ko‘rsat.',
       '',
       'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
         'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +

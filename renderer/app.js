@@ -2107,6 +2107,33 @@
   });
 
   const TOOL_LABEL = {
+  // 1.22.0 — 577 iltimos skaneridan chiqqan yangi vositalar
+  printers: 'Printerlarni ko‘rayapman',
+  print_file: 'Chop etishga yuborayapman',
+  cancel_prints: 'Chop etish navbatini bekor qilayapman',
+  bluetooth_devices: 'Bluetooth qurilmalarini ko‘rayapman',
+  app_sizes: 'Dasturlar hajmini hisoblayapman',
+  app_uninstall: 'Dasturni savatga ko‘chirayapman',
+  find_dupes: 'Takroriy fayllarni izlayapman',
+  find_by_size: 'Fayllarni saralayapman',
+  display_setting: 'Ko‘rinish sozlamasini o‘zgartirayapman',
+  set_wallpaper: 'Ish stoli rasmini qo‘yayapman',
+  spaces_action: 'Ish stollari bilan ishlayapman',
+  net_info: 'Tarmoq ma’lumotini olayapman',
+  wifi_password: 'Wi-Fi paroli haqida',
+  set_dns: 'DNS ni o‘zgartirayapman',
+  net_usage: 'Internetni kim yeyotganini ko‘rayapman',
+  site_reachable: 'Saytni tekshirayapman',
+  port_who: 'Portni band qilganni izlayapman',
+  grep_files: 'Fayllar ichidan qidirayapman',
+  git_action: 'Git holatini o‘qiyapman',
+  security_status: 'Xavfsizlik holatini tekshirayapman',
+  saved_passwords: 'Parollar haqida',
+  read_selection: 'Tanlangan matnni o‘qiyapman',
+  replace_selection: 'Matnni almashtirayapman',
+  memory_find: 'Xotiradan izlayapman',
+  memory_forget: 'Xotiradan o‘chirayapman',
+
     user_busy: 'Xalaqit bermayapmanmi, tekshiryapman',
     search_files: 'fayl qidiryapti', recent_files: 'oxirgi fayllarni ko‘ryapti', list_folder: 'papkani ochyapti',
     read_text_file: 'faylni o‘qiyapti', list_projects: 'loyihalarni ko‘ryapti', list_apps: 'dasturlarni ko‘ryapti',

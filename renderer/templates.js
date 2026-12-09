@@ -124,6 +124,47 @@
       'Ekranni videoga yozib ol',
       'Disk joyini nima yeyayotganini ko‘rsat',
     ]],
+    // 1.22.0 — 577 iltimos skaneridan chiqqan toifalar
+    ['Chop etish va qurilma', [
+      'Shu faylni chop et',
+      'Printer ro‘yxatini ko‘rsat',
+      'Chop etish navbatini tozala',
+      'Quloqchin zaryadi qancha qoldi',
+      'Bluetooth qurilmalarini ko‘rsat',
+      'Ekranni televizorga uzat',
+    ]],
+    ['Joy tozalash', [
+      'Eng katta fayllarni ko‘rsat',
+      'Takroriy fayllarni top',
+      'Bir yildan beri tegmagan fayllarni top',
+      'Nechta dastur o‘rnatilgan',
+      'Eng ko‘p joy egallagan dasturni ayt',
+      'Kesh qancha joy olgan',
+    ]],
+    ['Tarmoq va xavfsizlik', [
+      'IP manzilimni ayt',
+      'Internetni kim yeyapti',
+      'DNS’ni Cloudflare qil',
+      'Shu saytga ulanish bormi',
+      '3000-portni band qilgan narsani top',
+      'Xavfsizlik holatini tekshir',
+    ]],
+    ['Ko‘rinish va ish stoli', [
+      'Shriftni kattalashtir',
+      'Kursorni kattalashtir',
+      'Ish stoli rasmini o‘zgartir',
+      'Yangi ish stoli yarat',
+      'Boshqa dasturlarni yashir',
+      'Menyu panelini yashir',
+    ]],
+    ['Shikoyat va yordam', [
+      'Juda sekin ishlayapti',
+      'Ventilyator shovqin qilyapti',
+      'Batareya tez tugayapti',
+      'Mikrofon ishlamayapti',
+      'Ko‘zim charchadi, ko‘zga qulay qil',
+      'Nima qila olasan',
+    ]],
   ];
 
   function flat() {
