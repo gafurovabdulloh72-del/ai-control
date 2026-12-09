@@ -394,6 +394,7 @@
               <option value="edge">Faqat Edge (o‘zbek Sardor/Madina)</option>
               <option value="gemini">Gemini ovozi (o‘z kalit kerak)</option>
               <option value="mac">Faqat Mac ovozi (internetsiz, doim ishlaydi)</option>
+              <option value="eleven">Mening ovozim (ElevenLabs klon) — limit tugasa Edge’ga o‘tadi</option>
             </select>
             <div id="ttsActive" class="help"></div>
           </div>
@@ -407,6 +408,24 @@
             <button id="pvCheck" class="small">Ovozni tekshirish</button>
           </div>
           <div id="ttsDiag" class="help mono"></div>
+          <details id="elevenBox">
+            <summary>Mening ovozim (ElevenLabs klon)</summary>
+            <div class="help">Haqiqiy odam ovozi — ilova javoblarini SIZNING klonlangan ovozingizda o‘qiydi.
+              Kalit faqat shu Mac’da saqlanadi. Oylik limit tugasa ilova o‘zi Edge ovoziga qaytadi.</div>
+            <div class="field">
+              <label>ElevenLabs API kaliti</label>
+              <input id="sElevenKey" type="password" placeholder="sk_…" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label>Klonlangan ovoz</label>
+              <div class="row"><select id="sElevenVoice"></select><button id="elevenLoad" class="small">Ovozlarni olish</button></div>
+            </div>
+            <div class="row wrap">
+              <button id="elevenTest" class="small">Sinab ko‘rish</button>
+              <button id="elevenQuota" class="small">Limitni ko‘rish</button>
+            </div>
+            <div id="elevenInfo" class="help mono"></div>
+          </details>
           <details>
             <summary>Mac ovozlari va Live ovozi</summary>
             <div class="grid2" id="macVoiceRow">

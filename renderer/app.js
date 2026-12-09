@@ -1221,6 +1221,8 @@
     fillSelect($('#sLiveVoice'), LIVE_VOICES, settings.liveVoice);
     $('#sTextProvider').value = settings.textProvider || 'auto';
     $('#sTtsProvider').value = settings.ttsProvider || 'auto';
+    $('#sElevenKey').value = settings.elevenKey || '';
+    elevenFill(settings.elevenVoiceId || '', settings.elevenVoiceName || '');
     await fillMacVoices(settings);
     await showActiveVoice();
     fillSelect($('#sEdgeUz'), EDGE_UZ, settings.edgeVoiceUz);
@@ -1281,6 +1283,9 @@
       claudeModel: $('#sClaudeModel').value,
       textProvider: $('#sTextProvider').value,
       ttsProvider: $('#sTtsProvider').value,
+      elevenKey: $('#sElevenKey').value.trim(),
+      elevenVoiceId: $('#sElevenVoice').value,
+      elevenVoiceName: elevenNameOf($('#sElevenVoice').value),
       macVoiceUz: $('#sMacVoiceUz').value,
       macVoiceEn: $('#sMacVoiceEn').value,
       userName: $('#sUserName').value.trim(),
@@ -1439,7 +1444,70 @@
       el.className = 'help';
       el.textContent = `Mac ovozi: ${a.macVoice} (${a.macLang})`;
     }
+    // 1.25.0: klonlangan ovoz holati — ishlayaptimi yoki nega yo'q.
+    if (a.hasEleven) {
+      const line = document.createElement('div');
+      line.className = 'help';
+      line.textContent = a.elevenWhy
+        ? `Mening ovozim (${a.elevenVoice || 'klon'}) — hozir ishlamadi: ${elevenWhyText(a.elevenWhy)}`
+        : `Mening ovozim: ${a.elevenVoice || 'klon'} (ElevenLabs)`;
+      el.after(line);
+    }
   }
+
+  // ===== 1.25.0 — ElevenLabs klonlangan ovoz =====
+  let elevenCache = [];
+  function elevenWhyText(why) {
+    return ({
+      quota: 'oylik limit tugadi', bad_key: 'kalit qabul qilinmadi',
+      no_voice: 'ovoz topilmadi', network: 'internet/ulanish',
+      not_audio: 'ovoz emas, boshqa javob keldi', too_long: 'matn juda uzun',
+    })[why] || why;
+  }
+  function elevenNameOf(id) {
+    const v = elevenCache.find(x => x.id === id);
+    return v ? v.name : ($('#sElevenVoice').selectedOptions[0] || {}).textContent || '';
+  }
+  function elevenFill(id, name) {
+    const sel = $('#sElevenVoice'); if (!sel) return;
+    const list = elevenCache.length
+      ? elevenCache.map(v => [v.id, v.name + (v.cloned ? ' — klon' : '')])
+      : (id ? [[id, name || id]] : [['', 'Kalitni kiritib “Ovozlarni olish” ni bos']]);
+    fillSelect(sel, list, id || (list[0] && list[0][0]) || '');
+  }
+  async function elevenLoadVoices() {
+    const info = $('#elevenInfo');
+    info.textContent = 'Ovozlar olinyapti…';
+    await saveSettings();                    // kalit avval diskka yozilsin
+    const r = await api.tts.elevenVoices();
+    if (!r.ok) { info.textContent = 'Olinmadi: ' + (r.note || r.why); elevenCache = []; return; }
+    elevenCache = r.voices;
+    const cur = $('#sElevenVoice').value;
+    const pick = r.voices.find(v => v.id === cur) || r.voices.find(v => v.cloned) || r.voices[0];
+    elevenFill(pick ? pick.id : '', pick ? pick.name : '');
+    info.textContent = `${r.total} ovoz, shundan ${r.cloned} ta klonlangan.`;
+    await saveSettings();
+  }
+  $('#elevenLoad').addEventListener('click', elevenLoadVoices);
+  $('#elevenTest').addEventListener('click', async () => {
+    const info = $('#elevenInfo');
+    info.textContent = 'Sinalyapti…';
+    await saveSettings();
+    const r = await api.tts.elevenTest();
+    if (!r.ok) { info.textContent = 'Ishlamadi (' + (r.step || '') + '): ' + (r.note || r.why); return; }
+    info.textContent = r.note;
+    if (r.voices) { elevenCache = r.voices; elevenFill(r.voiceId, elevenNameOf(r.voiceId)); }
+    const p = await api.tts.preview('', 'uz', 'eleven').catch(() => null);
+    if (p && p.ok && p.mp3Base64) { player.ensure(); player.stop(); await player.playMp3(bufferFromB64(p.mp3Base64)); }
+  });
+  $('#elevenQuota').addEventListener('click', async () => {
+    const info = $('#elevenInfo');
+    info.textContent = 'Limit o‘qilyapti…';
+    const r = await api.tts.elevenQuota();
+    info.textContent = r.ok
+      ? r.note + (r.nearly_out ? ' — TUGAYAPTI.' : '')
+      : 'O‘qilmadi: ' + (r.note || r.why);
+  });
   async function previewMac(lang) {
     const voice = lang === 'en' ? $('#sMacVoiceEn').value : $('#sMacVoiceUz').value;
     const r = await api.tts.preview(voice, lang, 'mac');
@@ -2148,6 +2216,9 @@
   photo_place: 'Rasm olingan joyni qidiryapti',
   contacts_extra: 'Kontaktlarni ko‘ryapti',
   app_status: 'O‘zini tekshiryapti',
+  my_voice_say: 'Sizning ovozingizda gapiryapti',
+  my_voice_file: 'Sizning ovozingizda mp3 yozyapti',
+  my_voice_status: 'Klon ovoz limitini tekshiryapti',
   sound_check: 'Ovoz chiqqanini mikrofon bilan tekshiryapti',
   sound_settings: 'Ovoz darajasini sozlayapti',
   play_sound: 'Ovoz chaldirayapti',

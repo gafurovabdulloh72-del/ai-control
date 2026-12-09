@@ -1348,4 +1348,16 @@ module.exports = [
   ['noaniq2', "menga vaqt kerak"],
   ['noaniq2', "esimdan chiqmasin"],
   ['noaniq2', "yordam ber"],
+
+  // ===== 1.25.0 — KLONLANGAN OVOZ (egasining iltimosi) =====
+  ['ovoz_klon', "mening ovozim bilan ayt"],
+  ['ovoz_klon', "o'z ovozimda javob ber"],
+  ['ovoz_klon', "haqiqiy odam ovozida gapir"],
+  ['ovoz_klon', "klonlangan ovozda o'qib ber"],
+  ['ovoz_klon', "ovozni mening ovozimga almashtir"],
+  ['ovoz_klon', "shu matnni mening ovozimda yozib ber"],
+  ['ovoz_klon', "reelsga ovoz yozib ber"],
+  ['ovoz_klon', "ovoz limiti qancha qoldi"],
+  ['ovoz_klon', "elevenlabsda limit qancha"],
+  ['ovoz_klon', "ovozimni klonla"],
 ];

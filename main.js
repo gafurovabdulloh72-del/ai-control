@@ -6,6 +6,7 @@ const store = require('./lib/store');
 const gemini = require('./lib/gemini');
 const memory = require('./lib/memory');
 const edgeTts = require('./lib/edge-tts');
+const eleven = require('./lib/eleven-tts');   // 1.25.0: egasining KLONLANGAN ovozi
 const log = require('./lib/log');
 const sessions = require('./lib/sessions');
 const claude = require('./lib/claude');
@@ -104,6 +105,12 @@ async function runTool(name, args, s = store.getSettings()) {
       getIndex: () => loadIndex(),
       getApps: () => (appsCache || (appsCache = macIndex.listApps())),
       writeRoots: () => (s.writeRoots && s.writeRoots.length ? s.writeRoots : macActions.defaultWriteRoots()),
+      // 1.25.0: egasining klonlangan ovozi. Kalit SHU YERDAN beriladi va vositalarga
+      // o'tmaydi — jurnalga ham, javobga ham chiqmaydi.
+      myVoice: () => ({
+        key: s.elevenKey || '', voiceId: s.elevenVoiceId || '',
+        voiceName: s.elevenVoiceName || '', model: s.elevenModel || eleven.DEF_MODEL,
+      }),
       // A tool that takes minutes (opening Premiere) says what it is doing meanwhile.
       onProgress: (note) => sendToRenderer('hamdard:toolStep', { phase: 'call', name, note }),
       // The agent's own one-line note mid-task; the renderer speaks it in voice modes.
@@ -691,6 +698,34 @@ function jarvisPromptBlock(s) {
         + 'YO‘Q DASTURNI “ochdim” DEMA. '
         + 'SHOVQIN TOZALASH, OVOZNI KANALGA BO‘LISH, 2FA/kamerani kod bilan o‘chirish, '
         + 'brauzer izlarini tozalash — QILIB BO‘LMAYDI: bo‘limni ochib halol ayt.',
+      '',
+      'OVOZ, KLONLANGAN OVOZ, FAYL AMALLARI (1.25.0 — 1187 ta iltimos skanerdan o‘tkazildi, '
+        + '102 teshik yopildi): '
+        + 'OVOZ ROSTDAN CHIQDIMI — sound_check: ovoz chiqarib AYNI PAYTDA mikrofondan yozadi va '
+        + 'jimlik bilan solishtiradi (dB farqi). “ovoz chiqyaptimi”, “karnayni tekshir”, '
+        + '“mikrofonni sinab ko‘r” shu vosita. `heard:false` bo‘lsa SABABNI aytadi (ovoz '
+        + 'o‘chirilgan, daraja past, boshqa qurilma); mikrofon ruxsati yo‘q bo‘lsa `heard:null` '
+        + '— O‘SHANDA “ovoz chiqdi” DEMA. sound_settings — output/input/alert darajasi, '
+        + 'qo‘yilgach QAYTA O‘QILADI; chap/o‘ng balans va ogohlantirish ovozining TURI SIP '
+        + 'qulfida, faqat bo‘lim ochiladi. play_sound — tizim ovozlari (Ping, Basso…). '
+        + 'MENING OVOZIM (ElevenLabs klon) — my_voice_say({text}): egasining O‘Z ovozida '
+        + 'gapiradi va karnaydan chiqqani mikrofon bilan tasdiqlanadi. my_voice_file({text,out}) '
+        + '— mp3 yozadi (voiceover, Reels ovozi), fayl diskdan qayta o‘qiladi. '
+        + 'my_voice_status — oylik limitdan qancha qolgani. '
+        + 'KALIT/OVOZ sozlanmagan yoki OYLIK LIMIT tugagan bo‘lsa ok:false qaytadi — '
+        + '“ovozingizda aytdim” DEMA; o‘shanda say_text (Mac ovozi) bilan aytishni taklif qil. '
+        + 'ILOVA OVOZ KLONLAMAYDI — klonlash ElevenLabs saytida qilinadi, kalit va ovoz '
+        + 'Sozlamalar › Ovoz › “Mening ovozim” ga kiritiladi. '
+        + 'FAYL AMALLARI — file_tools: folder_size, owner, dir_diff (ikki papkani solishtirish), '
+        + 'split/join (bo‘laklash — yig‘indi asl hajmga teng bo‘lmasa “bo‘ldi” DEMAYDI), '
+        + 'rename_pattern. file_holder — faylni qaysi dastur ushlab turgani (bo‘sh = hech kim). '
+        + 'trash_restore — savatdan qaytarish: nomi aytilmasa yoki bir nechta mos kelsa '
+        + 'SO‘RAYDI, taxmin bilan qaytarmaydi. '
+        + 'MATN — text_stat: so‘z/belgi/o‘qish vaqti, lotin↔kirill. Ikkilik faylni RAD ETADI. '
+        + 'BOSHQA: world_time (boshqa shaharda vaqt — shahar tanilmasa vaqtni TO‘QIMAYDI), '
+        + 'tidy_scan (tartib hisoboti — HECH NARSA O‘CHIRMAYDI, faqat ko‘rsatadi), '
+        + 'notify_manage (bildirishnoma bo‘limi; o‘qilmaganlar SONINI sanab bo‘lmaydi — '
+        + 'Full Disk Access kerak, RAQAM TO‘QIMA).',
       '',
       'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
         'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +
@@ -2223,9 +2258,16 @@ ipcMain.handle('gemini:ttsPreview', async (_e, { voice }) => {
 let ttsPreferred = null;
 let ttsDemotedAt = 0;
 const TTS_RETRY_DEMOTED = 10 * 60 * 1000;
+let lastElevenWhy = '';   // 1.25.0: klonlangan ovoz nega ishlamadi (quota / bad_key / network)
 
-function ttsOrder(want) {
-  const all = ['edge', 'gemini', 'mac'];
+function elevenReady(s = {}) { return !!(s.elevenKey && s.elevenVoiceId); }
+
+function ttsOrder(want, settings = {}) {
+  // 1.25.0: klonlangan ovoz sozlangan bo'lsa BIRINCHI u sinaladi — egasi "haqiqiy
+  // odam tovushi" so'radi. Oylik limit tugasa zanjir o'zi Edge/Mac'ga tushadi
+  // (egasi "baribir tugab qoladi" dedi), ya'ni ilova JIM QOLMAYDI.
+  const all = [...(elevenReady(settings) ? ['eleven'] : []), 'edge', 'gemini', 'mac'];
+  if (want === 'eleven') return elevenReady(settings) ? ['eleven', 'edge', 'mac'] : ['edge', 'mac'];
   if (want !== 'auto') return [want];
   if (ttsPreferred && Date.now() - ttsDemotedAt < TTS_RETRY_DEMOTED) {
     return [ttsPreferred, ...all.filter(x => x !== ttsPreferred)];
@@ -2241,12 +2283,14 @@ function ttsWorked(source) {
 async function speakText(text, lang, prosody, settings = store.getSettings()) {
   const want = settings.ttsProvider || 'auto';
   const errors = [];
-  const order = ttsOrder(want);
+  let elevenFell = '';
+  const order = ttsOrder(want, settings);
 
   for (const source of order) {
     const r = await speakVia(source, text, lang, prosody, settings, errors);
-    if (r) { ttsWorked(source); return r; }
-    if (want !== 'auto') return { ok: false, error: errors[errors.length - 1] || 'ovoz olinmadi' };
+    if (r) { ttsWorked(source); return elevenFell ? { ...r, fellBack: elevenFell } : r; }
+    if (source === 'eleven') elevenFell = lastElevenWhy || 'xato';
+    if (want !== 'auto' && want !== 'eleven') return { ok: false, error: errors[errors.length - 1] || 'ovoz olinmadi' };
   }
   log.error('tts', errors.join(' | '));
   return { ok: false, error: errors.join(' | ') || 'Ovoz manbai topilmadi' };
@@ -2254,6 +2298,21 @@ async function speakText(text, lang, prosody, settings = store.getSettings()) {
 
 /** One voice source. Returns a reply, or null so the caller tries the next. */
 async function speakVia(source, text, lang, prosody, settings, errors) {
+  if (source === 'eleven') {
+    // Egasining klonlangan ovozi. Xato BOSILMAYDI: sababi jurnalga yoziladi va
+    // `lastElevenWhy` ga qo'yiladi, chaqiruvchi keyingi manbaga tushadi.
+    lastElevenWhy = '';
+    const r = await eleven.synthesize(text, {
+      key: settings.elevenKey, voiceId: settings.elevenVoiceId,
+      model: settings.elevenModel || eleven.DEF_MODEL,
+    });
+    if (r.ok) return { ok: true, mp3Base64: r.mp3.toString('base64'), source: 'eleven' };
+    lastElevenWhy = r.why || 'xato';
+    errors.push('eleven: ' + (r.note || r.why));
+    log.error('tts', 'eleven ' + r.why + ' — ' + (r.note || ''));
+    return null;
+  }
+
   if (source === 'edge') {
     try {
       const voice = lang === 'en' ? settings.edgeVoiceEn : settings.edgeVoiceUz;
@@ -2289,6 +2348,17 @@ ipcMain.handle('tts:speak', async (_e, { text, lang }) => {
   if (!r.ok) log.error('tts', r.error);
   return r;
 });
+ipcMain.handle('eleven:voices', async () => eleven.listVoices({ key: store.getSettings().elevenKey }));
+ipcMain.handle('eleven:quota', async () => eleven.quota({ key: store.getSettings().elevenKey }));
+ipcMain.handle('eleven:test', async (_e, a = {}) => {
+  const s2 = store.getSettings();
+  return eleven.test({
+    key: a.key || s2.elevenKey,
+    voiceId: a.voiceId || s2.elevenVoiceId,
+    model: s2.elevenModel || eleven.DEF_MODEL,
+  });
+});
+
 ipcMain.handle('tts:active', async () => {
   const s2 = store.getSettings();
   const voices = await macTts.listVoices();
@@ -2298,6 +2368,9 @@ ipcMain.handle('tts:active', async () => {
     provider: s2.ttsProvider || 'auto',
     hasEdge: true,
     hasGemini: !!s2.apiKey,
+    hasEleven: elevenReady(s2),
+    elevenVoice: s2.elevenVoiceName || '',
+    elevenWhy: lastElevenWhy || '',
     macVoice: uz,
     macLang: info ? info.lang : '',
     turkish: !!(info && info.lang.startsWith('tr')),
@@ -2326,6 +2399,16 @@ ipcMain.handle('tts:preview', async (_e, { voice, lang, source }) => {
     if (source === 'mac') {
       const r = await macTts.synthesize(text, lang, { voice, prosody: edgeTts.prosodyFor({}) });
       return { ok: true, wavBase64: r.wav.toString('base64'), source: 'mac', voice: r.voice, spoken: r.spoken };
+    }
+    if (source === 'eleven') {
+      // 1.25.0: klonlangan ovoz namunasi. Ishlamasa Edge'ga JIMGINA o'tmaydi —
+      // sababi qaytariladi, chunki egasi AYNAN o'z ovozini eshitmoqchi.
+      const r = await eleven.synthesize(text, {
+        key: settings.elevenKey, voiceId: voice || settings.elevenVoiceId,
+        model: settings.elevenModel || eleven.DEF_MODEL,
+      });
+      if (!r.ok) return { ok: false, error: r.note || r.why, why: r.why };
+      return { ok: true, mp3Base64: r.mp3.toString('base64'), source: 'eleven' };
     }
     const mp3 = await edgeTts.synthesize(text, voice, { prosody: edgeTts.prosodyFor({}) });
     return { ok: true, mp3Base64: mp3.toString('base64'), source: 'edge' };

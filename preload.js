@@ -93,6 +93,9 @@ contextBridge.exposeInMainWorld('hamdard', {
     active: () => ipcRenderer.invoke('tts:active'),
     openVoiceSettings: () => ipcRenderer.invoke('tts:openVoiceSettings'),
     diagnose: () => ipcRenderer.invoke('tts:diagnose'),
+    elevenVoices: () => ipcRenderer.invoke('eleven:voices'),
+    elevenQuota: () => ipcRenderer.invoke('eleven:quota'),
+    elevenTest: (key, voiceId) => ipcRenderer.invoke('eleven:test', { key, voiceId }),
   },
   app: {
     info: () => ipcRenderer.invoke('app:info'),

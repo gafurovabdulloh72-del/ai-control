@@ -255,6 +255,55 @@
       'Bir xil rasmlarni top',
       'Tadbirni takrorlanadigan qil',
     ]],
+    // ===== 1.25.0 — ovoz, klonlangan ovoz, fayl amallari, tartib =====
+    ['Mening ovozim', [
+      'Mening ovozim bilan ayt: “Salom, bugun bandman”',
+      'Shu matnni mening ovozimda yozib ber',
+      'Reelsga ovoz yozib ber',
+      'Ovoz limiti qancha qoldi',
+      'Ovozim ishlayaptimi',
+      'Haqiqiy odam ovozida gapir',
+    ]],
+    ['Ovoz va karnay', [
+      'Ovoz chiqyaptimi tekshir',
+      'Mikrofonni sinab ko‘r',
+      'Ovozni ellikka qo‘y',
+      'Ogohlantirish ovozini pasaytir',
+      'Xato ovozini chalib ber',
+      'Ovoz darajalarini ko‘rsat',
+    ]],
+    ['Fayl amallari', [
+      'Shu papka qancha joy egallayapti',
+      'Bu faylni kim ushlab turibdi',
+      'Ikki papkani solishtir',
+      'Katta faylni bo‘laklarga bo‘l',
+      'Bo‘laklarni birlashtir',
+      'Fayllarni nomi bo‘yicha qayta nomla',
+    ]],
+    ['Savat va tartib', [
+      'Savatdan “reja.txt” ni qaytar',
+      'Tartib hisobotini ber',
+      'Takroriy dasturlarni ko‘rsat',
+      'Eski yuklanmalarni ko‘rsat',
+      'Katta jurnal fayllarini top',
+      'Xotirani ko‘p yeyayotgan dasturni ayt',
+    ]],
+    ['Matn va yozuv', [
+      'Shu matnda nechta so‘z borligini ayt',
+      'Matnni kirillga o‘gir',
+      'Matnni abzatslarga bo‘l',
+      'Shu matnni rasmiy uslubda qayta yoz',
+      'Matnni tabiiyroq qilib ber',
+      'Qaysi so‘zni ko‘p ishlatganman',
+    ]],
+    ['Vaqt va dunyo', [
+      'Tokioda soat nechaligini ayt',
+      'Dubay bilan vaqt farqini ayt',
+      'Nyu-Yorkda hozir ish vaqtimi — ko‘rsat',
+      'Istanbulda soat nechaligini ayt',
+      'Bildirishnomalarni jim qil',
+      'Takroriy ogohlantirishni o‘chir',
+    ]],
   ];
 
   function flat() {

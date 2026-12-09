@@ -134,12 +134,17 @@ t('danger flags are set on exactly the destructive tools', () => {
   // yangi fayl yozadi — ikkisi ham danger. access_setting, crash_reports, icloud_status,
   // mic_level, pick_color, photo_place, contacts_extra, app_status faqat O'QIYDI yoki bo'lim
   // ochadi — danger EMAS.
+  // 1.25.0: file_tools fayl bo'ladi/qo'shadi/nomini o'zgartiradi, trash_restore savatdan
+  // qaytaradi (mavjud fayl ustiga chiqishi mumkin), my_voice_file yangi mp3 yozadi —
+  // uchtasi ham danger. sound_check/sound_settings/play_sound/my_voice_say/my_voice_status
+  // va o'quvchi vositalar (file_holder, text_stat, notify_manage, world_time, tidy_scan)
+  // hech narsa yozmaydi — danger EMAS.
   assert.deepStrictEqual(danger, ['adobe_script', 'app_uninstall', 'calendar_add', 'calendar_move',
-    'claude_code_task', 'clean_caches', 'download_file', 'empty_trash', 'file_manage', 'force_quit_app',
-    'image_action', 'mail_action', 'mail_send', 'make_call', 'media_convert', 'memory_forget',
-    'message_send', 'office_doc', 'pdf_action', 'power_action', 'print_file', 'replace_selection',
-    'run_applescript', 'run_shell', 'run_web_js', 'set_dns', 'sleep_mac', 'trash_file',
-    'type_text', 'write_text_file']);
+    'claude_code_task', 'clean_caches', 'download_file', 'empty_trash', 'file_manage', 'file_tools',
+    'force_quit_app', 'image_action', 'mail_action', 'mail_send', 'make_call', 'media_convert',
+    'memory_forget', 'message_send', 'my_voice_file', 'office_doc', 'pdf_action', 'power_action',
+    'print_file', 'replace_selection', 'run_applescript', 'run_shell', 'run_web_js', 'set_dns',
+    'sleep_mac', 'trash_file', 'trash_restore', 'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));
 });

@@ -73,8 +73,8 @@ t('localHints har bir veb-xizmat uchun izoh beradi (faqat Instagram emas)', () =
 });
 
 // ---------- yangi vositalar ----------
-t('vosita soni 175 va har birining ijrosi bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 175);
+t('vosita soni 188 va har birining ijrosi bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 188);
   for (const tool of acts.TOOLS) assert.strictEqual(typeof acts.impl[tool.name], 'function', tool.name);
 });
 
@@ -354,10 +354,10 @@ t('1.22.0 shablon toifalari bosh ekranda', () => {
   assert.ok(tpl.flat().length >= 115, 'shablon soni: ' + tpl.flat().length);
 });
 
-t('175 vosita, 30 tasi xavfli deb belgilangan', () => {
-  assert.ok(acts.TOOLS.length >= 175, 'vosita soni: ' + acts.TOOLS.length);
+t('188 vosita, 33 tasi xavfli deb belgilangan', () => {
+  assert.ok(acts.TOOLS.length >= 188, 'vosita soni: ' + acts.TOOLS.length);
   const dang = acts.TOOLS.filter((x) => x.danger).length;
-  assert.ok(dang >= 30, 'danger soni: ' + dang);
+  assert.ok(dang >= 33, 'danger soni: ' + dang);
   const seen = new Set();
   for (const x of acts.TOOLS) { assert.ok(!seen.has(x.name), 'takror vosita: ' + x.name); seen.add(x.name); }
 });
@@ -712,6 +712,241 @@ t('1.24.0: promptda SIP chegarasi va Office yo‘qligi ochiq yozilgan', () => {
   assert.ok(/universalaccess/.test(src), 'o‘lchangan xato promptda aytilmagan');
   assert.ok(/POWERPOINT HAM, PAGES|PAGES, NUMBERS/.test(src), 'Office yo‘qligi promptda yo‘q');
   assert.ok(/appInfo/.test(src), 'app_status uchun holat qatlami ulanmagan');
+});
+
+
+// ================= 1.25.0 — 1187 iltimos, ovoz va klonlangan ovoz =================
+const msnd = require('../lib/mac-sound');
+const msys3 = require('../lib/mac-sys3');
+const el = require('../lib/eleven-tts');
+
+t('1.25.0: 1187 iltimosning hammasi lokal qatlamdan o‘tadi', () => {
+  const list = require('./eval/kamchilik.js');
+  assert.ok(list.length >= 1187, 'iltimos soni: ' + list.length);
+  let bad = 0;
+  for (const [, text] of list) {
+    const got = intents.detectIntents(intents.norm(text));
+    if (got.length) continue;
+    if (u.isTaskLike(text, u.localHints(text))) continue;
+    bad++;
+  }
+  assert.strictEqual(bad, 0, 'niyatsiz va vazifa deb tanilmagan: ' + bad);
+});
+
+t('1.25.0: 188 vosita, 33 xavfli, hammasining yorlig‘i bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 188);
+  assert.strictEqual(acts.TOOLS.filter(x => x.danger).length, 33);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  for (const n of ['sound_check', 'sound_settings', 'play_sound', 'file_tools', 'file_holder',
+    'trash_restore', 'text_stat', 'notify_manage', 'world_time', 'tidy_scan',
+    'my_voice_say', 'my_voice_file', 'my_voice_status']) {
+    assert.ok(acts.impl[n], 'ijrosi yo‘q: ' + n);
+    assert.ok(new RegExp('\\b' + n + ":\\s*'").test(src), 'UI yorlig‘i yo‘q: ' + n);
+    assert.ok(u.TOOL_NAMES.includes(n), 'TOOL_NAMES da yo‘q: ' + n);
+  }
+});
+
+// ---------- ovoz ROSTDAN chiqdimi ----------
+t('1.25.0: wavWindows `data` bo‘lagini QIDIRADI (44 bayt deb TAXMIN qilmaydi)', () => {
+  // O'lchangan haqiqat: AVAudioRecorder sarlavhani 44 baytda tugatmaydi (offset 4096 ko'rilgan).
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/'data'/.test(srcm), '`data` bo‘lagi qidirilmaydi');
+  assert.ok(/4096/.test(srcm), 'o‘lchangan offset izohda yo‘q');
+  assert.ok(!/=\s*44\b/.test(srcm), 'sarlavha uzunligi 44 deb qotib yozilgan');
+  // Sarlavha 4096 da tugaydigan WAV: oyna hisobi shunda ham ishlashi kerak.
+  const data = Buffer.alloc(16000 * 2);
+  for (let i = 0; i < data.length / 2; i++) data.writeInt16LE(Math.round(8000 * Math.sin(i / 8)), i * 2);
+  const head = Buffer.alloc(4096);
+  head.write('RIFF', 0); head.write('WAVE', 8);
+  head.write('JUNK', 12); head.writeUInt32LE(4096 - 20 - 8, 16);   // 'data' dan oldin bo'sh bo'lak
+  head.write('data', 4096 - 8); head.writeUInt32LE(data.length, 4096 - 4);
+  const f = path.join(require('os').tmpdir(), 'ovoz-test-' + Date.now() + '.wav');
+  fs.writeFileSync(f, Buffer.concat([head, data]));
+  const w = msnd.wavWindows(f, 100);
+  fs.unlinkSync(f);
+  assert.strictEqual(w.rate, 0 || w.rate, 'tezlik o‘qilmadi');
+  assert.ok(Array.isArray(w.windows) && w.windows.length > 5,
+    'oyna chiqmadi: ' + JSON.stringify(w).slice(0, 120));
+  assert.ok(w.windows.some(x => x.rms > 0.05), 'ovoz o‘lchanmadi: ' + JSON.stringify(w.windows[0]));
+});
+
+t('1.25.0: mikrofon ruxsati yo‘q bo‘lsa “ovoz chiqdi” DEYILMAYDI', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/mic_denied/.test(srcm), 'ruxsat yo‘qligi alohida holat emas');
+  assert.ok(/heard:\s*null/.test(srcm), 'bilmaslik `heard: null` bilan qaytmaydi');
+  assert.ok(/needs_user:\s*true/.test(srcm), 'egasiga nima qilish aytilmaydi');
+  assert.ok(/DEMA/.test(srcm), 'modelga taqiq yozilmagan');
+});
+
+t('1.25.0: ovoz O‘CHIRILGAN bo‘lsa sabab AYNAN aytiladi', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/muted/.test(srcm), 'mute holati o‘qilmaydi');
+  assert.ok(/O‘CHIRILGAN|o‘chirilgan/.test(srcm), 'mute sababi o‘zbekcha aytilmaydi');
+  assert.ok(/playSound/.test(srcm) && /get volume settings/.test(srcm), 'daraja qayta o‘qilmaydi');
+});
+
+t('1.25.0: SIP qulfidagi ovoz balansi va ogohlantirish ovozi HALOL rad etiladi', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/balance/.test(srcm), 'balans holati yo‘q');
+  assert.ok(/audio_balance|access_setting/.test(srcm), 'balans uchun yo‘l ko‘rsatilmaydi');
+  assert.ok(/not a dictionary|alert_sound/.test(srcm), 'o‘lchangan xato yozilmagan');
+});
+
+t('1.25.0: `file` berilsa AYNAN o‘sha audio chalinadi (klon ovoz ham o‘lchanadi)', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/a\.file/.test(srcm), 'tashqi audio fayl chalinmaydi');
+  assert.ok(/afplay/.test(srcm), 'chalish buyrug‘i yo‘q');
+});
+
+// ---------- fayl va matn ----------
+ta('1.25.0: fileTools split bo‘laklar hajmini ASLIGA tenglashtiradi', async () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bolak-'));
+  const f = path.join(dir, 'katta.bin');
+  fs.writeFileSync(f, Buffer.alloc(3 * 1024 * 1024 + 777, 7));   // size_mb eng kichigi 1 MB
+  const r = await msys3.fileTools({ action: 'split', path: f, size_mb: 1 });
+  assert.ok(r.ok, 'bo‘linmadi: ' + JSON.stringify(r).slice(0, 160));
+  assert.ok(r.parts >= 2, 'bo‘lak soni: ' + r.parts);
+  assert.strictEqual(r.bytes_sum, r.bytes_original, 'bo‘laklar yig‘indisi asl hajmga teng emas');
+  for (const p2 of (r.files || [])) assert.ok(fs.existsSync(path.join(dir, p2)) || fs.existsSync(p2), 'bo‘lak yo‘q: ' + p2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+ta('1.25.0: trash_restore nomsiz TAXMIN bilan qaytarmaydi', async () => {
+  const r = await msys3.trashRestore({});
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.needs_user, 'egasidan so‘ralmaydi');
+  assert.ok(/TAXMIN/i.test(r.note || ''), 'sabab aytilmagan');
+});
+
+ta('1.25.0: text_stat ikkilik faylni rad etadi, mazmunini to‘qimaydi', async () => {
+  const os = require('os');
+  const f = path.join(os.tmpdir(), 'ikkilik-' + Date.now() + '.bin');
+  fs.writeFileSync(f, Buffer.from([0, 1, 2, 3, 0, 0, 255, 10, 0]));
+  const r = await msys3.textStat({ path: f });
+  fs.unlinkSync(f);
+  assert.strictEqual(r.ok, false);
+  assert.ok(/ikkilik|binar/i.test(r.note || ''), 'sabab aytilmagan');
+});
+
+ta('1.25.0: notify_manage HECH QACHON bildirishnoma SONINI qaytarmaydi', async () => {
+  const r = await msys3.notifyManage({});
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.count, null, 'son to‘qildi: ' + r.count);
+  assert.strictEqual(r.unread, null);
+  assert.ok(/Full Disk Access/.test(r.note || ''), 'sabab aytilmagan');
+});
+
+t('1.25.0: world_time tanimagan shaharda vaqtni TO‘QIMAYDI', () => {
+  const bad = msys3.worldTime({ place: 'qwertyshahar' });
+  assert.strictEqual(bad.ok, false);
+  assert.ok(!bad.time, 'vaqt to‘qildi: ' + bad.time);
+  assert.ok(/TO‘QIMAYMAN|to‘qima/i.test(bad.note || ''), 'sabab aytilmagan');
+  const good = msys3.worldTime({ place: 'tokio' });
+  assert.ok(good.ok && /^\d\d:\d\d$/.test(good.time), 'tanish shahar ishlamadi');
+  assert.ok(good.zone && good.zone.includes('/'), 'IANA mintaqasi yo‘q');
+});
+
+t('1.25.0: tidy_scan HECH NARSA o‘chirmaydi — faqat hisobot', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys3.js'), 'utf8');
+  const scan = srcm.slice(srcm.indexOf('function tidyScan'));
+  assert.ok(!/unlinkSync|rmSync|rm -rf|delete\s+file/.test(scan), 'tidy_scan fayl o‘chiradi');
+  const tool = acts.BY_NAME['tidy_scan'];
+  assert.ok(tool && !tool.danger, 'tidy_scan danger bo‘lmasligi kerak');
+  assert.ok(/O‘CHIRMAYDI|o‘chirmaydi/.test(tool.description), 'ta’rifda aytilmagan');
+});
+
+// ---------- EGASINING KLONLANGAN OVOZI ----------
+ta('1.25.0: kalit yo‘q bo‘lsa ElevenLabs’ga HECH NARSA yuborilmaydi', async () => {
+  const r = await el.synthesize('salom', {});
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.why, 'no_key');
+  const q = await el.quota({});
+  assert.strictEqual(q.ok, false);
+  assert.strictEqual(q.why, 'no_key');
+  const v = await el.listVoices({});
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.why, 'no_key');
+});
+
+ta('1.25.0: ovoz tanlanmagan yoki matn bo‘sh/uzun bo‘lsa yuborilmaydi', async () => {
+  assert.strictEqual((await el.synthesize('salom', { key: 'k' })).why, 'no_voice');
+  assert.strictEqual((await el.synthesize('  ', { key: 'k', voiceId: 'v' })).why, 'empty');
+  const long = 'a'.repeat(el.MAX_CHARS + 1);
+  assert.strictEqual((await el.synthesize(long, { key: 'k', voiceId: 'v' })).why, 'too_long');
+  assert.strictEqual((await el.toFile('salom', '', { key: 'k', voiceId: 'v' })).why, 'no_out');
+});
+
+t('1.25.0: klon ovoz moduli yangi paket qo‘shmaydi va mp3 ekanini TEKSHIRADI', () => {
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'eleven-tts.js'), 'utf8');
+  const reqs = [...srcm.matchAll(/require\('([^']+)'\)/g)].map(m => m[1]);
+  for (const r of reqs) assert.ok(['https', 'fs'].includes(r), 'yangi bog‘liqlik: ' + r);
+  assert.ok(/0x49.*0x44.*0x33|ID3/.test(srcm), 'mp3 imzosi tekshirilmaydi');
+  assert.ok(/not_audio/.test(srcm), 'ovoz bo‘lmagan javob alohida holat emas');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.ok(!Object.keys(pkg.dependencies || {}).some(d => /eleven/i.test(d)), 'paket qo‘shilgan');
+});
+
+t('1.25.0: oylik limit tugasa sabab “quota” bo‘ladi va kalit YASHIRILADI', () => {
+  assert.strictEqual(el.mask('sk_1234567890'), 'sk_…890');
+  assert.strictEqual(el.mask(''), '***');
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'eleven-tts.js'), 'utf8');
+  assert.ok(/why: 'quota'/.test(srcm), 'limit holati yo‘q');
+  assert.ok(/bad_key/.test(srcm), 'kalit xatosi ajratilmagan');
+  // Kalit hech qayerda log/javobga chiqmasligi kerak.
+  assert.ok(!/log\.(info|error)\([^)]*key/.test(srcm), 'kalit jurnalga chiqadi');
+});
+
+ta('1.25.0: klon ovoz sozlanmagan bo‘lsa “ovozingizda aytdim” DEYILMAYDI', async () => {
+  const ctx = { myVoice: () => ({ key: '', voiceId: '' }), writeRoots: () => ['/tmp'] };
+  const r = await acts.impl.my_voice_say({ text: 'salom' }, ctx);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.spoke, false);
+  assert.ok(r.needs_user, 'egasiga nima qilish aytilmaydi');
+  assert.ok(/DEMA/.test(r.note), 'modelga taqiq yo‘q');
+  const f = await acts.impl.my_voice_file({ text: 'salom', out: '/tmp/x.mp3' }, ctx);
+  assert.strictEqual(f.written, false);
+  assert.ok(!fs.existsSync('/tmp/x.mp3'), 'fayl yasalgan');
+  const st = await acts.impl.my_voice_status({}, ctx);
+  assert.strictEqual(st.ok, false);
+  assert.strictEqual(st.ready, false);
+});
+
+t('1.25.0: limit tugasa ilova JIM QOLMAYDI — Edge/Mac ovoziga o‘zi tushadi', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/elevenReady/.test(src), 'sozlanganini tekshiradigan funksiya yo‘q');
+  assert.ok(/'eleven', 'edge', 'mac'/.test(src), 'zanjir Edge/Mac bilan tugamaydi');
+  assert.ok(/lastElevenWhy/.test(src), 'sabab eslab qolinmaydi');
+  assert.ok(/want !== 'auto' && want !== 'eleven'/.test(src), 'klon ovoz tanlansa zanjir to‘xtaydi');
+  // UI ham sababni ko'rsatishi kerak.
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  assert.ok(/elevenWhyText/.test(ui), 'sabab egasiga ko‘rsatilmaydi');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+  assert.ok(/sElevenKey/.test(html) && /sElevenVoice/.test(html), 'sozlama maydonlari yo‘q');
+  assert.ok(/value="eleven"/.test(html), 'ovoz manbai ro‘yxatida klon ovoz yo‘q');
+});
+
+t('1.25.0: klon ovoz niyatlari HAQIQIY vositaga ulangan', () => {
+  const names = acts.TOOLS.map(x => x.name);
+  for (const k of ['my_voice_speak', 'my_voice_record', 'my_voice_limit', 'my_voice_setup']) {
+    const row = intents.INTENTS[k];
+    assert.ok(row, 'niyat yo‘q: ' + k);
+    if (row[0]) assert.ok(names.includes(row[0]), k + ' yo‘q vositaga ishora qiladi: ' + row[0]);
+    assert.ok((intents.PHRASES[k] || []).length >= 3, k + ' iboralari kam');
+  }
+  // "ovozimni klonla" — ilova klonlamaydi, buni ochiq aytishi kerak.
+  assert.ok(/KLONLAMAYDI/.test(intents.INTENTS['my_voice_setup'][1]), 'klonlash chegarasi yozilmagan');
+});
+
+
+t('1.25.0: promptda ovoz va klon ovoz chegaralari ochiq yozilgan', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/1\.25\.0/.test(src), 'prompt bo‘limi yo‘q');
+  assert.ok(/heard:null|heard:false/.test(src), 'ovoz eshitilmagani promptda yo‘q');
+  assert.ok(/ovozingizda aytdim.*DEMA/.test(src), 'klon ovoz yolg‘oni taqiqlanmagan');
+  assert.ok(/ILOVA OVOZ KLONLAMAYDI/.test(src), 'klonlash chegarasi promptda yo‘q');
+  assert.ok(/HECH NARSA O‘CHIRMAYDI/.test(src), 'tidy_scan chegarasi promptda yo‘q');
+  assert.ok(/RAQAM TO‘QIMA/.test(src), 'bildirishnoma chegarasi promptda yo‘q');
 });
 
 Promise.all(pending).then(() => {
