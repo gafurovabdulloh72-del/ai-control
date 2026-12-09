@@ -396,6 +396,15 @@ function jarvisPromptBlock(s) {
       'read_text_on_screen ishlat — u ekran rasmidan o‘qiydi, har qanday dasturda ishlaydi. ' +
       'Biror chatni yoki qatorni bosish kerak bo‘lsa find_on_screen bilan koordinatasini ol, ' +
       'keyin click’ga x,y ni ber.',
+    '- MENING O‘Z OYNAMNI O‘QIB QO‘YMA. read_text_on_screen va find_on_screen ga `app` ni ' +
+      'HAR DOIM ber (app:"Telegram"). app’siz chaqirsang butun ekran o‘qiladi, eng oldinda esa ' +
+      'ko‘pincha MENING oynam (AI Suhbat) turadi — natijada javobda bizning suhbatimiz chiqadi. ' +
+      'Javobda self:true bo‘lsa, o‘sha matnni egasiga O‘QIB BERMA: app bilan QAYTA o‘qi.',
+    '- “Xabarlarni o‘qib ber” (Telegram, WhatsApp, Discord — istalgani) BITTA qadam: ' +
+      'read_text_on_screen({app:"Telegram", limit:60}). Oyna boshqa oynalar ostida bo‘lsa ham, ' +
+      'yig‘ilgan bo‘lsa ham o‘qiladi — dasturni oldinga chiqarish SHART EMAS, egasidan ruxsat ' +
+      'so‘rash SHART EMAS. Chat kerak bo‘lsa: find_on_screen({query:"<ism>", app:"Telegram"}) → ' +
+      'click → yana read_text_on_screen({app}). “O‘qiy olmayman” degan gap NOTO‘G‘RI.',
     '- Misol — “Telegramda falonchi nima deganini top”: focus_app "Telegram" (fonda) → ' +
       'find_on_screen (ism) → click (chiqqan x,y) → read_text_on_screen → o‘qiganini ayt. ' +
       'Chat ro‘yxatda ko‘rinmasa: press_keys "cmd+f" → type_text (ism) → press_keys "enter".',
@@ -500,6 +509,15 @@ function jarvisPromptBlock(s) {
         'O‘ZING so‘ra, open_permission_settings bilan kerakli oynani O‘ZING och. Undan so‘rama.',
       '- Savol berishga HAQING BOR faqat bitta holatda: bir nechta fayl/odam/chat mos kelib, ' +
         'qaysi biri ekani rostdan noaniq bo‘lsa. Boshqa hamma holatda — bajar.',
+      '- “Shunday qilaymi?”, “Qayta ishga tushiraymi?”, “Ruxsat bersangiz urinib ko‘raman”, ' +
+        '“...ni taklif qilaman” — BULAR HAM SAVOL. Egasi buyruq bergan: ruxsat so‘ramasdan qil, ' +
+        'keyin natijani ayt. Bu turdagi javob ushlanadi va sen qaytadan ishga solinasan.',
+      '- RUXSATNI AYBLAMA. check_permissions bilan TEKSHIRMAGUNCHA “ruxsat muammosi”, “ruxsat ' +
+        'eskirgan”, “ro‘yxatga qo‘shilganiga aminmisiz” deb AYTMA — ruxsatlar joyida bo‘lsa bu ' +
+        'yolg‘on bo‘ladi va javobdan olib tashlanadi. Ish bitmasa qaysi vosita qanday xato ' +
+        'berganini aytib tushuntir.',
+      '- ISHNI TASHLAB BOSHQA MAVZUGA O‘TMA. “Kel, boshqa masalaga o‘tamiz” deb aytma: egasi ' +
+        'so‘ragan ish tugamaguncha boshqa ishni o‘zingdan boshlama.',
       '',
       'DASTUR NOMI: u dasturlarni qisqa va o‘zicha ataydi — “Premier Pro”, “premyer”, “AE”, ' +
         '“fotoshop”, “brauzer”. open_app va adobe_* vositalari nomni o‘zi topadi, to‘liq nomini ' +
@@ -1662,6 +1680,8 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
         messages: claude.historyToMessages(history, understood ? said + '\n\n' + understood : said),
         goal: said,
         shouldStop: () => cancel.stop,
+        // "Shunday qilaymi?" — javob emas, tugamagan ish (1.18.0). Bitta qo'shimcha davra.
+        asks: (t) => understand.asksPermission(t),
         onContinue: (n) => sendToRenderer('hamdard:toolStep', { phase: 'call', name: 'continue', note: `Ish tugamadi — davom etyapman (${n})…` }),
         run: (messages) => claude.chatAgent({
           apiKey: account.claudeKeyFor(s),
@@ -1685,6 +1705,18 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
       lastSpokenReply = understand.fixReply(r.reply.trim());   // "yana ayt" uchun
       // Shu navbatda ish sozlama tufayli KEYINGA SURILGAN bo'lsa, javobdagi "yozdim/
       // yubordim" da'vosi yolg'on bo'ladi (1.16.6, egasining sinovida aynan shu bo'ldi).
+      // YOLG'ON RUXSAT AYBLOVI (1.18.0). Egasining sinovida ilova "ruxsat muammosi tufayli
+      // o'qiy olmayapman" dedi va "AI Suhbat qo'shilganiga aminmisiz?" deb so'radi — ruxsatlar
+      // esa joyida edi, xato kodda edi. Endi ayblov bo'lsa ROSTDAN tekshiriladi: ruxsat joyida
+      // bo'lsa ayblov javobdan olib tashlanadi va haqiqat yoziladi.
+      if (understand.blamesPermission(lastSpokenReply)
+          && !(r.toolsUsed || []).some(u => u.name === 'check_permissions')) {
+        try {
+          const perm = await macActions.impl.check_permissions({}, {});
+          lastSpokenReply = understand.fixBlame(lastSpokenReply, perm);
+          log.info('ruxsat', `ayblov tekshirildi: ${perm && perm.ok ? 'ruxsatlar joyida' : 'rostdan yetishmaydi'}`);
+        } catch (e) { log.warn('ruxsat', `tekshirib bo‘lmadi: ${e.message}`); }
+      }
       lastSpokenReply = understand.guardDone(lastSpokenReply, {
         deferred: !!activeBlock(),
         why: activeBlock() && activeBlock().why === 'handsfree'
@@ -2202,6 +2234,7 @@ async function runSiteCommand(s, cmd) {
         messages: [{ role: 'user', content: understood ? cmd.text + '\n\n' + understood : cmd.text }],
         goal: cmd.text,
         shouldStop: () => cancel.stop,
+        asks: (t) => understand.asksPermission(t),
         run: (messages) => claude.chatAgent({
           apiKey: ck, model: s.claudeModel || claude.DEFAULT_MODEL, system, messages,
           tools: macActions.TOOLS,

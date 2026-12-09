@@ -493,6 +493,43 @@ t('o‘rganilgan ish boshqa kompyuterga ham o‘tadi', () => {
   assert.ok(/a\.recipes/.test(mg) && /b\.recipes/.test(mg), 'sinxronda retseptlar birlashmaydi');
 });
 
+t('mayda savol ushlanadi va ish qaytadan boshlanadi (1.18.0)', () => {
+  // Ikki joyda ham: ovozli/yozma Jarvis yo'li va saytdan kelgan buyruq.
+  const hits = (mainSrc.match(/asks: \(t\) => understand\.asksPermission\(t\)/g) || []).length;
+  assert.ok(hits >= 2, `asks faqat ${hits} joyda ulangan`);
+  assert.ok(/function noAskMessages/.test(R('lib/persist.js')), 'qo‘shimcha davra matni yo‘q');
+});
+
+t('yolg‘on ruxsat ayblovi ROSTDAN tekshiriladi (1.18.0)', () => {
+  const i = mainSrc.indexOf('understand.blamesPermission(lastSpokenReply)');
+  assert.ok(i > 0, 'ayblov tekshirilmaydi');
+  const blok = mainSrc.slice(i, i + 700);
+  assert.ok(/check_permissions/.test(blok), 'ruxsat tekshirilmaydi');
+  assert.ok(/understand\.fixBlame\(/.test(blok), 'yolg‘on ayblov olib tashlanmaydi');
+  assert.ok(/toolsUsed \|\| \[\]\)\.some/.test(blok), 'allaqachon tekshirilganini bilmaydi');
+});
+
+t('promptda “o‘z oynamni o‘qimayman” va “so‘rama” qoidalari bor (1.18.0)', () => {
+  assert.ok(/MENING O‘Z OYNAMNI O‘QIB QO‘YMA/.test(mainSrc), 'o‘z oynasi qoidasi yo‘q');
+  assert.ok(/self:true/.test(mainSrc), 'self belgisi promptda tushuntirilmagan');
+  assert.ok(/read_text_on_screen\(\{app:"Telegram", limit:60\}\)/.test(mainSrc), 'xabar o‘qish yo‘li aytilmagan');
+  assert.ok(/BULAR HAM SAVOL/.test(mainSrc), 'mayda savol taqiqi yo‘q');
+  assert.ok(/RUXSATNI AYBLAMA/.test(mainSrc), 'ruxsatni ayblash taqiqi yo‘q');
+  assert.ok(/ISHNI TASHLAB BOSHQA MAVZUGA O‘TMA/.test(mainSrc), 'mavzu almashtirish taqiqi yo‘q');
+});
+
+t('ekran vositalari app parametrini oladi (1.18.0)', () => {
+  const { TOOLS } = require('../lib/mac-actions');
+  for (const name of ['read_text_on_screen', 'find_on_screen', 'see_screen']) {
+    const d = TOOLS.find(x => x.name === name);
+    assert.ok(d, `${name} yo‘q`);
+    assert.ok(d.parameters.properties.app, `${name} da app yo‘q — o‘z oynam o‘qiladi`);
+  }
+  const rt = TOOLS.find(x => x.name === 'read_text_on_screen');
+  assert.ok(/HAR DOIM ber/.test(rt.description), 'app majburiyligi aytilmagan');
+  assert.ok(/self:true/.test(rt.description), 'self belgisi tushuntirilmagan');
+});
+
 run().then(() => {
   console.log(`\n${pass} ok, ${fail} fail`);
   process.exit(fail ? 1 : 0);
