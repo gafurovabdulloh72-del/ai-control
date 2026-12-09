@@ -964,6 +964,29 @@ t('1.25.1: `say` ga OVOZ NOMI beriladi — inglizcha ovoz o‘zbekchani o‘qima
   assert.ok(tool.parameters.properties.file, 'sxemada file yo‘q');
 });
 
+
+t('1.25.1: AVVAL Edge\'ning uz-UZ ovozi — `say` faqat zaxira va u O‘ZBEKCHA EMAS', () => {
+  // O'lchandi (egasining Mac'i, macOS 27.2.1): turkcha ovoz O'RNATILMAGAN, shuning uchun
+  // `mac-tts.pickVoice(…, 'uz')` **Albert** (inglizcha) qaytaradi. Ya'ni `-v` yolg'iz
+  // yetarli emas — haqiqiy o'zbek talaffuzi uchun Edge (uz-UZ-SardorNeural) kerak.
+  const srcm = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sound.js'), 'utf8');
+  assert.ok(/edge-tts/.test(srcm), 'Edge o‘zbek ovozi umuman ishlatilmaydi');
+  assert.ok(/uz-UZ-SardorNeural/.test(srcm), 'uz-UZ ovozi nomi yo‘q');
+  assert.ok(/uzMp3/.test(srcm), 'Edge mp3 chalinmaydi');
+  // Edge mp3 Mac ovozidan OLDIN sinaladi (tartib muhim: aks holda Albert o‘qiydi).
+  assert.ok(srcm.indexOf('edge-tts') < srcm.indexOf("require('./mac-tts')"),
+    'Edge `say` dan KEYIN sinaladi — demak inglizcha ovoz baribir o‘qib yuboradi');
+  // Vaqtinchalik mp3 chalingach o'chiriladi (fayl qolib ketmasin).
+  assert.ok(/unlinkSync\(uzMp3\)/.test(srcm), 'vaqtinchalik mp3 o‘chirilmaydi');
+  // Halollik: `say` ga tushilsa va ovoz o'zbek/turkcha bo'lmasa — buni OCHIQ aytadi.
+  assert.ok(/voice_source/.test(srcm) && /voice_note/.test(srcm),
+    'javobda ovoz manbasi va ogohlantirish yo‘q');
+  assert.ok(/O\u2018zbekcha gapirdim|O‘zbekcha gapirdim/.test(srcm),
+    '“o‘zbekcha gapirdim DEMA” ogohlantirishi yo‘q');
+  assert.ok(/\/\^\(tr\|uz\)\/i|\(tr\|uz\)/.test(srcm),
+    'ovoz tilining tekshiruvi yo‘q');
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${ok} ok, ${fail} fail`);
   if (fail) process.exit(1);
