@@ -29,6 +29,9 @@ const macClaude = require('./lib/mac-claude');
 const intents = require('./lib/intents');
 const organ = require('./lib/organ');
 const websearch = require('./lib/websearch');
+// 1.20.0 — ketma-ket vazifa (bitta gapda bir nechta ish) va boshqa AI chatiga topshiriq.
+const chain = require('./lib/chain');
+const delegate = require('./lib/delegate');
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -138,6 +141,14 @@ async function runTool(name, args, s = store.getSettings()) {
       // O'RGANISH (1.17.0): bilmagan ishni internetdan o'rganib, XOTIRAGA yozadi.
       // Ikkinchi marta internet shart emas — qadamlar darhol xotiradan keladi.
       learn: (o) => learnTask(o, s),
+      // BOSHQA AI CHATIGA TOPSHIRIQ (1.20.0): matnni ILOVA yozadi — egasi faqat
+      // maqsadni aytadi ("buni men aytmayman, o'zing aytgin").
+      composeAsk: async (prompt) => {
+        const ask = learnAsk(s);          // gemini (yoki Claude) — kalit/akkaunt bo'yicha
+        if (!ask) return '';
+        const r = await ask(prompt, { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] });
+        return String((r && r.text) || '').trim();
+      },
     });
     log.info('tool', `${name} ok`);
     return { ok: true, result };
@@ -554,6 +565,24 @@ function jarvisPromptBlock(s) {
         '({action:"restart"|"shutdown"|"logout"|"sleep"}). Natija verified:false bo‘lsa ' +
         'bajarilmagan — note’dagi sababni ayt.',
       '- Fayl: zip_path, unzip_path, copy_path, quick_look, empty_trash, eject_disk.',
+      '',
+      'VEB-XIZMAT DASTUR EMAS (1.20.0 — egasining videosidan): Instagram, Reels, Facebook, ' +
+        'TikTok, YouTube, Gmail, X — Mac’da DASTUR yo‘q, ular brauzerdagi VARAQ. Egasi ' +
+        '“Instagramdan chiqib ket”, “Reels’ni yop” desa: list_tabs bilan ko‘r, keyin ' +
+        'close_tab({match:"instagram"}). “Ochilgan dasturlar ro‘yxatida yo‘q”, “o‘rnatilmagan” ' +
+        'degan javob XATO — bu javobni BERMA.',
+      '',
+      'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
+        'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +
+        'qadamni bajar, qolgan qadamlarni TAKRORLAMA (ular alohida keladi). “Uni”, “o‘shani” ' +
+        'oldingi qadam natijasiga tegishli.',
+      '',
+      'BOSHQA AI CHATIGA TOPSHIRIQ (1.20.0): “Claude’ga kirib, AI control bo‘limiga kirib, ' +
+        'uni qaytadan tizimla”, “chatgptga shu ishni topshir” — ai_chat_task({service, chat, goal}). ' +
+        'Topshiriq MATNINI O‘ZING yozasan (egasi “buni men aytmayman, o‘zing aytgin” dedi): ' +
+        'goal — egasining qisqa maqsadi, matnni vosita o‘zi to‘ldiradi. Javobni ai_chat_read ' +
+        'bilan o‘qish mumkin. needLogin:true bo‘lsa — hisobga kirilmagan: PAROL YOZMA, egasiga ' +
+        'bir marta “Continue with Google” ni bosishini ayt.',
       '',
       'DASTUR NOMI: u dasturlarni qisqa va o‘zicha ataydi — “Premier Pro”, “premyer”, “AE”, ' +
         '“fotoshop”, “brauzer”. open_app va adobe_* vositalari nomni o‘zi topadi, to‘liq nomini ' +
@@ -1338,6 +1367,31 @@ function navbatAdd(said, extra = {}) {
   return r;
 }
 
+// KETMA-KET VAZIFA (1.20.0). Egasi bitta gapda bir nechta ish aytsa — "Claude'ga kir,
+// keyin AI control bo'limiga kir, keyin uni qaytadan tizimla" — ilgari BUTUN gap bitta
+// vazifa bo'lib ijrochiga ketardi: model birinchi ishni qilib qolganini unutardi. Endi
+// qadamlar navbatga TARTIBI BILAN tushadi (bir vaqtda bitta ish: fokus talashmaydi).
+// Har qadam o'z turida tushuniladi, lekin ijrochiga qaysi qadam ekani aytiladi.
+function navbatAddChain(said, extra = {}) {
+  const parts = chain.split(said, { isTaskLike: (x) => understand.isTaskLike(x) });
+  if (parts.length < 2) return { chain: false, ...navbatAdd(said, extra) };
+  const { history, ...rest } = extra;
+  const ids = [];
+  const done = [];
+  parts.forEach((p, i) => {
+    const note = chain.stepNote({ i: i + 1, total: parts.length, full: said, prev: parts.slice(0, i) });
+    const r = navbatAdd(p, {
+      ...rest,
+      // Faqat BIRINCHI qadam egasining tarixini oladi — qolganlari qadam izohi bilan keladi.
+      history: i === 0 ? history : null,
+      meta: { ...(rest.meta || {}), chain: { i: i + 1, total: parts.length, full: said, note } },
+    });
+    if (r.added) { ids.push(r.id); done.push(p); }
+  });
+  log.info('navbat', `ketma-ket vazifa: ${ids.length}/${parts.length} qadam navbatga tushdi`);
+  return { chain: true, parts, ids, steps: done, last: ids[ids.length - 1], added: ids.length > 0 };
+}
+
 // ---- ishchi: navbatni surib boruvchi ----
 // Bir vaqtda FAQAT BITTA ish: ikki ish bir vaqtda Mac'ni boshqarsa fokus, kursor va
 // klaviatura talashib matn boshqa oynaga yozilib ketardi.
@@ -1376,7 +1430,13 @@ async function navbatPump() {
       try {
         out = task.meta && task.meta.claude
           ? await runClaudeTask(task.meta.claude, s, cancel)
-          : await claudeTurn(s, cancel, { text: task.said, history: navbatHistory.get(task.id) || [], fromQueue: true });
+          : await claudeTurn(s, cancel, {
+            text: task.said,
+            history: navbatHistory.get(task.id) || [],
+            fromQueue: true,
+            // Ketma-ket vazifaning qadami bo'lsa — ijrochi qaysi qadamda turganini biladi.
+            chainNote: task.meta && task.meta.chain ? task.meta.chain.note : '',
+          });
       } catch (e) { out = { ok: false, error: e.message }; }
       finally { activeCancels.delete(cancel); runningCancels.delete(task.id); navbatHistory.delete(task.id); }
 
@@ -1642,7 +1702,23 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
 
   // 6) Oddiy rejim: ish navbatga tushadi, lekin navbat bo'sh bo'lsa xulq O'ZGARMAYDI —
   //    egasi javobni shu turda oladi.
-  const r = navbatAdd(said, { history });
+  // KETMA-KET VAZIFA (1.20.0): "X qil, keyin Y qil" — qadamlar navbatga tartibi bilan
+  // tushadi. Oxirgi qadamning natijasi shu turda qaytadi, oldingilari bajarilgani sayin
+  // ovozda aytiladi (navbatning o'z xabari) — egasi kutib o'tirmaydi.
+  const zan = navbatAddChain(said, { history });
+  if (zan.chain) {
+    if (!zan.added) return { ok: false, error: 'Ketma-ket vazifa navbatga qo‘shilmadi' };
+    const kutadi = navbat.needsConfirm().filter(t => zan.ids.includes(t.id));
+    if (kutadi.length) {
+      return { ok: true, userSaid: shown, confirmId: kutadi[0].id, navbat: navbat.status(), sttModel,
+        reply: `${zan.steps.length} ta ish qabul qildim. Ulardan “${kutadi[0].label || kutadi[0].said}” tasdiq so‘raydi — “ha” deng.` };
+    }
+    const oxirgi = await new Promise(resolve => { navbatWaiters.set(zan.last, resolve); navbatPump(); });
+    const bosh = `${zan.steps.length} ta ishni ketma-ket bajardim.`;
+    const son = (oxirgi && oxirgi.reply) ? `${bosh} ${oxirgi.reply}` : bosh;
+    return { ...(oxirgi || { ok: false, error: 'Javob kelmadi' }), reply: son, userSaid: shown, sttModel, navbat: navbat.status() };
+  }
+  const r = zan;
   if (!r.added) {
     if (r.reason === 'takror') return { ok: true, userSaid: shown, reply: 'Buni allaqachon qabul qilgandim — navbatda turibdi.', takror: true, navbat: navbat.status(), sttModel };
     return { ok: false, error: 'Navbatga qo‘shilmadi: ' + r.reason };
@@ -1659,7 +1735,7 @@ ipcMain.handle('claude:turn', async (_e, { wavBase64, history, text }) => {
   return { ...(natija || { ok: false, error: 'Javob kelmadi' }), userSaid: shown, sttModel, navbat: navbat.status() };
 });
 
-async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
+async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue, chainNote }) {
   if (!account.claudeKeyFor(s)) return { ok: false, error: 'Claude kaliti kiritilmagan — Sozlamalardan kalit kiriting yoki akkaunt bilan kiring' };
   const engine = s.engine === 'claude-text' ? 'claude-text' : 'claude-voice';
   let said = text || '';
@@ -1713,7 +1789,10 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
       // jim to‘xtamaymiz — holatni tekshirib, yangi davra bilan davom etamiz (lib/persist.js).
       // Faqat egasi To‘xtat desa yoki bir xil qadamda qotib qolsak to‘xtaymiz.
       const r = await persist.runUntilDone({
-        messages: claude.historyToMessages(history, understood ? said + '\n\n' + understood : said),
+        // Ketma-ket vazifaning qadami bo'lsa — qaysi qadam ekani va takrorlamaslik
+        // ko'rsatmasi xabarga qo'shiladi (1.20.0).
+        messages: claude.historyToMessages(history, [said, understood, chainNote ? '[KETMA-KET VAZIFA] ' + chainNote : '']
+          .filter(Boolean).join('\n\n')),
         goal: said,
         shouldStop: () => cancel.stop,
         // "Shunday qilaymi?" — javob emas, tugamagan ish (1.18.0). Bitta qo'shimcha davra.

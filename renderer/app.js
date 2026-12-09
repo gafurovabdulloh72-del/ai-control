@@ -219,8 +219,14 @@
       // egasi ataylab "faqat yaqin, baland ovoz" degan — past ovozni ko'tarsak, o'sha
       // rejimning butun ma'nosi yo'qoladi.
       this.level = new InputLevel({ enabled: sens.autoSens !== false && sens.soft !== false });
+      // O'RGANILGAN CHEGARA (1.20.0). `minLoud` MUTLAQ raqam: bir mikrofonda egasining
+      // oddiy gapi 0.05, boshqasida 0.004 — shuning uchun taxmin qilingan 0.008 ba'zi
+      // Mac'da “baqirishga to'g'ri keladi”. Mikrofon sinovi egasining OVOZINI o'lchab
+      // `settings.micFloor` ni yozib qo'yadi; shu bo'lsa taxmin o'rniga O'SHA ishlatiladi.
+      const learned = Number(settings && settings.micFloor) > 0 ? Number(settings.micFloor) : 0;
+      const floorLoud = learned > 0 && sens.autoSens !== false ? Math.min(sens.minLoud, learned) : sens.minLoud;
       this.gate = new SpeechGate({
-        minLoud: sens.minLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false,
+        minLoud: floorLoud, noiseMult: sens.noiseMult, allowSoft: sens.soft !== false,
         autoSens: sens.autoSens !== false,
         // Mashina rejimida ochilish 3 kadr, jimlik 900 ms, tag 0.012 — lib/handsfree.js
         // dagi micPreset('car') bilan bir xil bo'lishi uchun shu yerdan beriladi.
@@ -293,6 +299,12 @@
       if (!this.muted) this.recalibrate();
       return this.muted;
     }
+    /**
+     * “Ovoz kelyapti, lekin gap deb tanilmadi” — gate'ga yon berishni aytadi.
+     * @returns {object|null} null — boshqa pasaytirish joyi qolmadi
+     */
+    relax(why) { return this.gate ? this.gate.relax(why) : null; }
+
     stop() {
       try { this.node && this.node.disconnect(); } catch (_) {}
       try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch (_) {}
@@ -491,15 +503,35 @@
   // na eshitgani, na eshitmagani bilinmadi. Endi ovoz kelib turib gate 12 soniya
   // ochilmasa, ilova buni OCHIQ aytadi va nima qilish kerakligini ko'rsatadi.
   let heardAt = Date.now(), missFrames = 0, deafNoted = false;
+  let deafHard = false;
   function watchDeaf(d) {
     if (d.speaking || d.started) { heardAt = Date.now(); missFrames = 0; deafNoted = false; return; }
     const raw = typeof d.rawRms === 'number' ? d.rawRms : (d.rms || 0);
     if (raw <= 0.004) return;                       // jim xona — kutamiz, bu nuqson emas
     missFrames++;
     if (deafNoted || missFrames < 40 || Date.now() - heardAt < 12000) return;
-    deafNoted = true;
-    logR('warn', 'ovoz kelyapti, lekin “gap” deb tanilmadi — mikrofon sinovi kerak');
-    toast('Ovozingiz kelyapti, lekin “gap” deb tanilmayapti. Sozlamalar → Qurilma → Mikrofonni sinash', 'err');
+    // 1.20.0 — FAQAT OGOHLANTIRISH YETARLI EMAS. Egasi videoda uch marta gapirdi:
+    // ikkinchisiga ham javob bo'lmadi, uchinchi marta BAQIRDI. Endi ilova o'zi yon beradi:
+    // chegarani pasaytiradi va yana 12 soniya kutadi; joy qolmasa sezgirlikni o'zgartiradi.
+    const r = mic.relax('ovoz kelyapti, lekin gap deb tanilmadi');
+    heardAt = Date.now(); missFrames = 0;      // yana kuzatamiz — kerak bo'lsa yana pasaytiradi
+    if (r) {
+      logR('warn', `eshitish chegarasi pasaytirildi (${r.relaxed}/3): minLoud=${r.minLoud.toFixed(4)} noiseMult=${r.noiseMult.toFixed(2)}`);
+      if (!deafNoted) { deafNoted = true; toast('Ovozingizni ilg‘amadim — eshitishni o‘zim sezgirroq qildim. Yana ayting.', 'ok'); }
+      return;
+    }
+    if (deafNoted && deafHard) return;
+    deafNoted = true; deafHard = true;
+    logR('warn', 'ovoz kelyapti, lekin “gap” deb tanilmadi — sezgirlik “sezgir” ga o‘tkazildi');
+    // Sezgirlik allaqachon “sezgir” bo'lsa qayta yozmaymiz (qattiq rejimni ATAYLAB tanlagan
+    // bo'lishi mumkin — uni o'zgartirmaymiz).
+    if (settings && settings.micSensitivity !== 'strict' && settings.micSensitivity !== 'sensitive') {
+      settings.micSensitivity = 'sensitive';
+      api.settings.set({ micSensitivity: 'sensitive' }).catch(() => {});
+      toast('Ovozingiz past keldi — mikrofon sezgirligini “sezgir” ga o‘tkazdim.', 'ok');
+    } else {
+      toast('Ovozingiz kelyapti, lekin “gap” deb tanilmayapti. Sozlamalar → Qurilma → Mikrofonni sinash', 'err');
+    }
   }
 
   function micHandler(d) {
@@ -1479,6 +1511,12 @@
     if (even >= 0.06) t += 'Balandlik yetarli — baqirish shart emas.';
     else t += 'Ovoz juda past — mikrofon uzoqda yoki macOS kirish darajasi past; mikrofonni yaqinlashtiring yoki macOS → Ovoz → Kirish da darajani ko‘taring.';
     if (voiced === 0) t += ' Diqqat: ovozingiz “gap” deb tanilmadi.';
+    // O'RGANILGAN CHEGARA (1.20.0): egasining ovozi o'lchandi — endi taxmin shart emas.
+    // Gate chegarasi cho'qqining ~25 % i (undoshlar va gap oxiri cho'qqidan ancha past
+    // keladi, shuning uchun cho'qqining o'zi chegara bo'lsa gap o'rtasida yopiladi).
+    const learned = Math.max(0.0015, Math.min(0.02, peak * 0.25));
+    api.settings.set({ micFloor: learned }).then(() => { if (settings) settings.micFloor = learned; }).catch(() => {});
+    t += ` Eshitish chegarasi ovozingizga moslandi (${(learned * 100).toFixed(1)}%).`;
     // Xom daraja juda past bo'lsa sezgirlikni o'zi eng sezgir holatga qo'yadi va saqlaydi.
     const sel = $('#sMicSens');
     if (peak < 0.02 && sel && sel.value !== 'sensitive') {
@@ -2093,7 +2131,7 @@
     focus_app: 'dasturni ochyapti', list_windows: 'oynalarni qarayapti', wait: 'kutyapti',
     find_on_screen: 'ekrandan qidiryapti', check_permissions: 'ruxsatlarni tekshiryapti',
     open_permission_settings: 'sozlamalarni ochyapti', request_screen_permission: 'ruxsat so‘rayapti',
-    open_web: 'saytni ochyapti', list_tabs: 'varaqlarni qarayapti', focus_tab: 'varaqqa o‘tyapti',
+    open_web: 'saytni ochyapti', list_tabs: 'varaqlarni qarayapti', focus_tab: 'varaqqa o‘tyapti', close_tab: 'varaqni yopyapti',
     read_web_page: 'sahifani o‘qiyapti', click_web: 'sahifada bosyapti', fill_web: 'maydonni to‘ldiryapti',
     scroll_web: 'sahifani varaqlayapti', web_search: 'internetdan qidiryapti',
     browser_status: 'brauzerni tekshiryapti', enable_browser_js: 'brauzerni sozlayapti',

@@ -388,9 +388,11 @@ t('ovoz kelib, gap tanilmasa ilova jim qolmaydi (1.16.8)', () => {
   assert.ok(/function watchDeaf\(d\)/.test(appSrc), 'quloq qo‘riqchisi yo‘q');
   assert.ok(/watchDeaf\(d\);/.test(appSrc), 'mikrofon ishlovchisiga ulanmagan');
   const i = appSrc.indexOf('function watchDeaf(d)');
-  const w = appSrc.slice(i, i + 900);
+  const w = appSrc.slice(i, i + 2600);   // 1.20.0: watchDeaf endi uzunroq — o'zi yon beradi
   assert.ok(/Date\.now\(\) - heardAt < 12000/.test(w), 'kutish oynasi yo‘q');
   assert.ok(/Mikrofonni sinash/.test(w), 'nima qilish kerakligi aytilmaydi');
+  // 1.20.0 — faqat ogohlantirish yetarli emas: gate o'zi yon berishi kerak.
+  assert.ok(/mic\.relax\(/.test(w), 'eshitish chegarasi pasaytirilmaydi');
 });
 
 t('chip/misol buyrug‘i "band" deb o‘lmaydi — seans tiklanadi (1.16.8)', () => {

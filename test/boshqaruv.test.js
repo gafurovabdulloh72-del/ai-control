@@ -416,7 +416,8 @@ t('17 yangi vosita ro‘yxatda, ijrosi va yorlig‘i bilan', () => {
     assert.ok(typeof acts.impl[n] === 'function', `impl yo‘q: ${n}`);
     assert.ok(new RegExp(`\\b${n}:\\s*'`).test(label), `TOOL_LABEL da yo‘q: ${n}`);
   }
-  assert.strictEqual(acts.TOOLS.length, 103, 'vosita soni o‘zgargan — CLAUDE.md ni ham yangila');
+  // 1.20.0: +close_tab, +ai_chat_task, +ai_chat_read
+  assert.strictEqual(acts.TOOLS.length, 106, 'vosita soni o‘zgargan — CLAUDE.md ni ham yangila');
 });
 
 t('tashqariga ketadigan va qaytarilmaydigan ishlar tasdiq so‘raydi', () => {

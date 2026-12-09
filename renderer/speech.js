@@ -21,7 +21,7 @@
    * room and the gate shuts until something clearly louder than it comes along.
    */
   class SpeechGate {
-    constructor({ hangMs = 800, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.005, minLoud = 0.008, noiseMult = 2.4,
+    constructor({ hangMs = 800, onsetFrames = 2, maxSpeechMs = 45000, floor = 0.005, minLoud = 0.008, noiseMult = 2.4, minFloor = 0.0015,
                   allowSoft = true, bandMin = 0.35, zcrMin = 220, zcrMax = 7000, autoSens = true,
                   warmFrames = 15, onSens = null, nearOpen = null } = {}) {
       this.hangMs = hangMs;
@@ -33,6 +33,12 @@
       // minLoud — mutlaq quyi chegara; noiseMult — xona shovqinidan necha baravar baland bo‘lsin.
       this.minLoud = minLoud;
       this.noiseMult = noiseMult;
+      // Eng past MUTLAQ chegara: `relax()` shu yergacha pasaytiradi — 1.20.0: egasi videoda
+      // yana “baqirishimga to'g'ri kelyapti” dedi, ya'ni OGOHLANTIRISH yetarli emas, gate
+      // O'ZI yon berishi kerak. DIQQAT: `minFloor` nomi allaqachon SHOVQIN tagi uchun
+      // ishlatilgan (yuqorida) — shuning uchun bu alohida nom, aks holda yumshoq yo'l buziladi.
+      this.hardFloor = Math.max(0.0008, Math.min(minFloor, minLoud));
+      this.relaxed = 0;
       // Yumshoq yo'l: JIM xonada past ovoz minLoud'ga yetmaydi, lekin shakli aniq ovoz.
       // strict rejimda o'chiq (u ataylab faqat baland, yaqin ovozni oladi).
       this.allowSoft = allowSoft;
@@ -76,6 +82,23 @@
     }
 
     /** Hozirgi balandlik chegarasi (xona shovqini + o'z-o'zini sozlash hisobga olingan). */
+    /**
+     * “Ovoz kelyapti, lekin gap deb tanilmadi” — chegarani O'ZIMIZ pasaytiramiz.
+     * Ko'pi bilan 3 marta: har marta mutlaq chegara yarmiga, shovqin ko'paytirgichi
+     * 0.75 ga. Shundan keyin pasaytirish shovqinni “gap” qilib qo'yadi.
+     * @returns {object|null} o'zgargan qiymatlar, yoki null (boshqa joy yo'q)
+     */
+    relax(why = '') {
+      if (this.relaxed >= 3) return null;
+      const before = this.minLoud;
+      this.minLoud = Math.max(this.hardFloor, this.minLoud * 0.5);
+      this.noiseMult = Math.max(1.5, this.noiseMult * 0.75);
+      if (this.minLoud === before && this.noiseMult <= 1.5) return null;
+      this.relaxed++;
+      const r = { sens: this.sens, minLoud: this.minLoud, noiseMult: this.noiseMult, thresh: this.thresh(), relaxed: this.relaxed, why: why || 'eshitilmadi' };
+      if (this.onSens) { try { this.onSens(r); } catch (_) {} }
+      return r;
+    }
     thresh() {
       const mult = Math.max(1.8, this.noiseMult * this.sens);
       const warm = this.warm > 0 ? 0.6 : 1;   // ilk 1.5 s: mikrofon hali "iliqlanmagan"

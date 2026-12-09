@@ -271,6 +271,23 @@ t('korpusda 1.19.0 vositalari uchun “yangi” toifasi bor', () => {
   }
 });
 
+t('“ham/yana” — qo‘shimcha ish, correction EMAS (bajarilgan ish qayta bajarilmaydi)', () => {
+  const h = (fixed) => ({ fixed, path: [], mentioned: [], intents: [], notes: [] });
+  const kind = (fixed, k) => u.sanitize({ kind: k, goal: 'x', action: 'delete' }, h(fixed)).kind;
+  assert.equal(kind("trashdan ham o'chir", 'correction'), 'task', 'ham → task bo‘lishi kerak');
+  assert.equal(kind('yana buni ham qil', 'correction'), 'task');
+  // haqiqiy tuzatish o‘z holida qoladi
+  assert.equal(kind('telegramni emas, whatsappni och', 'correction'), 'correction');
+  assert.equal(kind("yo'q, Claude'ni aytdim", 'correction'), 'correction');
+  assert.equal(kind('men premiere ni aytdim', 'correction'), 'correction');
+});
+
+t('promptda 6a qoidasi bor: “HAM” qo‘shimcha ish', () => {
+  const p = u.buildPrompt({ text: "trashdan ham o'chir", history: [], ctx: {}, hints: { fixed: "trashdan ham o'chir", path: [], mentioned: [], intents: [], notes: [] }, profile: {} });
+  assert.ok(/6a\)/.test(p), '6a qoidasi yo‘q');
+  assert.ok(/correction EMAS/.test(p) && /QAYTA bajarma/.test(p), 'qo‘shimcha ish izohi yo‘q');
+});
+
 run().then(() => {
   console.log(`\n${pass} ok, ${fail} fail`);
   process.exit(fail ? 1 : 0);
