@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.25.1",
-    "url": "/downloads/AI-Suhbat-1.25.1.pkg",
-    "notes": "Ovoz o'zbekcha gapiradi: ovoz zanjiri (klon → Edge → Gemini → Mac) va halol ogohlantirish"
+    "version": "1.25.2",
+    "url": "/downloads/AI-Suhbat-1.25.2.pkg",
+    "notes": "Past ovozni ham tushunadi + so'z bilan aytilgan son"
   },
   "win": null
 }
