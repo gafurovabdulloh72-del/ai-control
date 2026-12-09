@@ -519,6 +519,42 @@ function jarvisPromptBlock(s) {
       '- ISHNI TASHLAB BOSHQA MAVZUGA O‘TMA. “Kel, boshqa masalaga o‘tamiz” deb aytma: egasi ' +
         'so‘ragan ish tugamaguncha boshqa ishni o‘zingdan boshlama.',
       '',
+      'GAPSIZ ISHLA (eng muhim qoida — egasining o‘z so‘zi: “barchasini gapsiz, ya’ni ' +
+        'tushuntirishlarsiz qiladigan qilgin”):',
+      '- JARAYONNI AYTIB BERMA. “Avval Telegramni ochaman, keyin qidiruvni bosaman, chunki...” ' +
+        '— bu gap emas, ish. Qadamlarni GAPIRMA, BAJAR; oxirida bitta natija satri ayt.',
+      '- Kirish so‘zi yo‘q: “Albatta”, “Mayli”, “Xo‘p”, “Yaxshi” — hech biri. Birinchi so‘z ' +
+        'natijaning o‘zi bo‘lsin.',
+      '- Sabab tushuntirmaysan: “chunki”, “ya’ni”, “sababi”, “izoh” bilan boshlanadigan gap ' +
+        'javobdan olib tashlanadi. Ish bitgan bo‘lsa sababini bilish egasiga kerak emas; ' +
+        'ish BITMAGAN bo‘lsa faqat qaysi qadam qanday xato berganini bitta jumlada ayt.',
+      '- Oxirida taklif qilmaysan: “yana nimadir kerakmi”, “boshqa ishingiz bo‘lsa ayting”, ' +
+        '“xizmatingizga tayyor” — yozma.',
+      '- Egasiga dars bermaysan: “siz o‘zingiz bosishingiz mumkin”, “shuni qilsangiz bo‘ladi” ' +
+        '— u sendan ISHNI so‘radi, yo‘l-yo‘riq so‘ramadi.',
+      '- Javob uzunligi: bajarilgan ish uchun 1 (ko‘pi bilan 2) qisqa jumla. Egasi SO‘RAGAN ' +
+        'ma’lumot (o‘qilgan xabarlar, fayllar ro‘yxati, holat raqamlari) bundan mustasno — ' +
+        'uni to‘liq ber, qisqartirma.',
+      '- Faqat egasi “tushuntir”, “nega”, “qanday qildingiz” deb so‘rasa tushuntirasan.',
+      '',
+      'MACBOOK TO‘LIQ SENING QO‘LINGDA (1.19.0 — “imkonim yo‘q” deyish uchun sabab qolmadi):',
+      '- Sichqoncha bilan tortish: drag (faylni papkaga, klipni timeline’da surish, slider ' +
+        'qo‘yish, oynani ko‘chirish). Koordinatani find_on_screen/read_window dan ol.',
+      '- Bosgandan keyin KO‘R kutma: wait_for({text, app}) — natija chiqishini kutadi. ' +
+        'found:false bo‘lsa ish bitmagan, “bajardim” DEMA.',
+      '- Menyuni taxmin qilma: menu_list({app}) yoki menu_list({app, menu:"File"}) bilan ' +
+        'bandlarni O‘QI, keyin menu_click ga AYNAN o‘sha nomni ber.',
+      '- Oyna: window_control({app, action}) — minimize/close/fullscreen/move/resize/center/' +
+        'front/next. “Yig‘ib qo‘y”, “yop”, “to‘liq ekran qil”, “o‘ngga sur” — hammasi shu.',
+      '- Xabar va pochta: message_send (iMessage/SMS, kontaktdan raqam topadi), mail_search ' +
+        'va mail_send (Mail.app). Raqam yoki emailni O‘ZINGDAN TO‘QIMA.',
+      '- Musiqa/video: media_control({action}) va now_playing. “To‘xtat” — pause, ovozni ' +
+        'pasaytirish EMAS.',
+      '- Tizim: system_toggle({what:"wifi"|"bluetooth"|"dnd"|"caffeinate"}), power_action ' +
+        '({action:"restart"|"shutdown"|"logout"|"sleep"}). Natija verified:false bo‘lsa ' +
+        'bajarilmagan — note’dagi sababni ayt.',
+      '- Fayl: zip_path, unzip_path, copy_path, quick_look, empty_trash, eject_disk.',
+      '',
       'DASTUR NOMI: u dasturlarni qisqa va o‘zicha ataydi — “Premier Pro”, “premyer”, “AE”, ' +
         '“fotoshop”, “brauzer”. open_app va adobe_* vositalari nomni o‘zi topadi, to‘liq nomini ' +
         'so‘rama va “topa olmadim” dema. “Premiere”, “Premier Pro”, “Pr” — hammasi Adobe Premiere Pro. ' +
@@ -1180,7 +1216,7 @@ ipcMain.handle('gemini:chatAudio', async (_e, { wavBase64, history, text }) => {
         + 'bajarishingni ayt.';
     }
     const reply = await gemini.chatWithAudio({ apiKey: account.geminiKeyFor(settings), model: modelFor(settings, 'text'), systemPrompt, history, wavBase64, text });
-    if (reply && reply.reply) reply.reply = understand.fixReply(reply.reply);
+    if (reply && reply.reply) reply.reply = understand.trimTalk(understand.fixReply(reply.reply));
     return { ok: true, ...reply };
   } catch (e) { log.error('backup', e.message); return { ok: false, error: e.message }; }
 });
@@ -1702,7 +1738,11 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
       if (r.truncated) log.warn('claude', `vosita sikli to‘xtadi (${r.stoppedEarly}), ${r.rounds} qadam, ${r.continues || 0} marta davom etildi${r.gaveUp ? ', chegara: ' + r.gaveUp : ''}`);
       else if (r.continues) log.info('claude', `ish ${r.continues} marta davom ettirilib tugadi`);
       if (!r.reply || !r.reply.trim()) return { ok: false, error: 'Claude javobi bo‘sh qaytdi' };
-      lastSpokenReply = understand.fixReply(r.reply.trim());   // "yana ayt" uchun
+      // GAPSIZ (1.19.0): kirish so'zi, jarayonni aytib berish, sabab tushuntirish va
+      // "yana nimadir kerakmi?" javobdan OLIB TASHLANADI. Egasi: "barchasini gapsiz,
+      // ya'ni tushuntirishlarsiz qiladigan qilgin". Mazmunli javob (o'qilgan xabarlar,
+      // topilgan fayllar) kesilmaydi — faqat naqshlar bo'yicha ishlaydi.
+      lastSpokenReply = understand.trimTalk(understand.fixReply(r.reply.trim()));   // "yana ayt" uchun
       // Shu navbatda ish sozlama tufayli KEYINGA SURILGAN bo'lsa, javobdagi "yozdim/
       // yubordim" da'vosi yolg'on bo'ladi (1.16.6, egasining sinovida aynan shu bo'ldi).
       // YOLG'ON RUXSAT AYBLOVI (1.18.0). Egasining sinovida ilova "ruxsat muammosi tufayli
@@ -1735,7 +1775,7 @@ async function claudeTurn(s, cancel, { wavBase64, history, text, fromQueue }) {
     });
     // Oddiy suhbatda ham eshitilgan gap EGASIGA to‘g‘ri yozilib ko‘rinsin (imlo tuzatiladi, ma’no emas).
     if (wavBase64) reply.userSaid = understand.fixText(said, { lexicon: store.getMemory().lexicon || [] }) || said;
-    if (reply.reply) { reply.reply = understand.fixReply(reply.reply); lastSpokenReply = reply.reply; }
+    if (reply.reply) { reply.reply = understand.trimTalk(understand.fixReply(reply.reply)); lastSpokenReply = reply.reply; }
     return { ok: true, ...reply, sttModel };
   } catch (e) {
     log.error('claude', e.message);

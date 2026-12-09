@@ -120,7 +120,10 @@ t('danger flags are set on exactly the destructive tools', () => {
   const danger = acts.TOOLS.filter(x => x.danger).map(x => x.name).sort();
   // Running arbitrary JavaScript in his logged-in browser belongs on this list too, and so
   // does arbitrary ExtendScript inside a project he has open and unsaved.
-  assert.deepStrictEqual(danger, ['adobe_script', 'calendar_add', 'claude_code_task', 'run_applescript', 'run_shell',
+  // 1.19.0: xabar/xat yuborish (tashqariga ketadi), quvvat (ish yo'qolishi mumkin),
+  // chiqindini bo'shatish (qaytarilmaydi) ham shu ro'yxatda.
+  assert.deepStrictEqual(danger, ['adobe_script', 'calendar_add', 'claude_code_task', 'empty_trash',
+    'mail_send', 'message_send', 'power_action', 'run_applescript', 'run_shell',
     'run_web_js', 'sleep_mac', 'trash_file', 'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));

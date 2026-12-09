@@ -2102,6 +2102,15 @@
     queue_cancel: 'navbatni tozalayapti',
     claude_code_check: 'Claude Code tekshirilyapti', claude_code_task: 'Claude Code ishlayapti',
     claude_code_ask: 'Claude Code’dan so‘ralyapti',
+    learn_how: 'o‘rganyapti',
+    // 1.19.0 — MacBook'ni to'liq boshqarish
+    drag: 'tortyapti', wait_for: 'natijani kutyapti', menu_list: 'menyuni ko‘ryapti',
+    window_control: 'oynani boshqaryapti',
+    message_send: 'xabar yuboryapti', mail_search: 'pochtani o‘qiyapti', mail_send: 'xat yuboryapti',
+    media_control: 'pleyerni boshqaryapti', now_playing: 'nima o‘ynayotganini qarayapti',
+    system_toggle: 'tizim sozlamasini o‘zgartiryapti', power_action: 'quvvat buyrug‘ini beryapti',
+    zip_path: 'arxivlayapti', unzip_path: 'arxivni ochyapti', copy_path: 'nusxa ko‘chiryapti',
+    quick_look: 'faylni ko‘rsatyapti', empty_trash: 'chiqindini bo‘shatyapti', eject_disk: 'diskni chiqaryapti',
   };
 
   // confirm card for a dangerous action
