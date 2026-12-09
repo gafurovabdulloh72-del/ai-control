@@ -671,6 +671,47 @@ ishga tushirilmagan. QR kod uchun macOS’da vosita yo‘q — niyat generator s
 Test: `test/kamchilik.test.js` (22 ta) — jadval, 29 vosita + yorliq + prompt ro‘yxati,
 noto‘g‘ri ulangan niyatlar, 349 iltimosning hammasi, apostrof qoidasi.
 
+#### 1.21.1 — HAQIQIY MAC'DA SINALDI (birinchi marta)
+
+1.21.0 gacha hamma narsa Linux konteynerda yozilib, mantiq darajasida sinalgandi. Egasi
+Remote Control orqali Mac’ining Desktop papkasini ulashdi va parolini berdi (“keyingilarini
+o‘zing qilasan”) — shu bilan 1.21.0 ning yangi vositalari **birinchi marta haqiqiy macOS 27.2.1
+(M-seriya, 36 GB)** da ishga tushirildi. Qadoq ham shu yo‘l bilan o‘rnatildi (`.pkg` raw
+GitHub’dan yuklab olinib, SHA-256 konteynerdagi fayl bilan tenglashtirildi, keyin ochildi).
+
+Besh xato topildi — ularning hech biri testdan o‘tmagan edi, chunki testlar Linux’da soxta
+`osaArgs` bilan ishlaydi:
+
+| vosita | haqiqiy Mac’da nima bo‘ldi | sabab | tuzatish |
+|---|---|---|---|
+| `login_items` | **QOTIB QOLDI** (osascript javob bermadi, 15 s taymautda yiqildi) | macOS 27’da `System Events … every login item` javob bermaydi | manba LaunchAgents papkalari (`~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`) — ruxsat ham so‘ralmaydi; System Events faqat 2.5 s sinaladi va javob bermasa jim o‘tiladi, izohda “to‘liq ro‘yxat uchun Login Items panelini och” deyiladi |
+| `software_update` | `count: 0` VA `up_to_date: false` — ya’ni “bilmayman”ni “yangilanish bor” deb ko‘rsatardi | `softwareupdate -l` ro‘yxatni **stderr**’ga yozadi, kod esa faqat stdout’ni o‘qirdi | `run(..., {both:true})` ikkisini ham oladi; tushunarsiz javobda `ok:false` + “yangilanish yo‘q DEMA” izohi |
+| `convert_doc` | PNG faylni “txt” qilib **`ok:true`** qaytardi (130 KB axlat) | `textutil` tanimagan kirishda xato BERMAYDI | kirish kengaytmalari ro‘yxati (`DOC_FROM`); rasm berilsa “bu rasm, `ocr_image` ishlat”; fayl yo‘q bo‘lsa “yo‘lni to‘qima” |
+| `calendar_move` | AppleScript **sintaksis xatosi** (-2741) | o‘zgaruvchi nomi `nd` — AppleScript’da band (`2nd` tartib qo‘shimchasi) | `newStart` ga almashtirildi; `st`/`rd`/`th` nomlari ham skanerdan o‘tkazildi |
+| `calendar_move`, `mail_action` | ruxsat yo‘q yoki dastur javob bermasa osascript **qotardi**, keyin xom “Command failed: osascript -e …” xabari chiqardi | taymaut 45–60 s, stderr bo‘sh | `osaApp(appName, …)` yordamchisi: 25 s, so‘ng o‘zbekcha halol izoh — ruxsat masalasi bo‘lsa Automation panelini ko‘rsatadi, dastur javob bermasa “ochib qayta urin” deydi, ikkisida ham “Bajardim DEMA” |
+
+**Ishlagani (haqiqiy Mac’da o‘lchangan):** `disk_usage` (Desktop’dagi eng katta papkani 112 GB
+deb to‘g‘ri topdi), `top_processes` (959 jarayon), `file_info`, `compare_files` (SHA-256 + diff),
+`download_file`, `network_speed` (449/658 Mbit/s), `mic_mute`, `say_text` (faylga yozdi),
+`timer_set`, `time_machine` (zaxira sozlanmaganini to‘g‘ri aytdi), `clean_caches` (yo‘q dastur
+uchun halol “topilmadi”), `ocr_image` (rasm bo‘lmagan faylni rad etdi), `show_hidden_files`,
+`convert_doc` (txt→rtf), `audio_device` (`SwitchAudioSource` YO‘Q — kodda yozilganidek Ovoz
+panelini taklif qildi), `vpn_toggle` (VPN profili yo‘qligini aytdi), `login_items` (tuzatilgandan
+keyin, 11 element).
+
+**Hamon sinalmagan va NEGA.** macOS Automation ruxsatini **jarayon bo‘yicha** beradi: ilovaga
+berilgan ruxsat mening terminaldagi `node` jarayoniga tegishli emas. Shuning uchun Chrome/Safari
+(`browser_action`, `close_tab`, `open_web_service`), Mail (`mail_action`, `mail_send`), Messages
+(`message_send`), Calendar (`calendar_move`ning haqiqiy ko‘chirishi) va FaceTime (`make_call`)
+terminaldan sinab bo‘lmadi — skript ruxsat so‘rab qotib qoladi. Ularning SINTAKSISI va mantig‘i
+tekshirildi (aynan shu yo‘l bilan `nd` xatosi topildi), lekin uchidan-uchiga ishlashi ilovaning
+o‘zida sinalishi kerak. `tccutil` taqiqlangan (1-bo‘lim, 4-qoida), ruxsatni kod bilan berib
+bo‘lmaydi.
+
+**Saboq:** Linux’dagi soxta `osaArgs` AppleScript’ni KOMPILYATSIYA qilmaydi — shuning uchun band
+so‘z (`nd`), stderr’ga yozadigan buyruq va “jim muvaffaqiyat” (textutil) testdan o‘tib ketadi.
+Yangi AppleScript yozilganda uni haqiqiy Mac’da bir marta yugurtirish SHART.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -1541,6 +1582,15 @@ skrinshot qilish (ui-engine testidagi stub namuna). Ko‘r dizayn qilinmaydi.
 - **Apostrof qoidasi harf soniga bog‘lanib qolgan edi.** “Chrome’ni” uchun yozilgan 4+ harf
   sharti PDF, QR, VPN, USB kabi qisqartmalarni tashlab ketdi — ilovaning O‘Z shabloni
   ishlamay turgan ekan. Harf soni bilan emas, RO‘YXAT bilan hal qilindi.
+- **Soxta `osaArgs` AppleScript’ni kompilyatsiya qilmaydi.** 1.21.1 da haqiqiy Mac’da
+  bir urinishda beshta xato chiqdi: `nd` AppleScript’da BAND so‘z (`2nd`), `softwareupdate -l`
+  natijani **stderr**’ga yozadi, `textutil` tanimagan faylda xato BERMAYDI (PNG’ni “txt” qilib
+  `ok:true` qaytardi), `System Events … every login item` macOS 27’da javob bermaydi (osascript
+  qotadi), va ruxsat yo‘qligida xom “Command failed” xabari egasiga hech narsa aytmaydi.
+  Yangi AppleScript yoki yangi tizim buyrug‘i yozilganda — Linux testi yetarli emas.
+- **Terminaldagi test ilovaning ruxsatini olmaydi.** macOS Automation’ni JARAYON bo‘yicha
+  beradi: `node` qobiqdan Chrome/Mail/Calendar’ga murojaat qilsa ruxsat so‘raladi va skript
+  qotadi. Shuning uchun “terminalda ishlamadi” ≠ “ilovada ishlamaydi”; aksincha ham to‘g‘ri.
 - **device_bash (Cowork) Linux VM** — codesign/security yo‘q; Mac holatini AE ko‘prigining
   `ae_exec` orqali ko‘rish mumkin (python3 ruxsatsiz, qolgani panelda tasdiq).
 
