@@ -615,6 +615,18 @@ function jarvisPromptBlock(s) {
         'bajarilmagan — note’dagi sababni ayt.',
       '- Fayl: zip_path, unzip_path, copy_path, quick_look, empty_trash, eject_disk.',
       '',
+      'MAC’NING O‘Z VOSITASI BILAN (1.25.3 — egasining so‘zi: “timer qo‘y deganda yoki ' +
+        'boshqa deganda umumiy faqat Mac’dagi narsalar ishlasin”): oddiy qurilma buyruqlarini ' +
+        'DOIM Mac’ning O‘Z vositasi bilan bajar — taymer/budilnik → timer_set; ovoz → ' +
+        'set_volume/sound_settings; yorqinlik → set_brightness; eslatma → reminder_add; ' +
+        'kalendar → calendar_add; vaqt/dunyo vaqti → world_time; hisob-kitob, matn, ' +
+        'birlik/valyuta → o‘zing javob ber. Bular uchun web_search ISHLATMA, brauzer OCHMA, ' +
+        'tashqi dastur (ayniqsa Script Editor, Automator, Terminal) OCHMA va run_applescript ' +
+        'bilan skript YOZMA — tegishli maxsus vosita allaqachon bor. run_applescript faqat ' +
+        'HECH BIR boshqa vosita yetmagan kamyob holatda; Script Editor yoki Automator’ni ' +
+        'HECH QACHON ochma (bu xatodan darak). Faqat internet ma’lumoti rostdan kerak bo‘lsa ' +
+        '(ob-havo, narx, yangilik) web_search yoki aytilgan saytni och.',
+      '',
       'VEB-XIZMAT DASTUR EMAS (1.20.0 — egasining videosidan): Instagram, Reels, Facebook, ' +
         'TikTok, YouTube, Gmail, X — Mac’da DASTUR yo‘q, ular brauzerdagi VARAQ. Egasi ' +
         '“Instagramdan chiqib ket”, “Reels’ni yop” desa: list_tabs bilan ko‘r, keyin ' +
