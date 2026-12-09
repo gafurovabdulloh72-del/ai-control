@@ -128,11 +128,14 @@ t('danger flags are set on exactly the destructive tools', () => {
   // 1.22.0: dasturni butunlay o'chirish, xotiradan fakt o'chirish (qaytarilmaydi), chop etish
   // (qog'oz va siyoh ketadi), tanlangan matnni almashtirish (egasining ishi ustiga yoziladi) va
   // DNS almashtirish (butun tarmoq) ham shu ro'yxatda.
+  // 1.23.0: PDF/rasm/media vositalari YANGI fayl yozadi va mavjud faylning ustiga chiqishi
+  // mumkin — shuning uchun ular ham danger (media_info va screen_time faqat O'QIYDI, danger emas).
   assert.deepStrictEqual(danger, ['adobe_script', 'app_uninstall', 'calendar_add', 'calendar_move',
     'claude_code_task', 'clean_caches', 'download_file', 'empty_trash', 'force_quit_app',
-    'mail_action', 'mail_send', 'make_call', 'memory_forget', 'message_send', 'power_action',
-    'print_file', 'replace_selection', 'run_applescript', 'run_shell', 'run_web_js', 'set_dns',
-    'sleep_mac', 'trash_file', 'type_text', 'write_text_file']);
+    'image_action', 'mail_action', 'mail_send', 'make_call', 'media_convert', 'memory_forget',
+    'message_send', 'pdf_action', 'power_action', 'print_file', 'replace_selection',
+    'run_applescript', 'run_shell', 'run_web_js', 'set_dns', 'sleep_mac', 'trash_file',
+    'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));
 });

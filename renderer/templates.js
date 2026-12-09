@@ -165,6 +165,47 @@
       'Ko‘zim charchadi, ko‘zga qulay qil',
       'Nima qila olasan',
     ]],
+    // ===== 1.23.0 — 777 iltimos skaneridan chiqqan yangi toifalar =====
+    ['PDF va hujjat', [
+      'PDF‘ni ikkiga bo‘l',
+      'Bu PDF‘larni birlashtir',
+      'PDF‘ga parol qo‘y',
+      'PDF‘ni rasmga aylantir',
+      'Sahifalar tartibini o‘zgartir',
+      'Bu maqolani qisqa konspekt qil',
+    ]],
+    ['Rasm va video', [
+      'Rasmni kichraytir',
+      'HEIC‘ni jpg qil',
+      'Rasmni qirqib ol',
+      'Videodan gif yasa',
+      'Shu kadrni rasm qilib ol',
+      'Videoning o‘lchamini ayt',
+    ]],
+    ['O‘rganish va matn', [
+      'Bu mavzuni oddiy tilda tushuntir',
+      'Menga test tuzib ber',
+      'Bu kodni qatorma-qator tushuntir',
+      'Misol bilan ko‘rsat',
+      'Bu matn qaysi tilda ekanini ayt',
+      'Talaffuzini ayt',
+    ]],
+    ['Ulanish va bulut', [
+      'iPhone‘ni ekranga chiqar',
+      'Telefonga fayl yubor',
+      'iCloud‘ga yukla',
+      'Boshqa Mac bilan fayl almash',
+      'Dockni chapga olib qo‘y',
+      'Tizim tilini o‘zgartir',
+    ]],
+    ['Vaqt va hisobot', [
+      'Bugun qancha vaqt Chrome‘da o‘tirdim',
+      'Eng ko‘p ishlatgan dasturim qaysi',
+      'Bu hafta nechta xat keldi',
+      'Yarim soatdan keyin ayt',
+      'Yigirma besh daqiqa ishlab tanaffus qilaman',
+      'Qancha fayl yaratdim',
+    ]],
   ];
 
   function flat() {

@@ -16,6 +16,7 @@ const extra = require('../lib/mac-extra');
 const web = require('../lib/mac-browser');
 const comm = require('../lib/mac-comm');
 const ocr = require('../lib/mac-ocr');
+const mfile = require('../lib/mac-file');
 
 let ok = 0; let fail = 0;
 function t(name, fn) {
@@ -72,8 +73,8 @@ t('localHints har bir veb-xizmat uchun izoh beradi (faqat Instagram emas)', () =
 });
 
 // ---------- yangi vositalar ----------
-t('vosita soni 160 va har birining ijrosi bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 160);
+t('vosita soni 165 va har birining ijrosi bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 165);
   for (const tool of acts.TOOLS) assert.strictEqual(typeof acts.impl[tool.name], 'function', tool.name);
 });
 
@@ -353,12 +354,133 @@ t('1.22.0 shablon toifalari bosh ekranda', () => {
   assert.ok(tpl.flat().length >= 115, 'shablon soni: ' + tpl.flat().length);
 });
 
-t('160 vosita, 25 tasi xavfli deb belgilangan', () => {
-  assert.ok(acts.TOOLS.length >= 160, 'vosita soni: ' + acts.TOOLS.length);
+t('165 vosita, 28 tasi xavfli deb belgilangan', () => {
+  assert.ok(acts.TOOLS.length >= 165, 'vosita soni: ' + acts.TOOLS.length);
   const dang = acts.TOOLS.filter((x) => x.danger).length;
-  assert.ok(dang >= 25, 'danger soni: ' + dang);
+  assert.ok(dang >= 28, 'danger soni: ' + dang);
   const seen = new Set();
   for (const x of acts.TOOLS) { assert.ok(!seen.has(x.name), 'takror vosita: ' + x.name); seen.add(x.name); }
+});
+
+// ================= 1.23.0 — 777 iltimos, fayl/media teshiklari =================
+
+t('1.23.0: 5 yangi vosita ro‘yxatda, ijroda, UI yorlig‘ida va promptda', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  for (const name of ['pdf_action', 'image_action', 'media_convert', 'media_info', 'screen_time']) {
+    assert.ok(acts.BY_NAME[name], 'TOOLS da yo‘q: ' + name);
+    assert.strictEqual(typeof acts.impl[name], 'function', 'ijrosi yo‘q: ' + name);
+    assert.ok(new RegExp('\\b' + name + ':').test(app), 'TOOL_LABEL yo‘q: ' + name);
+    assert.ok(u.TOOL_NAMES.includes(name), 'tushunuvchi promptida yo‘q: ' + name);
+  }
+  // Fayl YOZADIGANLARI danger, faqat O'QIYDIGANLARI emas.
+  for (const n of ['pdf_action', 'image_action', 'media_convert']) assert.ok(acts.isDanger(n), n + ' danger emas');
+  for (const n of ['media_info', 'screen_time']) assert.ok(!acts.isDanger(n), n + ' danger bo‘lmasligi kerak');
+});
+
+t('1.23.0: sahifa raqamlari odam sanaydigan tartibdan 0 dan boshlanadigan indeksga o‘tadi', () => {
+  assert.deepStrictEqual(mfile.parsePages('1,3-5'), [0, 2, 3, 4]);
+  assert.deepStrictEqual(mfile.parsePages('2'), [1]);
+  // Bo'sh yoki ma'nosiz spec — null, ya'ni "HAMMA sahifa": 0 ta sahifa bilan aralashmaydi.
+  assert.strictEqual(mfile.parsePages(''), null);
+  assert.strictEqual(mfile.parsePages('0'), null);             // 0-sahifa yo‘q
+  assert.deepStrictEqual(mfile.parsePages('5-3'), [2, 3, 4]);  // teskari oraliq ham ishlaydi
+});
+
+ta('1.23.0: yo‘q fayl uchun HECH QAYSI vosita “bajardim” demaydi', async () => {
+  const yoq = '/tmp/ai-suhbat-yoq-fayl-23.pdf';
+  const r1 = await mfile.pdfAction({ action: 'info', path: yoq });
+  const r2 = await mfile.imageAction({ action: 'info', path: yoq.replace('.pdf', '.png') });
+  const r3 = await mfile.mediaInfo({ path: yoq.replace('.pdf', '.mp4') });
+  const r4 = await mfile.mediaConvert({ action: 'frame', path: yoq.replace('.pdf', '.mp4') });
+  for (const r of [r1, r2, r3, r4]) {
+    assert.strictEqual(r.ok, false, 'yo‘q fayl ok:true qaytardi: ' + JSON.stringify(r));
+    assert.ok(/yo'q|yo‘q/.test(String(r.note || '')), 'sabab aytilmadi: ' + JSON.stringify(r));
+  }
+});
+
+ta('1.23.0: QILA OLMAYDIGAN ishlar ochiq rad etiladi (yolg‘on muvaffaqiyat tuzilma jihatdan yo‘q)', async () => {
+  const tmp = path.join(require('os').tmpdir(), 'ai23-' + Date.now());
+  fs.mkdirSync(tmp, { recursive: true });
+  const pdf = path.join(tmp, 'a.pdf'); fs.writeFileSync(pdf, 'x'.repeat(500));
+  const img = path.join(tmp, 'a.png'); fs.writeFileSync(img, 'x'.repeat(500));
+  const vid = path.join(tmp, 'a.mp4'); fs.writeFileSync(vid, 'x'.repeat(500));
+  const rad = [
+    await mfile.pdfAction({ action: 'redact', path: pdf }),
+    await mfile.imageAction({ action: 'remove_bg', path: img }),
+    await mfile.imageAction({ action: 'enhance', path: img }),
+    await mfile.mediaConvert({ action: 'speed', path: vid }),
+    await mfile.mediaConvert({ action: 'join', path: vid }),
+    await mfile.mediaConvert({ action: 'denoise', path: vid }),
+    await mfile.mediaConvert({ action: 'burn_subtitle', path: vid }),
+  ];
+  for (const r of rad) {
+    assert.strictEqual(r.ok, false, 'rad etilmadi: ' + JSON.stringify(r));
+    assert.ok(String(r.note || '').length > 10, 'sabab yozilmagan: ' + JSON.stringify(r));
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+t('1.23.0: mp3 yolg‘oni — afconvert mp3 yozmaydi, kod shuni biladi', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-file.js'), 'utf8');
+  assert.ok(/mp3/.test(src), 'mp3 holati kodda yo‘q');
+  assert.ok(/ffmpeg/.test(src), 'ffmpeg zaxira yo‘li yo‘q');
+  // mp3 so'ralganda ffmpeg yo'q bo'lsa needs_user bilan rad etiladi — "qildim" imkoni yo'q.
+  assert.ok(/needs_user/.test(src), 'needs_user yo‘q');
+});
+
+t('1.23.0: EXIF da’vosi qilinmaydi — strip faqat rang profilini oladi', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-file.js'), 'utf8');
+  assert.ok(/act === 'strip'/.test(src), 'strip amali yo‘q');
+  const note = src.match(/if \(act === 'strip'\) res\.note[^\n]*/);
+  assert.ok(note, 'strip uchun izoh qo‘shilmaydi');
+  assert.ok(/EXIF/.test(note[0]), 'EXIF ogohlantirishi yo‘q: ' + note[0]);
+});
+
+ta('1.23.0: ekran vaqti — baza yoki ruxsat bo‘lmasa SOAT TO‘QIMAYDI', async () => {
+  const r = await mfile.screenTime({ days: 1 });
+  if (r.ok === false) {
+    assert.ok(!r.apps && !r.total, 'ok:false bo‘lsa raqam qaytmasligi kerak: ' + JSON.stringify(r));
+    assert.ok(String(r.note || '').length > 10, 'sabab yo‘q');
+  }
+});
+
+t('1.23.0: jxaJson JSON bo‘lmagan javobni QABUL QILMAYDI', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-file.js'), 'utf8');
+  const i = src.indexOf('async function jxaJson');
+  assert.ok(i > 0);
+  const body = src.slice(i, i + 500);
+  assert.ok(/JSON\.parse/.test(body) && /throw/.test(body), 'noto‘g‘ri javob jim o‘tib ketadi');
+});
+
+t('1.23.0: Dock joyi vositasi bor va natijani QAYTA O‘QIYDI', () => {
+  for (const a of ['dock_left', 'dock_right', 'dock_bottom']) {
+    assert.ok(extra.DESK[a], 'DESK da yo‘q: ' + a);
+    assert.ok(extra.DESK[a].edge, 'edge yo‘q: ' + a);
+  }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-extra.js'), 'utf8');
+  assert.ok(/get screen edge/.test(src), 'natija qayta o‘qilmaydi');
+});
+
+t('1.23.0: shablon toifalari bosh ekranda', () => {
+  const tpl = require('../renderer/templates');
+  const cats = tpl.TEMPLATES.map(([c]) => c);
+  for (const c of ['PDF va hujjat', 'Rasm va video', 'O‘rganish va matn', 'Ulanish va bulut',
+    'Vaqt va hisobot']) {
+    assert.ok(cats.includes(c), 'toifa yo‘q: ' + c);
+  }
+  assert.ok(tpl.flat().length >= 145, 'shablon soni: ' + tpl.flat().length);
+});
+
+t('1.23.0: niyat lug‘ati o‘sdi va har bir niyat HAQIQIY vositaga ishora qiladi', () => {
+  assert.ok(Object.keys(intents.INTENTS).length >= 423, 'niyat soni: ' + Object.keys(intents.INTENTS).length);
+  let n = 0;
+  for (const k of Object.keys(intents.PHRASES)) n += intents.PHRASES[k].length;
+  assert.ok(n >= 1841, 'ibora soni: ' + n);
+  for (const [id, row] of Object.entries(intents.INTENTS)) {
+    const tool = row[0];
+    if (!tool) continue;
+    assert.ok(acts.BY_NAME[tool], `“${id}” mavjud bo‘lmagan vositaga ishora qiladi: ${tool}`);
+  }
 });
 
 Promise.all(pending).then(() => {

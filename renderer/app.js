@@ -2133,6 +2133,11 @@
   replace_selection: 'Matnni almashtirayapman',
   memory_find: 'Xotiradan izlayapman',
   memory_forget: 'Xotiradan o‘chirayapman',
+  pdf_action: 'PDF bilan ishlayapti',
+  image_action: 'Rasmni o‘zgartiryapti',
+  media_convert: 'Audio/videoni o‘zgartiryapti',
+  media_info: 'Fayl ma’lumotini o‘qiyapti',
+  screen_time: 'Ekran vaqtini ko‘ryapti',
 
     user_busy: 'Xalaqit bermayapmanmi, tekshiryapman',
     search_files: 'fayl qidiryapti', recent_files: 'oxirgi fayllarni ko‘ryapti', list_folder: 'papkani ochyapti',

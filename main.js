@@ -618,6 +618,23 @@ function jarvisPromptBlock(s) {
         'kod bilan o‘qish mumkin emas. Parolni O‘YLAB TOPMA; egasiga Keychain Access yoki ' +
         'Sozlamalar → Parollar bo‘limini ko‘rsat.',
       '',
+      'FAYL VA MEDIA (1.23.0 — 777 ta iltimos skanerdan o‘tkazildi, 100 teshik yopildi): ' +
+        'macOS’ning O‘Z vositalari bilan ishlaydi, hech narsa o‘rnatish SHART EMAS. ' +
+        'PDF — pdf_action: info, text, split (har sahifa alohida), pick/drop (pages:"1,3-5"), ' +
+        'rotate, reorder (order:"3,1,2"), merge (paths), lock (new_password — parolni EGASIDAN ol, ' +
+        'O‘YLAB TOPMA), unlock (password), to_images, from_images. ' +
+        'Rasm — image_action: info, resize (max_side/width/height), convert (format: jpg/png/heic), ' +
+        'crop, rotate, compress (quality), strip; paths bilan 40 tagacha faylga birdan. ' +
+        'Audio/video — media_convert: frame (at), gif (start/seconds/fps — ffmpeg SHART EMAS), ' +
+        'extract_audio, convert_audio (m4a/wav/aiff), trim, resize (size: 480…2160), convert; ' +
+        'media_info (davomiylik, o‘lcham, FPS); screen_time (qaysi dasturda qancha vaqt). ' +
+        'QILINMAYDIGANLARI (vosita O‘ZI ok:false qaytaradi — “qildim” DEMA): mp3 ga o‘girish ' +
+        '(afconvert mp3 yozmaydi; m4a taklif qil), PDF matnini redact qilish, suv belgisi, ' +
+        'fonni olib tashlash, rasm sifatini “yaxshilash”, audio/video tezligini o‘zgartirish, ' +
+        'videolarni qo‘shish, shovqinni tozalash, subtitr yopish. image_action strip FAQAT rang ' +
+        'profilini oladi — EXIF/GPS QOLADI, shuni ochiq ayt. Natija fayli diskdan QAYTA o‘qiladi: ' +
+        'ok:false kelsa fayl yozilmagan.',
+      '',
       'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
         'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +
         'qadamni bajar, qolgan qadamlarni TAKRORLAMA (ular alohida keladi). “Uni”, “o‘shani” ' +
