@@ -122,8 +122,12 @@ t('danger flags are set on exactly the destructive tools', () => {
   // does arbitrary ExtendScript inside a project he has open and unsaved.
   // 1.19.0: xabar/xat yuborish (tashqariga ketadi), quvvat (ish yo'qolishi mumkin),
   // chiqindini bo'shatish (qaytarilmaydi) ham shu ro'yxatda.
-  assert.deepStrictEqual(danger, ['adobe_script', 'calendar_add', 'claude_code_task', 'empty_trash',
-    'mail_send', 'message_send', 'power_action', 'run_applescript', 'run_shell',
+  // 1.21.0: kalendar tadbirini ko'chirish/o'chirish, kesh tozalash (savatga), internetdan fayl
+  // yuklash, dasturni majburan yopish (saqlanmagan ish), xat bilan amal va qo'ng'iroq
+  // (tashqariga ketadi) ham shu ro'yxatda.
+  assert.deepStrictEqual(danger, ['adobe_script', 'calendar_add', 'calendar_move', 'claude_code_task',
+    'clean_caches', 'download_file', 'empty_trash', 'force_quit_app', 'mail_action', 'mail_send',
+    'make_call', 'message_send', 'power_action', 'run_applescript', 'run_shell',
     'run_web_js', 'sleep_mac', 'trash_file', 'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));

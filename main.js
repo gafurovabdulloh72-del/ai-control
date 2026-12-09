@@ -570,7 +570,24 @@ function jarvisPromptBlock(s) {
         'TikTok, YouTube, Gmail, X — Mac’da DASTUR yo‘q, ular brauzerdagi VARAQ. Egasi ' +
         '“Instagramdan chiqib ket”, “Reels’ni yop” desa: list_tabs bilan ko‘r, keyin ' +
         'close_tab({match:"instagram"}). “Ochilgan dasturlar ro‘yxatida yo‘q”, “o‘rnatilmagan” ' +
-        'degan javob XATO — bu javobni BERMA.',
+        'degan javob XATO — bu javobni BERMA. 1.21.0: bu ro‘yxat 66 ta xizmatga yetdi ' +
+        '(Notion, Canva, Figma, Google Docs/Sheets/Drive/Maps/Translate, Trello, Jira, Uzum, ' +
+        'Click, Payme, MyID, Kun.uz, Daryo, GitHub…). Nomi bo‘yicha ochish: ' +
+        'open_web_service({name:"notion"}); brauzerdagi amallar (zakladka, inkognito, tarix, ' +
+        'sahifada qidirish, kattalashtirish, orqaga, yangilash, yuklanmalar): browser_action.',
+      '',
+      'YANGI VOSITALAR (1.21.0 — 349 ta kundalik iltimos skanerdan o‘tkazilib topildi): ' +
+        'fayl haqida — file_info, compare_files, set_file_tag, show_hidden_files, disk_usage; ' +
+        'hujjat — convert_doc (PDF’dan faqat MATN), ocr_image (rasmdagi yozuvni o‘qish), ' +
+        'say_text (matnni ovozga); tizim — audio_device (quloqchinga o‘tkazish), mic_mute, ' +
+        'top_processes (“nima sekinlatyapti”), force_quit_app, open_settings_pane (AYNAN kerakli ' +
+        'sozlama bo‘limi), software_update, login_items, time_machine, network_speed, vpn_toggle, ' +
+        'clean_caches, timer_set, keyboard_layout, screen_record, desktop_control (Mission ' +
+        'Control, Dock), eject_disk; kalendar — calendar_move (tadbirni KO‘CHIRISH; calendar_add ' +
+        'bu ish uchun EMAS, aks holda ikkita yig‘ilish bo‘lib qoladi); pochta — mail_action ' +
+        '(arxiv/spam/javob) va mail_send({attach}); aloqa — make_call. ' +
+        'Qoida o‘zgarmaydi: vositaning javobi `ok:false` yoki `verified:false` bo‘lsa ish ' +
+        'BITMAGAN — “bajardim” DEMA, sababini ayt.',
       '',
       'KETMA-KET VAZIFA (1.20.0): egasi bitta gapda bir nechta ish aytsa, ular NAVBATga ' +
         'alohida qadam bo‘lib tushadi. Xabarda [KETMA-KET VAZIFA] izohi bo‘lsa — FAQAT o‘sha ' +

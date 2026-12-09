@@ -60,6 +60,8 @@ Electron
     ├── log.js            ai-suhbat.log (aylanma)
     ├── autopilot.js      o‘zi ishlaydigan rejim: ertalab/kuzatuv/kechqurun
     ├── mac-index.js      Mac’ni o‘rganish: fayl/loyiha/dastur indeksi, resolveApp()
+    ├── webapps.js     66 VEB-XIZMAT jadvali: Mac'da dasturi yo'q, brauzerdagi varaq (1.21.0)
+    ├── mac-extra.js    1.21.0: skanerdan chiqqan 24 yetishmagan vosita (fayl/tizim/ekran/kalendar)
     ├── understand.js     TUSHUNUVCHI QATLAM: gapni agentdan OLDIN vazifaga aylantiradi (bo‘lim 6.7)
     ├── organ.js          O‘RGANISH QATLAMI: bilmagan ishni internetdan o‘rganib xotiraga yozadi (1.17.0)
     ├── chain.js       KETMA-KET VAZIFA: bitta gapdagi bir nechta ishni qadamga bo‘ladi (1.20.0)
@@ -68,7 +70,7 @@ Electron
     │                     tizim kalitlari (Wi-Fi/Bluetooth/DND/caffeinate), quvvat, arxiv/nusxa (1.19.0)
     ├── mac-comm.js       XABAR VA POCHTA: message_send (iMessage/SMS), mail_search, mail_send (1.19.0)
     ├── mac-media.js      musiqa/video: media_control, now_playing, media tugmasi (1.19.0)
-    ├── mac-actions.js    106 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── mac-actions.js    135 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
     ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu,
     │                     drag, wait_for, menu_list, window_control (1.19.0)
     ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)
@@ -76,7 +78,7 @@ Electron
     ├── mac-adobe.js      Premiere/AE ko‘prik paneli protokoli, auto-ochish
     ├── adobe-recipes.js  sinalgan ExtendScript: razor (QE DOM), kliplar, inspect
     └── permissions.js    TCC tekshiruvlari (Accessibility, Screen Recording, Automation), imzo
-├── test/                 40 ta test fayli (bo‘lim 10)
+├── test/                 41 ta test fayli (bo‘lim 10)
 └── build/                release.sh, mkpkg-update.py, verify_asar.py … (bo‘lim 9)
 ```
 
@@ -556,6 +558,118 @@ egasining xonasi va mikrofonida sinalmagan: `relax()` ning uch qadami va o‘lch
 `micFloor` haqiqiy ovoz bilan tekshirilishi kerak.
 
 Test: `test/zanjir.test.js` (32 ta).
+
+### 6.16 349 TA KUNDALIK ILTIMOS O‘LCHANDI — 145 KAMCHILIK TUZATILDI (1.21.0)
+
+Egasi: “Shunaqa kamchiliklar hali juda ko‘p, bularni yana 200 tasini qo‘sh va nimalarni
+qo‘shganingni bitta-bitta aytib ber.” 1.20.0 da bitta nuqson (Instagram = varaq) tuzatilgandi;
+bu safar avval **O‘LCHOV** qilindi, keyin tuzatildi — chunki “kamchilik ko‘p” degan gapni
+taxmin bilan yopib bo‘lmaydi.
+
+**Skaner (`test/eval/kamchilik.js` + `test/eval/scan.js`).** Tarmoq kerak emas, 1 soniyada
+yuguradi. Har iltimos lokal qatlamdan o‘tkaziladi va to‘rt hukmdan biri chiqadi:
+`MISS` (niyat ham yo‘q, vazifa deb ham tanilmadi — ilova HECH NARSA qilmaydi), `NOINT`
+(vazifa deb tanildi, lekin niyat yo‘q — ijrochi TAXMIN bilan ketadi), `NOTOOL` (niyat bor,
+lekin ishora qilgan vosita `TOOLS` da yo‘q — 1.19.0 saboqining qaytishi), `ok`.
+
+| o‘lchov | iltimos | kamchilik |
+|---|---|---|
+| 1-to‘lqin (boshlanishi) | 210 | **97** (NOINT 86, MISS 11) |
+| 1-to‘lqin (tuzatilgandan keyin) | 210 | 0 |
+| 2-to‘lqin (ro‘yxat 349 ga kengaytirildi) | 349 | **48** |
+| hozirgi holat | 349 | **0** |
+
+Jami **145 ta** alohida iltimos “ilova buni qila olmaydi” holatidan chiqdi. Qo‘shilgani:
+
+**1. Veb-xizmatlar jadvali (`lib/webapps.js`) — 66 xizmat.** 1.20.0 da olti xizmat qo‘lda
+yozilgandi (Instagram, Facebook, TikTok, X, LinkedIn, Gmail) — qolgan o‘nlab xizmat uchun
+ijrochi hamon “Mac’da o‘rnatilmagan” degan YOLG‘ON javobni berardi. Endi bitta jadval:
+Notion, Canva, Figma, Google Docs/Sheets/Slides/Drive/Maps/Translate/Photos/Calendar, Trello,
+Jira, Asana, Zoom/Meet/Teams (web), GitHub, Stack Overflow, Vercel, npm, Telegram/WhatsApp web,
+SoundCloud, Yandex Music, Envato, Freepik, Pexels, Unsplash, Uzum, Click, Payme, MyID, my.gov,
+Soliq, Kun.uz, Daryo, Gazeta, OLX, AliExpress, Amazon, Wikipedia, ChatGPT, Claude, Gemini,
+Perplexity, Midjourney, Netflix, Vimeo, Twitch, Kinopoisk… Har birining nomi STT xatolari bilan
+(`jemini`, `feysbuk`, `kanva`, `fripik`) va o‘zbekcha qo‘shimcha bilan tanaladi. `SURFACES`
+ham shu jadvaldan oziqlanadi — ikki joyda ro‘yxat saqlash kerak emas.
+**Dasturi BOR xizmatlar atayin tashqarida:** “slackni och”, “zoomni och” veb jadvaliga
+TUSHMAYDI (ular faqat “slack web” deyilganda), aks holda o‘rnatilgan dastur o‘rniga brauzer
+ochilardi.
+
+**2. 29 yangi vosita (106 → 135).** Har biri skanerdagi aniq iltimosdan chiqdi:
+
+| iltimos (egasining gapi) | yangi vosita |
+|---|---|
+| “bu faylning hajmini ayt”, “qachon yaratilgan” | `file_info` |
+| “bu ikki fayl bir xilmi” | `compare_files` (SHA-256 + `diff`) |
+| “yashirin fayllarni ko‘rsat” | `show_hidden_files` |
+| “faylga qizil teg qo‘y” | `set_file_tag` |
+| “disk to‘lib ketdi, nima joy yeyapti” | `disk_usage` |
+| “keshni tozala” | `clean_caches` (faqat AYTILGAN dastur, SAVATGA) |
+| “pdfni wordga aylantir” | `convert_doc` (PDF’dan faqat MATN — ochiq aytiladi) |
+| “rasmdagi yozuvni matn qil” | `ocr_image` + `mac-ocr.readFile` |
+| “shu matnni ovozga aylantir” | `say_text` |
+| “ovozni quloqchinga o‘tkaz” | `audio_device` |
+| “mikrofonni o‘chir” | `mic_mute` |
+| “mac sekinlashdi, nima yeyapti” | `top_processes` |
+| “qotib qolgan dasturni majburan yop” | `force_quit_app` |
+| “ekranni aylantir”, “parolni o‘zgartir”, “ekran vaqti” | `open_settings_pane` (31 bo‘lim) |
+| “yangilanish bormi” | `software_update` (o‘rnatmaydi — ochiq aytadi) |
+| “startupda nima bor” | `login_items` |
+| “zaxirani boshla” | `time_machine` |
+| “internet tezligini o‘lcha” | `network_speed` |
+| “vpnni yoq” | `vpn_toggle` |
+| “15 daqiqalik taymer qo‘y” | `timer_set` |
+| “klaviaturani ruscha qil” | `keyboard_layout` |
+| “ekranni videoga yoz” | `screen_record` (start/stop, fayl yo‘li bilan) |
+| “mission control”, “dockni yashir” | `desktop_control` |
+| “usb diskni chiqar” | `eject_disk` (niyat — vosita bor edi, niyati yo‘q) |
+| “yig‘ilishni yarim soatga sur” | `calendar_move` |
+| “xatni arxivla / spamga tashla / javob yoz” | `mail_action` |
+| “xatga fayl qo‘shib yubor” | `mail_send({attach})` |
+| “onamga qo‘ng‘iroq qil” | `make_call` (FaceTime) |
+| “zakladkaga qo‘sh”, “inkognito”, “tarixni tozala”, “sahifada qidir”, “yuklanmalar”, “kattalashtir”, “orqaga”, “yangila” | `browser_action` (21 amal) |
+| “notionni och”, “uzumni och” | `open_web_service` |
+| “internetdan shu faylni yuklab ol” | `download_file` |
+
+**3. Niyat lug‘ati: 131 → 202 niyat, 736 → 1227 ibora.** Veb-xizmat iboralari jadvaldan
+YASALADI (66 × 2 naqsh) — qo‘lda yozilsa yarmi esdan chiqadi.
+
+**4. Yana sakkiz niyat NOTO‘G‘RI vositaga ishora qilardi** (1.19.0 saboqi uchinchi marta
+qaytdi — niyat tanaladi, ijro esa boshqa ish qiladi):
+
+| niyat | eski (xato) | yangi |
+|---|---|---|
+| `screen_record` | `press_keys` (⇧⌘5 faqat OYNA ochadi, yozmaydi) | `screen_record` |
+| `keyboard_layout` | `press_keys` | `keyboard_layout` |
+| `call_contact` | `open_web` | `make_call` |
+| `timer` | `reminder_add` (eslatma — taymer EMAS) | `timer_set` |
+| `find_in_page` | `press_keys` (ko‘r Cmd+F) | `browser_action` |
+| `new_tab` | `press_keys` | `open_web` |
+| `go_back` / `go_forward` / `reload_page` | `press_keys` | `browser_action` |
+
+**5. Qisqartma + apostrof (“PDF’ni”) hech qaysi niyatga tushmasdi.** 1.19.1 da apostrof
+qoidasi qo‘shilgandi, lekin u **4+ harfli** so‘z uchun edi — PDF, QR, VPN, USB, AI, MB
+uch-ikki harfli. Ilovaning O‘Z shabloni (“PDF’ni matnga aylantir”) shu sababdan ishlamay
+turgan ekan. Endi qisqartmalar ro‘yxati alohida (`APOS_ABBR`); u o‘zbekcha so‘z emas, shuning
+uchun “tog‘da”, “to‘da” buzilmaydi.
+
+**6. Prompt va ko‘rinish.** Tushunuvchi promptidagi vositalar ro‘yxati 100 → 132 ga yetdi
+(test uni `TOOLS` ga bog‘laydi), Jarvis promptiga “YANGI VOSITALAR (1.21.0)” bo‘limi qo‘shildi,
+`renderer/app.js` da 39 vosita UCHUN yorliq yo‘q edi (ekranda vositaning XOM nomi chiqardi) —
+hammasiga o‘zbekcha holat yozuvi berildi. Bosh ekranga 4 yangi toifa (26 shablon): Veb-xizmatlar,
+Brauzer amallari, Hujjat va matn, Qurilma va holat — 59 → 85 shablon.
+
+**Halol chegaralar (sinalmagan).** Hammasi Linux konteynerda yozildi. `SwitchAudioSource`
+o‘rnatilmagan Mac’da `audio_device` faqat Ovoz panelini ochishni taklif qiladi (ochiq aytadi);
+`keyboard_layout` menyu orqali ishlaydi va natijani KOD bilan tasdiqlay olmaydi
+(`verified: false`); `screen_record` Screen Recording ruxsatiga bog‘liq; `mail_action`ning
+“Archive” qutisi har akkauntda bo‘lmaydi (bo‘lmasa ochiq aytadi); `clean_caches` keshni
+butunlay o‘chirmaydi — SAVATGA tashlaydi; `calendar_move` va `make_call` haqiqiy Mac’da
+ishga tushirilmagan. QR kod uchun macOS’da vosita yo‘q — niyat generator sahifasini ochib
+`fill_web` bilan to‘ldirishni ko‘rsatadi, “yasadim” deb YOLG‘ON aytmaydi.
+
+Test: `test/kamchilik.test.js` (22 ta) — jadval, 29 vosita + yorliq + prompt ro‘yxati,
+noto‘g‘ri ulangan niyatlar, 349 iltimosning hammasi, apostrof qoidasi.
 
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
@@ -1116,7 +1230,7 @@ Test: `test/zanjir.test.js` (32 ta).
   ism), aylanib turuvchi namuna iboralar (`EXAMPLES`, `#greetEg`), seansda ular yashiriladi; xotira paneli statistika
   kartochkalari (`.stat-tiles`). Dizayn o‘zgartirilsa `test/ui-engine.test.js` + Playwright skrinshotlar bilan tekshiring.
 
-### 6.2 Vositalar (106 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
+### 6.2 Vositalar (135 ta, `lib/mac-actions.js` TOOLS) — `*` = danger
 - **Fayl/indeks**: search_files, recent_files, list_folder, read_text_file, list_projects,
   new_folder, move_file, rename_file, write_text_file*, trash_file*, open_path, reveal_in_finder
 - **Dasturlar**: list_apps, whats_open, front_document, open_app, quit_app, focus_app, list_windows
@@ -1133,6 +1247,12 @@ Test: `test/zanjir.test.js` (32 ta).
 - **Tizim va fayl (1.19.0, `lib/mac-system.js`)**: system_toggle (wifi/bluetooth/dnd/night_shift/
   caffeinate/airdrop), power_action* (restart/shutdown/logout/sleep/screen_off), zip_path,
   unzip_path, copy_path, quick_look, empty_trash*, eject_disk
+- **1.21.0 (`lib/mac-extra.js`, `lib/webapps.js`)**: file_info, compare_files, show_hidden_files,
+  set_file_tag, download_file*, convert_doc, ocr_image, say_text, audio_device, mic_mute,
+  top_processes, force_quit_app*, open_settings_pane (31 bo‘lim), software_update, login_items,
+  time_machine, network_speed, vpn_toggle, disk_usage, clean_caches*, timer_set, keyboard_layout,
+  screen_record, desktop_control, calendar_move*, mail_action*, make_call*, browser_action
+  (21 amal), open_web_service (66 veb-xizmat)
 - **Ruxsat**: check_permissions, request_screen_permission, open_permission_settings
 - **Brauzer (Chrome va Safari)**: open_web, list_tabs, focus_tab, **close_tab** (varaqni NOMI
   bo‘yicha yopish — 1.20.0), read_web_page, click_web, fill_web, scroll_web, web_search,
@@ -1296,7 +1416,7 @@ Screen Recording tekshiruvi — haqiqiy skrinshot + OCR (4+ qator = ishlaydi).
 ---
 
 ## 10. Testlar
-`test/*.test.js` — 40 fayl. Yugurish: `node test/<fayl>`; UI testlari uchun
+`test/*.test.js` — 41 fayl. Yugurish: `node test/<fayl>`; UI testlari uchun
 `PW=<playwright node_modules yo‘li> node test/ui-engine.test.js`. Hammasi:
 ```
 for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; done
@@ -1328,6 +1448,7 @@ for t in test/*.test.js; do PW=/opt/npm-tools/node_modules node "$t" | tail -1; 
 | ekran | 1.18.0: oyna rasmidan o‘qish (`windowId`+`box`), o‘z oynasini tanish (`self`), mayda savolni ushlash, yolg‘on ruxsat ayblovi |
 | boshqaruv | 1.19.0: tortish/kutish/menyu/oyna, xabar va pochta yuborish (raqam to‘qilmaydi, tasdiq), media, tizim kalitlari va quvvat, sandbox, Safari, `trimTalk` (GAPSIZ), 17 yangi vositaning ulanishi |
 | zanjir | 1.20.0: ketma-ket vazifa bo‘linishi (xabar tanasi va shart BO‘LINMAYDI), boshqa AI chatiga topshiriq (yuborilmasa “yubordim” demaslik, parol yozmaslik), Instagram = varaq, gate o‘zi yon berishi, o‘lchangan mikrofon chegarasi |
+| kamchilik | 1.21.0: 349 kundalik iltimos skaneri (`test/eval/scan.js`) — veb-xizmat jadvali, 29 yangi vosita va ularning UI yorliqlari, promptdagi vositalar ro‘yxatining haqiqiyligi, noto‘g‘ri ulangan niyatlar, “PDF’ni” kabi qisqartma + apostrof |
 | tushunish | 1.19.1: baholashdan chiqqan kamchiliklar — yalang‘och dastur nomi (“ps”) vazifa deb tanilishi, STT tuzatishlarining qo‘shimcha bilan ishlashi va takror qo‘llanmasligi, joy zanjiri (“chromeda youtube”), promptdagi vositalar ro‘yxatining haqiqiyligi, yangi niyatlar, baholash harnessining proksi muhiti |
 | ulanish | ulanish oynasida aytilgan gap yo‘qolmasligi (soxta WebSocket + haqiqiy LiveSession), mikrofon iliqlanishi, TO‘LIQ ESHITISH (1.17.0 `openEar`) |
 | tosiq | 1.16.6: “o‘sha sozlamani yoq” (allow_now), bajarilmagan ishni “qildim” demaslik (guardDone), uyg‘otuvchi so‘z, “Tayyormi?” kartasi |
@@ -1402,6 +1523,24 @@ skrinshot qilish (ui-engine testidagi stub namuna). Ko‘r dizayn qilinmaydi.
 - **Promptdagi vositalar ro‘yxati — kod emas, shuning uchun jimgina eskiradi.** Tushunuvchi 103
   vositadan 30 tasini bilardi va rejaga mavjud bo‘lmagan yo‘lni yozardi. Ro‘yxatni test bilan
   haqiqiy `TOOLS` ga bog‘la.
+- **“Kamchilik ko‘p” — bu o‘lchov talabi, taxmin emas.** 1.21.0 da 210 ta oddiy iltimosdan
+  **97 tasi** hech qanday niyatga/vositaga tushmasligi chiqdi; ro‘yxat 349 ga kengaytirilganda
+  yana 48 tasi. Yangi kamchilik izlaganda avval SKANER (`test/eval/scan.js`) yugurtir — u
+  tarmoqsiz, 1 soniyada ishlaydi va qaysi iltimos “ilova hech narsa qilmaydi” holatida
+  qolganini aytadi.
+- **O‘lchovning torligi “hammasi ishlayapti” degan yolg‘on beradi.** Birinchi ro‘yxat 0 ga
+  tushgandan keyin 140 ta yangi iltimos qo‘shildi va darhol 48 kamchilik chiqdi. Ro‘yxat
+  qisqa bo‘lsa — natija chiroyli, foyda yo‘q.
+- **Niyat noto‘g‘ri vositaga ishora qilishi UCHINCHI marta qaytdi** (1.19.0, 1.19.1, 1.21.0):
+  `screen_record` → `press_keys`, `timer` → `reminder_add`, `call_contact` → `open_web`.
+  Yangi vosita qo‘shganda `lib/intents.js` ni GREP qil: `test/kamchilik.test.js` endi har
+  niyatning vositasi `TOOLS` da borligini va shu yettitasining aynan qayerga ulanganini
+  qo‘riqlaydi.
+- **UI yorlig‘i yo‘q vosita — ekranda xom nom.** 39 vosita uchun `TOOL_LABEL` yozuvi yo‘q
+  edi, ya’ni egasi “ocr_image” degan inglizcha nomni ko‘rardi. Yangi vosita = yangi yorliq.
+- **Apostrof qoidasi harf soniga bog‘lanib qolgan edi.** “Chrome’ni” uchun yozilgan 4+ harf
+  sharti PDF, QR, VPN, USB kabi qisqartmalarni tashlab ketdi — ilovaning O‘Z shabloni
+  ishlamay turgan ekan. Harf soni bilan emas, RO‘YXAT bilan hal qilindi.
 - **device_bash (Cowork) Linux VM** — codesign/security yo‘q; Mac holatini AE ko‘prigining
   `ae_exec` orqali ko‘rish mumkin (python3 ruxsatsiz, qolgani panelda tasdiq).
 

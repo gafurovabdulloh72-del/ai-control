@@ -88,6 +88,42 @@
       'FaceTime’da akamga ulan',
       'Oxirgi qo‘ng‘iroqlarni ko‘rsat',
     ]],
+    // 1.21.0 — 29 yangi vosita ko'rinadigan bo'lsin: o'lchanmagan imkoniyat sinovsiz qoladi,
+    // ko'rinmagan imkoniyat esa EGASI tomonidan umuman ishlatilmaydi.
+    ['Veb-xizmatlar', [
+      'Notion’ni och',
+      'Google Docs’da yangi hujjat och',
+      'Instagram varag‘ini yop',
+      'Uzum’dan buyurtmalarimni ko‘rsat',
+      'Kun.uz’dan yangiliklarni o‘qib ber',
+      'Click’ni ochib to‘lovlarimni ko‘rsat',
+    ]],
+    ['Brauzer amallari', [
+      'Bu sahifani zakladkaga qo‘sh',
+      'Yashirin (inkognito) oyna och',
+      'Sahifada “narx” so‘zini qidir',
+      'Sahifani kattalashtir',
+      'Yuklab olishlarni ko‘rsat',
+      'Sahifani PDF qilib saqla',
+    ]],
+    ['Hujjat va matn', [
+      'Shu rasmdagi yozuvni matn qilib ber',
+      'PDF’ni matnga aylantir',
+      'Shu matnni ovozga aylantirib saqla',
+      'Bu ikki faylni solishtir',
+      'Faylning hajmini ayt',
+      'Parol o‘ylab ber va buferga qo‘y',
+    ]],
+    ['Qurilma va holat', [
+      'Ovozni quloqchinga o‘tkaz',
+      'Nima protsessorni yeyapti',
+      'Internet tezligini o‘lchab ber',
+      'Yangilanish bormi tekshir',
+      'Mac yonganda ochiladigan dasturlarni ko‘rsat',
+      '15 daqiqalik taymer qo‘y',
+      'Ekranni videoga yozib ol',
+      'Disk joyini nima yeyayotganini ko‘rsat',
+    ]],
   ];
 
   function flat() {

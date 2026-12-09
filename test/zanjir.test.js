@@ -246,7 +246,7 @@ t('veb-xizmat DASTUR deb qidirilmaydi: Instagram izohi beriladi', () => {
   const notes = h.notes.join(' | ');
   assert.ok(/DASTUR EMAS/.test(notes), notes);
   assert.ok(/close_tab/.test(notes), notes);
-  assert.equal(h.web, 'https://instagram.com');
+  assert.equal(h.web, 'https://www.instagram.com');  // 1.21.0: manzillar lib/webapps.js jadvalidan
 });
 
 t('“o‘rnatilmagan” javobi promptda ATAYLAB taqiqlangan', () => {
