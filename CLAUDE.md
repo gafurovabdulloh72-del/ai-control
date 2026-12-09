@@ -1235,6 +1235,46 @@ Test: `test/kamchilik.test.js` (89 → **91 ta**) — Edge tartibi `say` dan OLD
 vaqtinchalik mp3 o‘chirilishi, `voice_source`/`voice_note`, zanjirning ulanishi,
 Gemini PCM uchun WAV sarlavhasi.
 
+#### 1.25.2 — PAST OVOZNI HAM TUSHUNADI + SO‘Z BILAN AYTILGAN SON
+
+Egasi ikki iltimos berdi. **Birinchisi** — ovozli test o‘tkazildi (karnay→havo→mikrofon
+zanjiri ishladi, 6 buyruq yozib olindi), buyruqlar ilovaning O‘Z tushunish qatlamidan
+Mac’ning haqiqiy dastur ro‘yxati bilan o‘tkazildi; bunda **toza-signalli kamchilik** topildi
+(ovoz sifatiga bog‘liq EMAS — yozib tekshirsa ham xato). **Ikkinchisi:** “odamning past
+ovozini ham tushunadigan qilish kerak”.
+
+**1. So‘z bilan aytilgan son o‘qilmasdi (`lib/intents.js` `extractParams`).** “Ovozni **ellik**
+foizga tushir” → `set_volume`, lekin foiz BO‘SH; “soat **sakkizda**” → `reminder_add`, lekin
+soat BO‘SH edi — `extractParams` faqat RAQAMNI (`\d`) o‘qirdi. Endi o‘zbekcha son-so‘zlar
+0–100 oralig‘ida tanaladi (`UZ_ONES`/`UZ_TENS` + `uzSpokenInt`): “ellik foiz” → `percent=50`,
+“o‘ttiz besh” → `35`, “yuz” → `100`, “soat sakkizda” → `clock=08:00`, “soat o‘n birda” →
+`11:00`. Yolg‘on moslik yo‘q: “bir fayl och” bo‘sh (bir = artikl, foiz emas), chunki son
+FAQAT `foiz/protsent/%` oldida yoki `soat` dan keyin olinadi; raqamli yo‘l o‘zgarmaydi.
+
+**2. Past ovoz modelga kuchaytirib beriladi (`renderer/engines.js`).** `boostPcm16` shifti
+**10× → 16×**: juda past gap (rms ~0.006) ilgari 10× bilan 0.04 ga chiqardi — Gemini uchun
+hali jim; endi nishonga (0.13) yaqinlashadi. **Xavfsiz**, chunki bu FAQAT yozib olingan
+gapga qo‘llanadi (jimlikka emas) va cho‘qqi `peakCeil` (0.95) bilan cheklangan — buzilish
+(clipping) va xona shovqinining kuchayishi tuzilma jihatdan mumkin emas; oddiy ovoz
+(rms ≳ 0.013) `targetRms/rms` bilan cheklanib o‘zgarmaydi. `AutoGain` (Live oqimi) ehtiyotkorroq:
+**10× → 13×** (jim kadr rms < 0.004 da baribir kuchaymaydi).
+
+**3. Gate “yumshoq yo‘li” biroz shovqinli xonada ham ishlaydi (`renderer/speech.js`).**
+`softVoiced` ilgari faqat deyarli-mutlaq-jim xonada (noise ≤ `minFloor × 2.5`) past, shakli
+aniq ovozni o‘tkazardi — real xonada ventilyator/ko‘cha shovqini bor. Endi **× 3**: biroz
+shovqinli xonada ham past ovoz o‘tadi, lekin ROSTDAN shovqinli xonada (noise ≫ floor) baribir
+o‘chadi — shakl sharti (`band`/`zcr`) va `loudEnough` himoya bo‘lib qoladi (gate shakli
+o‘zgarmadi, ya’ni yon odam/radio kirmaydi).
+
+**Halol chegara:** chegaralar va shiftlar `test/speech.test.js` da SINTETIK signallar bilan
+o‘lchangan va o‘tdi (112 ok), lekin egasining xonasi va mikrofonida uchidan-uchiga SINALMAGAN
+— Gemini kunlik limiti (429) tugagani uchun mikrofon yozuvini o‘sha kuni qayta transkripsiya
+qilib bo‘lmadi. Yakuniy tasdiq egasining ovozi bilan kerak.
+
+Test: `test/speech.test.js` (106 → **112 ok**) — past gap 10× dan ko‘proq kuchayishi, cho‘qqi
+0.95 da qolishi, oddiy ovoz o‘zgarmasligi, soft yo‘lning 2.5→3× chegarasi; `lib/intents.js`
+so‘z-son tuzatishi `extractParams` orqali (kamchilik testida emas, ichki tekshiruvda).
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
