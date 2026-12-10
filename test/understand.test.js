@@ -432,6 +432,14 @@ t('mac-browser openUrl: aniqlanmagan `tabs` o‘zgaruvchisi yo‘q (-2753 qaytma
   assert.ok(!/at end of tabs\b/.test(src), '“at end of tabs” AppleScript xatosi qaytdi');
 });
 
+t('mac-browser: dinamik `tell application (item 1 of argv)` yo‘q (-1700 qaytmaydi)', () => {
+  // Dinamik tell’da brauzer lug‘ati yuklanmaydi: `tab` so‘zi "\t" konstantaga aylanib
+  // Chrome -1700 («Can't make " " into type type») beradi. Nom STATIK bo‘lishi shart.
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-browser.js'), 'utf8');
+  assert.ok(!src.includes('tell application (item 1 of argv)'), 'dinamik tell qaytib kirdi');
+  assert.ok(src.includes("via = 'open'"), 'openUrl zaxira `open` yo‘li yo‘q');
+});
+
 t('mac-comm mailSearch: `on run` ichida ikkinchi handler yo‘q (-2741 qaytmaydi)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
   assert.ok(!/\non clean\(t\)/.test(src), 'mailSearch ichida `on clean` handler qolgan (sintaksis xatosi)');

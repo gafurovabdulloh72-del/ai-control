@@ -1309,6 +1309,39 @@ Test: `test/understand.test.js` (43 → **47 ok**) — INKOR aniqlash + yolg‘o
 sayt-ichida-qidirish izohi, `open_web` da `at end of tabs` qaytmasligi, `mail_search` da ikkinchi
 handler qolmasligi.
 
+#### 1.26.1 — BRAUZERNING ASL ILDIZI: DINAMIK `tell` LUG‘ATSIZ QOLADI (-1700)
+
+Egasi 1.26.0 ni o‘rnatib yana sinadi: “YouTube’ga kir … qidir” yana umumiy qidiruvga
+tushdi. Jurnal (22:17): `open_web: … Can’t make " " into type type. (-1700)`. Ya’ni
+1.25.3 dagi tuzatish -2753 ni -1700 ga almashtirgan, xolos — ikkalasining ILDIZI bitta:
+
+**`tell application (item 1 of argv)` — dinamik murojaat.** osascript skriptni ishga
+tushirishdan oldin kompilyatsiya qiladi; ilova nomi o‘zgaruvchida bo‘lsa Chrome’ning
+AppleScript LUG‘ATI yuklanmaydi. Shunda `tabs` oddiy (aniqlanmagan) o‘zgaruvchi bo‘lib
+qoladi (-2753), `tab` esa AppleScript’ning STANDART `tab` konstantasi — "\t" belgisi!
+`make new tab` “yangi "\t" yasa” bo‘lib -1700 beradi («" " ni type’ga aylantirolmadim» —
+o‘sha " " aslida tab belgisi). `osacompile` buni ko‘rmaydi, chunki dinamik tell’da u ham
+atamalarni tekshirmaydi — 1.25.3 dagi “kompilyatsiyadan o‘tdi” isbot EMAS ekan (saboq).
+
+Faylning ISHLAYDIGAN funksiyalari (`tabs()`) nomni statik yozadi (`"${esc(app)}"`) —
+buzuqlari (openUrl, js, focusTab, closeTab — 9 joy) dinamik edi. Ya’ni `js` ustiga
+qurilgan click_web/fill_web/read_page ham ishlamagan — “YouTube ichida qidir” shu
+sababdan ham yiqilardi.
+
+**Tuzatish:** 9 joyda `tell application (item 1 of argv)` → `tell application
+"${esc(app)}"` (nom bizning BROWSERS ro‘yxatimizdan, foydalanuvchi matni emas); URL/JS
+matni avvalgidek argv orqali. Statik nomli skriptlar egasining Mac’ida `osacompile`
+bilan tasdiqlandi (endi lug‘at haqiqatan yuklanadi: OK-newtab, OK-js, OK-safari).
+Qo‘shimcha: `openUrl` da **yiqilmas zaxira** — AppleScript xato bersa `open -b <bundle>
+<url>` (LaunchServices; Automation ruxsati KERAK EMAS, fon rejimida `-g`), javobda
+`via:'open'` bilan ochiq aytiladi. Test: understand.test.js +1 (dinamik tell taqiqi +
+zaxira yo‘l mavjudligi).
+
+**Halol chegara:** uchidan-uchiga (Chrome’da varaq ochilib qidirilgani) ilovaning o‘zida
+sinalishi kerak — terminal `node` da Chrome Automation ruxsati yo‘q; `open` zaxira yo‘li
+esa ruxsatsiz ham ishlaydi, shuning uchun endi “saytni ocholmadim” holati tuzilma
+jihatdan deyarli mumkin emas.
+
 ### 6.21 1387 TA ILTIMOS — «VAQTI YO‘Q ODAM» TO‘LQINI, 80 KAMCHILIK TUZATILDI (1.26.0)
 
 Egasining so‘zi (1.25.3 kechasi): “ovozli buyurilishining sababi — insonning vaqti va
