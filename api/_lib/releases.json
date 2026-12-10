@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.26.0",
-    "url": "/downloads/AI-Suhbat-1.26.0.pkg",
-    "notes": "Vaqti yo'q odamni tushunish: 25 yangi niyat, 1387 iltimos skaneri"
+    "version": "1.26.1",
+    "url": "/downloads/AI-Suhbat-1.26.1.pkg",
+    "notes": "Brauzer tuzatildi: sayt ochish va sayt ichida qidirish endi ishlaydi"
   },
   "win": null
 }
