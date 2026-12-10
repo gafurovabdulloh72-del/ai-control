@@ -1342,6 +1342,31 @@ sinalishi kerak — terminal `node` da Chrome Automation ruxsati yo‘q; `open` 
 esa ruxsatsiz ham ishlaydi, shuning uchun endi “saytni ocholmadim” holati tuzilma
 jihatdan deyarli mumkin emas.
 
+#### 1.26.2 — QIDIRUV SAHIFADAN-TOPISHGA YOZILGAN: SAYT QIDIRUVI = QIDIRUV MANZILI
+
+1.26.1 o‘rnatilgach egasi yana sinadi: sayt OCHILDI (1.26.1 tuzatishi ishladi — jurnalda
+`open_web ok`), lekin “hafta yangiliklar” YouTube qidiruviga emas, **Chrome’ning
+sahifadan-topish (Cmd+F) maydoniga** yozildi va ilova “qidirdim” deb yolg‘on aytdi.
+Jurnal: `open_web ok → find_on_screen ok → press_keys ok → type_text ok → press_keys ok`
+— model qidiruvni klaviatura bilan qilgan, Cmd+F esa sayt qidiruvi emas.
+
+**Tuzatish — qidiruv MANZILI (uch qatlam):**
+1. `lib/webapps.js` `SEARCH` — 35 xizmatning qidiruv URL shabloni (`{q}` o‘rniga
+   URL-kodlangan so‘z): YouTube `results?search_query=`, Google, Maps, Gmail, Drive,
+   Wikipedia, GitHub, Amazon, AliExpress, OLX, Uzum, Netflix, Twitch, SoundCloud,
+   Pinterest, Instagram, TikTok, X, Freepik/Pexels/Unsplash/Envato, Kun.uz, Daryo… +
+   `searchUrl(name, q)`. Sayt ichida qidirish = BITTA `open_web` — JS ruxsati ham,
+   klaviatura ham, maydon topish ham kerak emas, natija sahifasi darhol ochiladi.
+2. `lib/understand.js` sayt-ichida-qidirish izohi endi TAYYOR manzilni beradi
+   (QIDIRUV_SOZLARI o‘rnini model to‘ldiradi) va Cmd+F’ni ochiq taqiqlaydi; shablon
+   bo‘lmagan sayt uchun eski fill_web yo‘li + Cmd+F taqiqi.
+3. `main.js` promptida “SAYT ICHIDA QIDIRISH” qoidasi: Cmd+F sayt qidiruvi uchun HECH
+   QACHON; “qidirdim” deyishdan OLDIN read_page/current_url bilan natija sahifasini
+   tekshirish SHART.
+
+Test: understand.test.js 48 → 49 (izohda manzil + Cmd+F taqiqi; `searchUrl` kodlashi va
+har SEARCH kaliti SERVICES’da borligi).
+
 ### 6.21 1387 TA ILTIMOS — «VAQTI YO‘Q ODAM» TO‘LQINI, 80 KAMCHILIK TUZATILDI (1.26.0)
 
 Egasining so‘zi (1.25.3 kechasi): “ovozli buyurilishining sababi — insonning vaqti va

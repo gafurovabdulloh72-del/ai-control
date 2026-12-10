@@ -637,6 +637,17 @@ function jarvisPromptBlock(s) {
         'open_web_service({name:"notion"}); brauzerdagi amallar (zakladka, inkognito, tarix, ' +
         'sahifada qidirish, kattalashtirish, orqaga, yangilash, yuklanmalar): browser_action.',
       '',
+      'SAYT ICHIDA QIDIRISH (1.26.2 — egasining testidan): “YouTube’da … deb qidir” kabi ' +
+        'ishda eng ishonchli yo‘l — QIDIRUV MANZILI: open_web({url:"https://www.youtube.com/' +
+        'results?search_query=SO%27Z"}) (so‘zni URL-kodla, bo‘sh joy → %20). Tushunilgan ' +
+        'buyruq izohida tayyor manzil berilsa AYNAN o‘shani ishlat — bitta qadam, natija ' +
+        'sahifasi darhol ochiladi. press_keys(Cmd+F) BRAUZERNING sahifadan-topish maydonini ' +
+        'ochadi — bu sayt qidiruvi EMAS, sayt qidiruvi uchun uni HECH QACHON ishlatma; ' +
+        'type_text ham qidiruv uchun emas. Qidiruv manzili bo‘lmagan saytda: open_web bilan ' +
+        'och, fill_web bilan saytning O‘Z qidiruv maydoniga yoz. “Qidirdim” deyishdan OLDIN ' +
+        'read_page yoki current_url bilan natija sahifasi ochilganini TEKSHIR — tekshirmasdan ' +
+        '“qidirdim” dema.',
+      '',
       'YANGI VOSITALAR (1.21.0 — 349 ta kundalik iltimos skanerdan o‘tkazilib topildi): ' +
         'fayl haqida — file_info, compare_files, set_file_tag, show_hidden_files, disk_usage; ' +
         'hujjat — convert_doc (PDF’dan faqat MATN), ocr_image (rasmdagi yozuvni o‘qish), ' +

@@ -420,11 +420,24 @@ t('INKOR buyruq aniqlanadi (“ochib bermang”, “qilmang”), otlarga tegmayd
   }
 });
 
-t('Sayt ichida qidirish: “youtubega kirib … qidir” — web_search EMAS, open_web+fill_web', () => {
+t('Sayt ichida qidirish: “youtubega kirib … qidir” — QIDIRUV MANZILI, Cmd+F va web_search EMAS', () => {
   const r = u.localHints('youtubega kirib hafta yangiliklar deb qidir', { apps: [{ name: 'Google Chrome' }] });
   const note = (r.notes || []).find(n => n.includes('ICHIDA qidir'));
   assert.ok(note, 'sayt-ichida-qidirish izohi yo‘q');
-  assert.ok(/web_search ISHLATMA/i.test(note), 'web_search taqiqi yo‘q');
+  assert.ok(note.includes('results?search_query'), 'YouTube qidiruv MANZILI yo‘q (1.26.2)');
+  assert.ok(note.includes('Cmd+F'), 'Cmd+F taqiqi yo‘q (egasining testi: matn sahifadan-topishga yozilgan)');
+  assert.ok(/web_search\s+(?:ham\s+)?ISHLATMA/i.test(note), 'web_search taqiqi yo‘q');
+});
+
+t('webapps.searchUrl: so‘z URL-kodlanadi, shablon bo‘lmasa null', () => {
+  const w = require('../lib/webapps');
+  assert.strictEqual(w.searchUrl('youtube', 'hafta yangiliklar'),
+    'https://www.youtube.com/results?search_query=hafta%20yangiliklar');
+  assert.strictEqual(w.searchUrl('yoqsayt', 'x'), null);
+  for (const [id, tpl] of Object.entries(w.SEARCH)) {
+    assert.ok(w.TABLE.some(s => s.id === id), 'SEARCH kaliti SERVICES’da yo‘q: ' + id);
+    assert.ok(tpl.includes('{q}'), '{q} yo‘q: ' + id);
+  }
 });
 
 t('mac-browser openUrl: aniqlanmagan `tabs` o‘zgaruvchisi yo‘q (-2753 qaytmaydi)', () => {
