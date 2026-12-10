@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.26.1",
-    "url": "/downloads/AI-Suhbat-1.26.1.pkg",
-    "notes": "Brauzer tuzatildi: sayt ochish va sayt ichida qidirish endi ishlaydi"
+    "version": "1.26.2",
+    "url": "/downloads/AI-Suhbat-1.26.2.pkg",
+    "notes": "Sayt ichida qidirish tuzatildi: qidiruv manzili bilan bir qadamda"
   },
   "win": null
 }
