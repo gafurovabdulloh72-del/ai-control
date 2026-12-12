@@ -30,7 +30,10 @@ t('mac-browser: manzil, qidiruv so‘zi va JS kodi argv orqali', () => {
   const src = read('lib/mac-browser.js');
   assert.ok(/osaArgs/.test(src), 'osaArgs yordamchisi yo‘q');
   assert.ok(/execute javascript \(item 2 of argv\)/.test(src), 'JS kodi hali skript ichida');
-  assert.ok(/\{URL:\(item 2 of argv\)\}/.test(src), 'yangi varaq manzili hali skript ichida');
+  // 1.27.0: manzil avval `set u to (item 2 of argv)` bilan olinadi (varaq qayta ishlatish
+  // uchun), keyin {URL:u} — baribir argv orqali, skript ichiga yozilmaydi.
+  assert.ok(/set u to \(item 2 of argv\)/.test(src) && /\{URL:u\}/.test(src),
+    'yangi varaq manzili hali skript ichida (argv orqali emas)');
   assert.ok(/set URL of active tab of window 1 to \(item 2 of argv\)/.test(src), 'manzil hali skript ichida');
   assert.ok(/set needle to \(item 2 of argv\)/.test(src), 'varaq qidiruvi hali skript ichida');
   assert.ok(!/execute javascript "\$\{esc\(code\)\}"/.test(src), 'eski JS yo‘li qolib ketgan');

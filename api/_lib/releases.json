@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.26.2",
-    "url": "/downloads/AI-Suhbat-1.26.2.pkg",
-    "notes": "Sayt ichida qidirish tuzatildi: qidiruv manzili bilan bir qadamda"
+    "version": "1.27.0",
+    "url": "/downloads/AI-Suhbat-1.27.0.pkg",
+    "notes": "Boshqaruv va ovoz to'lqini: 1607 iltimos, 38 yangi niyat, dublikat varaq va uyg'otish tuzatildi"
   },
   "win": null
 }
