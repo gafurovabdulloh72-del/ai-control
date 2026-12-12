@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 701 niyat × 2751 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 729 niyat × 2870 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1491,6 +1491,49 @@ Test: `test/understand.test.js` (49 → **51 ok**) — openUrl’da `reused_tab`
 zaxira yo‘l; wake’da `direct` tarmog‘i + `tasdiq` va uzunlik qo‘riqlari + “chromeni yopib
 qo‘y” niyatga tushishi + oddiy gap buyruq bo‘lmasligi.
 
+### 6.23 1827 TA ILTIMOS — KUNDALIK HAYOT TO‘LQINI, 72 KAMCHILIK TUZATILDI (1.28.0)
+
+Egasi (1.27.0 yetkazilgach): “Sen mendan ruxsat so‘ramasdan o‘zing ishlayvergin. Natijani
+keyin menga aytasan. Juda ham ko‘p o‘zgarishlar qilgin.” Mac shu paytda OFLAYN (internet
+yomon) — butun to‘lqin konteynerda, 1.27.0 bilan bir kunda.
+
+| o‘lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.27.0 yakuni | 1607 | 0 |
+| ro‘yxat 1827 ga kengaytirildi (11 toifa × 20) | 1827 | **72** (NOINT 64, MISS 8) |
+| hozirgi holat | 1827 | **0** |
+
+11-bo‘lim saboqining **to‘qqizinchi** tasdiqlanishi. Yangi toifalar: `telefon2` (iPhone,
+Bluetooth, monitor, AirPlay), `tartib2` (ish stoli/yuklanmalar tozalash), `vaqt2` (so‘z
+bilan vaqt, “necha kun qoldi”), `savol2` (internet savollari), `muloqot2`, `montaj2`,
+`xavf2` (qulf, ruxsatlar, virus, firibgar sayt), `tarjima2`, `hisob2` (og‘zaki hisob,
+valyuta, birlik), `yozish2` (diktovka, matn tuzish), `fon2` (navbat, ustuvorlik, fon ishi).
+
+**1. 27 yangi niyat (701 → 729), +119 ibora (2751 → 2870).** Yangi vosita YO‘Q. Muhim
+halollik qoidalari KODDA (hint ichida): `virus_check` — ilova antivirus EMAS, “virus yo‘q”
+kafolati TAQIQ; `privacy_who` — mikrofon/kamera ro‘yxatini kod o‘qiy olmaydi, faqat Privacy
+bo‘limi ochiladi, “falon dastur ishlatyapti” to‘qilmaydi; `wifi_devices` — Mac tarmoqdagi
+qurilmalarni ishonchli ko‘rmaydi; `site_safe` — kafolat berilmaydi; `app_trust` — spctl/
+codesign FAQAT o‘qish; `send_to_phone` — raqam to‘qilmaydi; `old_downloads` — tasdiq bilan
+SAVATGA; `dictate` — aytilgan AYNAN yoziladi. Boshqalari: ask_web, days_until, grammar_check,
+synonym, translate_doc, compose_text (8 ibora: ariza, e’lon, post, bio, slogan…), lock_later,
+last_logins, bt_connect, sort_files, queue_add/queue_clear/prioritize/do_in_order/
+ready_when_back (navbat boshqaruvi), small_talk2, remember_me, pp_open_project, cuts_show,
+video_compress. 14 mavjud niyatga iboralar: calculate (10 ta: og‘zaki qo‘shish, foiz,
+o‘rtacha, birlik, soat farqi), currency, fast_lock, rewrite_formal, spell_check, daily_task,
+close_all, morning_brief, still_working, date_today, tidy_up, count_files, device_battery,
+iphone_mirror.
+
+**2. Jarvis promptiga “ANIQLIK VA HISOBOT (1.28.0)” bo‘limi** — niyat tanilmaganda ham
+ishlaydigan umumiy qoidalar: da’vodan oldin tekshirish, yozishdan oldin oynani aniqlash,
+dublikat varaq ochmaslik (reused_tab), holat savollariga bir jumlali javob, “rejani ayt
+lekin qilma” va “tasdiqlamaguncha o‘tma” rejimlari, xatoni yashirmaslik.
+
+**Halol chegara:** hammasi konteynerda; skaner 0/1827, intents top-1 93.7% / top-3 100%,
+understand 52, kamchilik 91, tushunish 27 — 0 fail. Mac’da hech narsa sinalmadi (oflayn edi).
+
+Test: `test/understand.test.js` (51 → **52 ok**) — prompt bo‘limi qo‘rig‘i.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2279,7 +2322,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 2751 ibora/701 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 2870 ibora/729 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

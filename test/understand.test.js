@@ -475,6 +475,13 @@ t('1.27.0 wake: uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilinadi, xavflisi EMA
   assert.ok(!none || !none.tool, 'oddiy gap buyruq deb qabul qilinmoqda');
 });
 
+t('1.28.0 prompt: ANIQLIK VA HISOBOT qoidalari bor', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(src.includes('ANIQLIK VA HISOBOT (1.28.0'), 'prompt bo‘limi yo‘q');
+  assert.ok(src.includes('reused_tab'), 'dublikat varaq qoidasi promptda yo‘q');
+  assert.ok(/rejani ayt lekin qilma/.test(src), 'reja-faqat qoidasi yo‘q');
+});
+
 t('mac-comm mailSearch: `on run` ichida ikkinchi handler yo‘q (-2741 qaytmaydi)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
   assert.ok(!/\non clean\(t\)/.test(src), 'mailSearch ichida `on clean` handler qolgan (sintaksis xatosi)');

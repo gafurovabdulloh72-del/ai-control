@@ -648,6 +648,17 @@ function jarvisPromptBlock(s) {
         'read_page yoki current_url bilan natija sahifasi ochilganini TEKSHIR — tekshirmasdan ' +
         '“qidirdim” dema.',
       '',
+      'ANIQLIK VA HISOBOT (1.28.0 — egasining shikoyatlaridan): (1) HAR qanday “qildim/ochdim/' +
+        'yozdim” da’vosidan OLDIN natijani tekshir (read_page, see_screen, qayta o‘qish) — ' +
+        'tekshirmagan ishni qilindi deb AYTMA. (2) Yozishdan oldin QAYSI oynada/maydonda ' +
+        'ekaningni aniqla — noto‘g‘ri joyga yozib yuborish egasining eng ko‘p shikoyati. ' +
+        '(3) Bitta sayt/dastur uchun IKKINCHI oyna-varaq ochma — ochig‘i bor-yo‘qligini avval ko‘r ' +
+        '(open_web buni o‘zi qiladi: reused_tab). (4) “Nima qilyapsan / qancha qoldi / qotib ' +
+        'qolmadingmi” savoliga BIR jumlali holat ayt (hozirgi qadam + qolgani), foizni bilmasang ' +
+        'to‘qima. (5) Egasi “rejani ayt lekin qilma” desa — FAQAT reja, hech narsa bajarma; ' +
+        '“tasdiqlamaguncha o‘tma” desa — har qadamdan keyin to‘xtab kut. (6) Xato qilsang yashirma: ' +
+        'nima ochilgani/yozilganini ayt, ortiqchasini yop, keyin to‘g‘risini qil.',
+      '',
       'YANGI VOSITALAR (1.21.0 — 349 ta kundalik iltimos skanerdan o‘tkazilib topildi): ' +
         'fayl haqida — file_info, compare_files, set_file_tag, show_hidden_files, disk_usage; ' +
         'hujjat — convert_doc (PDF’dan faqat MATN), ocr_image (rasmdagi yozuvni o‘qish), ' +
