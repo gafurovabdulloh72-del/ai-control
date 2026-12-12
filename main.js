@@ -1387,7 +1387,21 @@ ipcMain.handle('wake:check', async (_e, wavBase64) => {
     const text = (t.text || '').trim();
     if (!text) return { ok: true, hit: false };
     const m = understand.wakeMatch(text);
-    return { ok: true, hit: m.hit, rest: m.rest, text };
+    if (m.hit) return { ok: true, hit: true, rest: m.rest, text };
+    // 1.27.0: egasining jurnalida ko'rindi — "uyg'otuvchi so'z emas, eshitilgani:
+    // «Chromeni yopib qo'y»" — ya'ni ANIQ buyruq aytilgan, lekin «Suhbat» demagani
+    // uchun tashlab yuborilgan. Endi qisqa (≤8 so'z), niyat lug'atida ANIQ vositaga
+    // tushadigan va xavfsiz (tasdiq talab qilmaydigan) buyruq uyg'otuvchi so'zsiz ham
+    // qabul qilinadi. Tasodifiy suhbat kirmaydi: niyatga tushmagan gap avvalgidek rad.
+    try {
+      const ints = intents.detectIntents(text) || [];
+      const top = ints[0];
+      const words = text.split(/\s+/).filter(Boolean);
+      if (top && top.tool && top.risk !== 'tasdiq' && words.length <= 8) {
+        return { ok: true, hit: true, rest: text, text, direct: true };
+      }
+    } catch (_) {}
+    return { ok: true, hit: false, text };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 // Tez transkripsiya: band paytda aytilgan gapni navbatga olishdan oldin matnga aylantiradi

@@ -648,7 +648,7 @@
       const b64 = b64FromBuffer(encodeWav(chunks, 16000));
       const r = await api.gemini.wakeCheck(b64);
       if (r && r.ok && r.hit && !session) {
-        logR('info', 'uyg‘otuvchi so‘z eshitildi' + (r.rest ? ': ' + r.rest : ''));
+        logR('info', (r.direct ? 'uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilindi' : 'uyg‘otuvchi so‘z eshitildi') + (r.rest ? ': ' + r.rest : ''));
         stopWakeListener();
         const rest = (r.rest || '').trim();
         if (rest) await runCommand(rest);   // seansni boshlaydi va buyruqni ishonchli yuboradi (retry bilan)

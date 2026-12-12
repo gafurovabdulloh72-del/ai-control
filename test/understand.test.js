@@ -453,6 +453,28 @@ t('mac-browser: dinamik `tell application (item 1 of argv)` yo‘q (-1700 qaytma
   assert.ok(src.includes("via = 'open'"), 'openUrl zaxira `open` yo‘li yo‘q');
 });
 
+t('1.27.0 openUrl: bir xil saytning ochiq varag‘i qayta ishlatiladi (dublikat tab yo‘q)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-browser.js'), 'utf8');
+  assert.ok(src.includes('reused_tab'), 'openUrl javobida reused_tab yo‘q');
+  assert.ok(/hostname\.replace\(\/\^www\\\.\/,\s*''\)/.test(src), 'host hisoblash yo‘q');
+  assert.ok(src.includes('if not reused then'), 'qayta ishlatish tarmog‘i yo‘q');
+  assert.ok(src.includes("via = 'open'"), 'zaxira `open` yo‘li yo‘qolgan');
+});
+
+t('1.27.0 wake: uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilinadi, xavflisi EMAS', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(src.includes('direct: true'), 'wake:check da to‘g‘ridan-to‘g‘ri buyruq tarmog‘i yo‘q');
+  assert.ok(/top\.risk !== 'tasdiq'/.test(src), 'xavfli (tasdiqli) niyat qo‘rig‘i yo‘q');
+  assert.ok(/words\.length <= 8/.test(src), 'uzunlik qo‘rig‘i yo‘q');
+  // jurnal ko‘rsatgan real holat niyatga tushadi:
+  const I = require('../lib/intents');
+  const top = (I.detectIntents("chromeni yopib qo'y") || [])[0];
+  assert.ok(top && top.tool, '"chromeni yopib qo‘y" niyatga tushmayapti');
+  // tasodifiy suhbat tushmaydi:
+  const none = (I.detectIntents('bugun havo juda yaxshi ekan') || [])[0];
+  assert.ok(!none || !none.tool, 'oddiy gap buyruq deb qabul qilinmoqda');
+});
+
 t('mac-comm mailSearch: `on run` ichida ikkinchi handler yo‘q (-2741 qaytmaydi)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
   assert.ok(!/\non clean\(t\)/.test(src), 'mailSearch ichida `on clean` handler qolgan (sintaksis xatosi)');

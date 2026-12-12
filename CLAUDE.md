@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 663 niyat × 2608 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 701 niyat × 2751 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1420,6 +1420,77 @@ send_message (“javobini yozib yubor”).
 vositalar bo‘lgani uchun alohida Mac-sinov qilinmadi — ovozli uchidan-uchiga sinovni egasi
 ertalab qiladi.
 
+### 6.22 1607 TA ILTIMOS — BOSHQARUV VA OVOZ TO‘LQINI, 89 KAMCHILIK TUZATILDI (1.27.0)
+
+Egasi: “yana 200 tadan ko‘p imkoniyatlarni tekshirib chiq, ovoz bo‘yicha muammolarni ham,
+boshqaruvdagi muammolarni ham — hammasini tuzatib chiq”; ish o‘rtasida: “macbookda internet
+yaxshi emas, o‘zingning ichingda ishlayver” — shuning uchun butun to‘lqin konteynerda qilindi,
+Mac’da hech narsa sinalmadi (halol chegara pastda).
+
+| o‘lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.26.0 yakuni | 1387 | 0 |
+| ro‘yxat 1607 ga kengaytirildi (11 toifa × 20) | 1607 | **89** (NOINT 71, MISS 18) |
+| hozirgi holat | 1607 | **0** |
+
+11-bo‘lim saboqining **sakkizinchi** tasdiqlanishi. Yangi 11 toifa: `oyna2` (aniq joylash:
+yarimga, chorakka, boshqa stolga), `varaq` (tab boshqaruvi: pin, boshqalarini yopish,
+yuklanishni to‘xtatish), `qidiruv2` (1.26.2 davomi — 20 saytda qidirish), `ovoz3` (eshitish
+va javob shikoyatlari), `bosqich` (qadamma-qadam, tasdiq bilan, reja-avval), `sichqon`
+(bosish/aylantirish), `matn2` (o‘chirish, qator, sana), `dok` (Spotlight, Launchpad,
+panellar, menyular), `kutish` (jarayon nazorati), `aniq` (noto‘g‘ri bajarilgan ish
+shikoyatlari), `ekran2` (ekran haqida savollar).
+
+**1. 38 yangi niyat (663 → 701), +143 ibora (2608 → 2751).** Yangi vosita YO‘Q (1.21.1
+saboqi — Mac’da sinab bo‘lmaydi): hammasi mavjud 188 vositaga yoki vositasiz javob-niyatga
+ulanadi. Muhimlari:
+- Oyna/varaq: `window_to_space` (halol: macOS’da to‘g‘ridan-to‘g‘ri buyruq yo‘q),
+  `swap_windows`→arrange_windows, `stop_loading`→press_keys(Esc), `tabs_split`→menu_click.
+- Bosish/matn: `double_click`, `open_nth` (ro‘yxatdan N-chisini read_web_page+click_web
+  bilan), `delete_last` (tasdiqli), `new_line`, `goto_text_end`, `insert_date` (“sanani
+  TO‘QIMA”), `caps_write`.
+- Dok/tizim: `press_escape`, `spotlight_open`, `launchpad_open`, `panel_open`,
+  `apple_menu`, `context_menu`, `sidebar_toggle` (menu_list bilan AVVAL ko‘rish sharti),
+  `about_app`, `menubar_click`.
+- Bosqich/nazorat (asosan vositasiz, ijrochiga xulq): `step_by_step`, `one_step`
+  (tasdiqsiz keyingisiga o‘tmaslik), `plan_only` (reja ayt, BAJARMA), `which_step`,
+  `redo_step`, `timeout_stop`, `still_working`, `why_slow`, `careful_mode`.
+- Aniqlik shikoyatlari: `wrong_target` (to‘xtab, ortiqchasini yopib, qayta to‘g‘ri qilish),
+  `what_did_you_do`, `verify_first` (“qilmagan ishni qildim deyish TAQIQ”).
+- Ovoz: `reply_cut`, `false_hearing` (sezgirlikni «qattiq»qa o‘tkazishni taklif),
+  `interrupt_rule`, `show_text_too`, `text_only`, `page_loaded` (dalil bilan “yuklandi”).
+- 11 mavjud niyatga iboralar: move_window (chap/o‘ng yarim, chorak), tabs_close_others,
+  pin_tab, mic_test (“eshityapsanmi meni”), spell_check, go_faster, queue_status,
+  see_screen (7 ta ekran-savoli), read_page (sarlavha), scroll_down (“pastroqqa”),
+  click_button (“yopish belgisi”).
+
+**2. Dublikat varaq tuzatildi (`lib/mac-browser.js` `openUrl`).** Egasining skrinshotida
+YouTube IKKI varaq bo‘lib ochilgan edi. Endi yangi varaqdan OLDIN o‘sha saytning (host,
+www’siz) ochiq varag‘i qidiriladi: topilsa yangi manzil O‘SHA varaqqa yoziladi va u faol
+qilinadi (`reused_tab: true`, javob izohida aytiladi), topilmasa yangi ochiladi. AppleScript
+yiqilsa eski `open -b` zaxirasi o‘zgarishsiz qoladi — ya’ni eng yomon holatda ham sayt
+ochiladi, shunchaki qayta ishlatishsiz.
+
+**3. Uyg‘otuvchi so‘zsiz ANIQ buyruq (`main.js` `wake:check`).** Jurnalda ko‘ringan edi:
+“uyg‘otuvchi so‘z emas, eshitilgani: «Chromeni yopib qo‘y»” — real buyruq tashlab
+yuborilgan. Endi «Suhbat» deyilmagan bo‘lsa ham gap TEKSHIRILADI: qisqa (≤8 so‘z), niyat
+lug‘atida ANIQ vositaga tushadigan va xavfsiz (risk `tasdiq` EMAS) buyruq qabul qilinadi
+(`direct: true`, jurnalga “uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilindi” yoziladi).
+Tasodifiy suhbat kirmaydi: niyatga tushmagan yoki uzun gap avvalgidek rad etiladi, xavfli
+ish (o‘chirish, yuborish) esa baribir uyg‘otuvchi so‘zni talab qiladi.
+
+**Halol chegaralar (sinalmagan).** Egasining ko‘rsatmasi bilan butun ish konteynerda
+qilindi: `openUrl` qayta-ishlatish AppleScript’i Mac’da `osacompile` bilan ham sinalmagan
+(statik tell, 1.26.1 qoidasiga mos; sintaksis xato bo‘lsa ham `open -b` zaxirasi ishlaydi,
+ya’ni “sayt ochilmadi” holati qaytmaydi — faqat qayta ishlatish ishlamay qolishi mumkin);
+wake’ning to‘g‘ridan-to‘g‘ri buyruq yo‘li ham faqat niyat-lug‘at darajasida tekshirildi,
+haqiqiy ovoz bilan emas. Skaner 0/1607, intents top-1 93.5% / top-3 100%, understand 51,
+kamchilik 91, tushunish 27 — hammasi 0 fail.
+
+Test: `test/understand.test.js` (49 → **51 ok**) — openUrl’da `reused_tab` + host hisobi +
+zaxira yo‘l; wake’da `direct` tarmog‘i + `tasdiq` va uzunlik qo‘riqlari + “chromeni yopib
+qo‘y” niyatga tushishi + oddiy gap buyruq bo‘lmasligi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2208,7 +2279,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 2608 ibora/663 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 2751 ibora/701 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
