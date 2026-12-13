@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 791 niyat × 3156 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 838 niyat × 3342 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1646,6 +1646,54 @@ what_did_you_do, open_nth, wrong_target, stop_now, full_autonomy).
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.26 2487 TA ILTIMOS — KALENDAR, ZAXIRA, MASLAHAT VA ULASHISH TO'LQINI (1.31.0)
+
+Egasi: "Davom et". Mac hamon oflayn — butun to'lqin konteynerda, 1.30.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.30.0 yakuni | 2267 | 0 |
+| ro'yxat 2487 ga kengaytirildi (11 toifa × 20) | 2487 | **103** (NOINT 90, MISS 13) |
+| hozirgi holat | 2487 | **0** |
+
+11-bo'lim saboqining **o'n ikkinchi** tasdiqlanishi. Yangi toifalar: `taqvim3` (to'qnashuv,
+bo'sh kun, tadbir izohi), `rasm3` (skrinshot va rasm amallari), `musiqa2`, `yangilik2`
+(yangiliklar, bayram, kurs, ob-havo), `telefon3` (Find My, Continuity), `shortcut2`
+(avtomatlashtirish), `arxiv2` (Time Machine, iCloud, versiyalar), `qaror` (tanlov maslahati),
+`mehmon` (ulashish), `kod2` (dasturchi chuqur), `tozalik` (texnik xizmat).
+
+**1. 47 yangi niyat (791 → 838), +186 ibora (3156 → 3342).** Yangi vosita YO'Q (1.21.1
+saboqi): hammasi mavjud 190 vositaga yoki vositasiz javob-niyatga ulanadi. Muhim halollik
+qoidalari hint ichida:
+- `cal_conflict`→calendar_events: to'qnashuvni vaqtlardan O'ZI hisoblaydi, taxmin qilmaydi;
+  `event_note` — tadbir izohini kod yoza olmaydi, ekran orqali va faqat KO'RIB tasdiqlanadi.
+- Yangiliklar/bayram/sport/ob-havo → web_search: sarlavha MANBASI bilan, sana/hisob/natija
+  TO'QILMAYDI; `find_iphone`→open_app: Find My ekranidan O'QIYDI, joy nomini to'qimaydi.
+- `daily_auto`/`power_alert`/`sched_shutdown` — ilova yopiq bo'lsa o'zi ishga tusha olmaydi,
+  fonda doimiy kuzatuv yo'q, `pmset repeat` root talab qiladi: uchchalasi ham HALOL aytadi
+  va Shortcuts Automation / Settings yo'lini ko'rsatadi.
+- Zaxira turkumi: `backup_disk_q`/`backup_size_q`→time_machine (son ko'rinmasa to'qimaydi),
+  `old_backups_q` — `tmutil delete` XAVFLI, qilinmaydi; `tm_off` tasdiq bilan faqat bo'lim
+  ochadi; `icloud_file_q` — kod aniq ayta olmaydi, taxmin taqiqlangan.
+- `qaror` turkumi vositasiz: `which_choice` (BITTA tavsiya, sabab bilan), `pros_cons`
+  (fakt bilmasa web_search, to'qimaydi), `compare_opts`, `best_three`, `order_advice`.
+- `share_link` — havola TO'QILMAYDI, kim ko'rganini Mac bilmaydi (halol); `file_password` —
+  PDF'ga pdf_action lock, boshqa faylga macOS parol qo'ymaydi (halol); `delivery_check` —
+  "yetib bordi" faqat ilovada belgini KO'RIB.
+- Dev: `env_file_check` — kalit QIYMATLARI o'qilmaydi/ko'rsatilmaydi; `db_migrate` [tasdiq];
+  `tail_log` — doimiy oqim yo'qligini ochiq aytadi; `outdated_deps` faqat o'qish.
+- Tozalik: `app_leftovers` [tasdiq, SAVATGA], `lang_cleanup` — til fayllarini o'chirish
+  imzoni buzadi, TAVSIYA ETILMAYDI; `old_ios_backups`/`mem_hog`/`sys_data_q` faqat o'qish.
+27 mavjud niyatga iboralar (previous_version +4, screenshot +2, weather +2, you_decide +2,
+month_events, next_event, move_event, image_resize, compare_files, image_to_jpg, count_files,
+image_rotate, photo_wallpaper, iphone_photos, send_to_phone, hotkey_change,
+time_machine_start, project_backup, file_size, port_kill, read_file, explain_error,
+cache_size, clean_downloads, unused_apps, dupe_files, tidy_up).
+
+**Halol chegara:** hammasi konteynerda; skaner 0/2487, intents top-1 94.4% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2434,7 +2482,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 3156 ibora/791 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 3342 ibora/838 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
