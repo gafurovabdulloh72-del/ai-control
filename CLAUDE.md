@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1044 niyat × 4048 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1112 niyat × 4293 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1857,6 +1857,62 @@ Muhim halollik qoidalari hint ichida:
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.30 3367 TA ILTIMOS — FOTO, TALABA, TO'Y, BOG', SPORT, KIYIM VA MEHNAT TO'LQINI (1.35.0)
+
+Egasi: "Davom et". Mac hamon oflayn — butun to'lqin konteynerda, 1.34.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.34.0 yakuni | 3147 | 0 |
+| ro'yxat 3367 ga kengaytirildi (11 toifa × 20) | 3367 | **145** (NOINT 111, MISS 34) |
+| hozirgi holat | 3367 | **0** |
+
+11-bo'lim saboqining **o'n oltinchi** tasdiqlanishi. Yangi toifalar: `foto2` (yorug'lik,
+kompozitsiya, ISO, preset, saralash), `talaba` (stipendiya, grant, kontrakt, diplom ishi,
+plagiat), `toy` (reja, mehmonlar jadvali, narxlar, odatlar), `bog` (ekish vaqti, butash,
+zararkunanda, issiqxona), `tabiat` (UV, bosim, toshqin, oy fazasi, smog), `futbol` (hisob,
+jadval, transfer, jonli efir), `kripto` (birja, depozit, inflyatsiya), `kiyim` (nima kiyish,
+parvarish, tanlash), `ozbek` (maqol, imlo, topishmoq, milliy taom), `periferiya` (skaner,
+monitor, USB xab, drayver, navbat), `mehnat` (ta'til, bo'shatish, pensiya, nafaqa).
+
+**1. 68 yangi niyat (1044 → 1112), +245 ibora (4048 → 4293).** Yangi vosita YO'Q (1.21.1
+saboqi — Mac oflayn): hammasi mavjud 190 vositaga yoki vositasiz javob-niyatga ulanadi.
+Muhim halollik qoidalari hint ichida:
+- Foto: `photo_fix_q` — ilova rasmni ISHONCHLI o'tkirlashtira olmasligi halol; `photo_cull_q`
+  — badiiy sifatni baholay olmaydi, usul (yulduzcha, find_dupes) taklif qilinadi;
+  `golden_hour_q` — vaqt web_search MANBA bilan hisoblanadi.
+- Talaba: `student_q` (10 regex) — aniq qoida OLIYGOHNIKI, muddat/summa to'qilmaydi;
+  `paper_write_q` — plagiatni CHETLAB O'TISH o'rgatilmaydi, to'g'ri iqtibos aytiladi;
+  `contract_pay` → open_web — to'lovni EGASI qiladi.
+- To'y: `guest_list_make` → office_doc (ismlar EGASIDAN); `wedding_advice_q` — odat OILAGA
+  qarab farq qilishi aytiladi, hukm chiqarilmaydi; narxlar faqat e'lon saytlaridan oraliq.
+- Bog': `pest_q` — ko'rmasdan tashxis yo'q, kimyoviy DOZA to'qilmaydi (yorliq ko'rsatmasi);
+  `garden_when_q` — sana mintaqaga bog'liq, kafolatlanmaydi; `garden_calendar` → note_add
+  QAYTA O'QIB tasdiqlanadi.
+- Tabiat: `flood_q` — faqat RASMIY ogohlantirish manbasidan, xavf taxmin qilinmaydi;
+  `outdoor_humidity_q` — Mac tashqi namlikni o'lchay olmasligi halol; `pressure_q` — bosh
+  og'rig'i haqida tibbiy da'vo yo'q.
+- Sport/bozor: `score_q`/`player_q` — hisob/klub TO'QILMAYDI (tez o'zgaradi), natija sanasi
+  bilan; `watch_live_q` — qaroqchi saytlar TAKLIF QILINMAYDI; `crypto_q` — ilova moliyaviy
+  maslahatchi emas, yo'qotish xavfi ochiq; `inflation_q` — faqat rasmiy statistika.
+- Kiyim: `clothes_care_q` — mato zarari kafolati yo'q, ko'rinmas joyda sinash; o'lcham
+  kafolatlanmaydi — qaytarish sharti bor do'kon tavsiyasi.
+- O'zbek: `proverb_q` — mumtoz matnda «boshqa talqinlar ham bor» halolligi; `word_origin_q`
+  — manba topilmasa etimologiya TO'QILMAYDI; `riddle_q` — javob darhol ochilmaydi.
+- Periferiya: `driver_q` — drayver FAQAT rasmiy saytdan (xavfsizlik); `print_queue_fix` →
+  printers — «chop etildi» faqat navbat bo'shaganda; nosozlik niyatlari apparat aybini
+  kafolat bilan aytmaydi.
+- Mehnat: `labor_q` (14 regex) — ilova YURIST EMAS, Mehnat kodeksi MANBA bilan, modda
+  raqami va summa to'qilmaydi, murakkab holatda mutaxassisga yo'naltiriladi.
+
+**2. Topilgan mayda xato:** `norm()` «urug'ni» dagi apostrofni olib tashlaydi («urugni») —
+«urug» 4-harfli lotin so'z qoidasiga tushadi, o'zbekcha g' istisnosi so'z ichidagina ishlaydi.
+Regexlar apostrof-ixtiyoriy qilindi (`urug'?ni`).
+
+**Halol chegara:** hammasi konteynerda; skaner 0/3367, intents top-1 95.2% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2645,7 +2701,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 4048 ibora/1044 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 4293 ibora/1112 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
