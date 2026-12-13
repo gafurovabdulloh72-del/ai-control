@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 896 niyat × 3561 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 959 niyat × 3774 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1753,6 +1753,59 @@ ko'rsatadi.
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.28 2927 TA ILTIMOS — VIDEO, TIL, KARYERA, BOLA VA TAQDIMOT TO'LQINI (1.33.0)
+
+Egasi: "Davom et". Mac hamon oflayn — butun to'lqin konteynerda, 1.32.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.32.0 yakuni | 2707 | 0 |
+| ro'yxat 2927 ga kengaytirildi (11 toifa × 20) | 2927 | **108** (NOINT 100, MISS 8) |
+| hozirgi holat | 2927 | **0** |
+
+11-bo'lim saboqining **o'n to'rtinchi** tasdiqlanishi. Yangi toifalar: `video2` (ko'rish:
+tezlik, orqaga, obuna), `til2` (til o'rganish: grammatika, IELTS, dialog, tarjimon rejimi),
+`ish2` (karyera: rezyume, intervyu, bayonnoma, grafik), `uy2` (ro'zg'or: dog', texnika xatosi,
+ijara, ro'yxat), `sovga` (sovg'a, tabrik, ssenariy), `moliya2` (qarz, harajat, komissiya,
+soliq), `bola` (multfilm, o'yin, xavfsiz qidiruv, ism), `matn3` (registr, saralash, dedup,
+JSON/sana/telefon formati), `xato2` (disk/kamera/wifi/sichqoncha nosozligi, safe mode),
+`taqdimot` (slayd rejasi, nutq, Google Slides), `salomatlik2` (mashq, sport kundaligi, stress).
+
+**1. 63 yangi niyat (896 → 959), +213 ibora (3561 → 3774).** Yangi vosita YO'Q (1.21.1
+saboqi — Mac oflayn): hammasi mavjud 190 vositaga yoki vositasiz javob-niyatga ulanadi.
+Muhim halollik qoidalari hint ichida:
+- Video: `playback_speed`/`video_seek`/`video_back`→press_keys (YouTube qisqartmalari,
+  natija EKRANDAN ko'rib tasdiqlanadi), `channel_sub`→click_web (kirilmagan bo'lsa halol,
+  parol yozilmaydi).
+- Til: `lang_level_q` — bitta suhbatdan ANIQ daraja aytib bo'lmaydi (halol);
+  `live_interpreter` — tarjimon rejimi, mazmunga qo'shmaslik; `ielts_prep` — ball kafolati yo'q.
+- Karyera: `resume_update` — tajriba/sana TO'QILMAYDI, mavjud rezyume o'qiladi;
+  `job_search`→web_search MANBA bilan; `meeting_minutes` — o'qimasdan bayonnoma to'qilmaydi.
+- Ro'zg'or: `stain_q` — mato zarari kafolati yo'q, avval ko'rinmas joyda sinash;
+  `appliance_error`→web_search model bilan, elektr ochish taklif qilinmaydi;
+  `rent_search`→open_web OLX qidiruvi, narx to'qilmaydi; `check_list`→notes_search —
+  topilmasa «ro'yxat topilmadi».
+- Moliya: `invest_q` — ilova moliyaviy maslahatchi EMAS, kafolat yo'q; `debt_list`/
+  `expense_track`→note_add — summa to'qilmaydi, yozuv bo'lmasa «qancha sarfladim»ga halol
+  javob; `transfer_fee_q`/`gov_finance_q`→web_search MANBA bilan.
+- Bola: `kids_history_q`→screen_time — OCHIQ tekshiruv, yashirin kuzatuv o'rnatilmaydi;
+  `safe_search` — kalitni EGASI bosadi, «yoqdim» taqiq; `name_meaning`→web_search MANBA bilan.
+- Matn: `text_case`/`text_clean`/`list_ops`/`text_transform`/`format_fix` — FAQAT so'ralgan
+  amal, mazmun/qiymatlar o'zgartirilmaydi; buzuq JSON taxmin bilan tuzatilmaydi.
+- Nosozlik: `disk_trouble`→run_shell faqat o'qish, FORMATLASH taqiq; `safe_mode_q` — kod
+  yoqib bera olmaydi, qadamlar aytiladi; `wifi_trouble`→net_info O'LCHAB keyin aytadi.
+- Taqdimot: `slide_plan`/`speech_text` — statistika web_search MANBA bilan, to'qilmaydi;
+  `slides_open`→open_web_service «tayyor» faqat ekranda ko'ringanda.
+- Salomatlik: `workout_plan`/`stress_q` — shifokor emas, tibbiy da'vo yo'q;
+  `run_log`→note_add o'qib javob beradi.
+13 mavjud niyatga iboralar: gift_idea +4, saving_plan +2, play_music («davomini qo'y»),
+grammar_check, synonym, compose_text («arizasini yoz»), budget_split, breath_exercise,
+free_alt («o'rniga nima ishlatsam»), why_crashed («doim yopilib qolyapti»).
+
+**Halol chegara:** hammasi konteynerda; skaner 0/2927, intents top-1 94.8% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2541,7 +2594,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 3561 ibora/896 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 3774 ibora/959 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
