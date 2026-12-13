@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 747 niyat × 2982 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 791 niyat × 3156 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1602,6 +1602,50 @@ Test: `test/speech.test.js` (112 → **116 ok**) — report() jim xonada "kelmay
 gapdan keyin "me'yorida"; `test/understand.test.js` (52 → **54 ok**) — voice:stats
 zanjirining 5 nuqtasi va yangi vositalarning halolligi.
 
+### 6.25 2267 TA ILTIMOS — XABAR, FINDER, KLAVIATURA VA DAVOM TO'LQINI (1.30.0)
+
+Egasi: "yana davom et, keyingi to'lqinni ham qilavev". Mac hamon oflayn — butun to'lqin
+konteynerda, 1.29.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.29.0 yakuni | 2047 | 0 |
+| ro'yxat 2267 ga kengaytirildi (11 toifa × 20) | 2267 | **104** (NOINT 88, MISS 16) |
+| hozirgi holat | 2267 | **0** |
+
+11-bo'lim saboqining **o'n birinchi** tasdiqlanishi. Yangi toifalar: `xabar3` (Telegram
+chuqur: reaksiya, kanal, o'qildi, jim), `finder2` (ko'rinish, yon panel, joyida ko'rsatish),
+`tahrir2` (matnni qayta ishlash), `tugma2` (klaviatura amallari), `pochta2` (muhim/spam/eski
+xat, imzo), `nazorat2` (uzun ish: qayta urinish, xatolar, tungi jadval), `xavf3` (shubhali
+jarayon, sessiyalar, maxfiy rejim), `yozdir2` (diktovka tozalash), `sozlama2` (Dock hajmi,
+trackpad, standart dastur), `bilim2` (xato kodi, tushuntirish), `davom3` (kontekstli davom:
+"hammasi uchun shunday qil", "boshqa variant", "sekin tushuntir").
+
+**1. 44 yangi niyat (747 → 791), +174 ibora (2982 → 3156).** Yangi vosita YO'Q (1.21.1
+saboqi — Mac'da sinab bo'lmaydi): hammasi mavjud 190 vositaga yoki vositasiz javob-niyatga
+ulanadi. Muhim halollik qoidalari hint ichida:
+- Telegram chuqur ishlari (`msg_react`, `mark_read`, `mute_chat`, `tg_channel_post` [tasdiq])
+  — ekran orqali, har qadam KO'RIB tasdiqlanadi, "qildim" faqat natija ko'ringanda.
+- `suspicious_proc`→top_processes: jarayon nomidan virus XULOSASI chiqarilmaydi;
+  `logout_sessions`/`private_mode` — har xizmatning O'Z sahifasi ochiladi, "chiqardim" faqat
+  sahifada ko'rinsa; `kbd_backlight` — yoritish kodidan boshqarilmaydi, halol aytiladi.
+- `dock_size`→run_shell (`defaults write com.apple.dock tilesize` + `killall Dock` + qayta
+  o'qish); `reveal_file` mavjud niyatga qo'shildi (dublikat kalit testda ushlanib birlashtirildi).
+- Kontekstli davom niyatlari vositasiz (`apply_all`, `skip_next`, `another_variant`,
+  `make_bigger`, `say_again`, `explain_slow`, `nudge`) — ijrochiga oldingi ish kontekstidan
+  foydalanish ko'rsatmasi, taxmin taqiqi bilan.
+- `dictate_punct`/`dictate_clean`→type_text: punktuatsiya aytilganda belgi qo'yiladi,
+  "ehm/anaqa" tozalanadi — lekin MAZMUN o'zgartirilmaydi.
+29 mavjud niyatga iboralar (privacy_who +3, dictate +3, still_working +2, ask_web +2,
+keyboard_layout +2, show_hidden, file_size, zip_files, spell_check, new_line, read_email,
+unsubscribe, do_in_order, prioritize, unfinished_list, lock_screen, last_logins, app_trust,
+keychain_pass, two_factor, memory_delete, delete_last, compose_text, go_faster,
+what_did_you_do, open_nth, wrong_target, stop_now, full_autonomy).
+
+**Halol chegara:** hammasi konteynerda; skaner 0/2267, intents top-1 94.1% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2390,7 +2434,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 2982 ibora/747 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 3156 ibora/791 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
