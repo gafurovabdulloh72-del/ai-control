@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1174 niyat × 4508 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1265 niyat × 4801 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1919,6 +1919,12 @@ Korpus 3367→3587 (+220, 11 toifa: qurilish/ta'mir, qariya parvarishi, chorvach
 
 Halollik chegaralari shu to'lqinda: dori o'zaro ta'siri va doza — SHIFOKOR/FARMATSEVT ishi, ilova tekshirmaydi; tez yordam belgilari shubhada DARHOL 103; gaz past/hidi — o'zi sozlamaydi, 104; iste'molchi huquqida ilova YURIST EMAS, modda-muddat to'qilmaydi; iPhone sozlamalarini TELEFONDA EGASI bosadi (Mac'dan iPhone boshqarilmaydi); Siri o'zbekchani rasmiy bilmasligi halol aytiladi; mehmonxona bronida to'lovni EGASI qiladi, "bron qildim" deyilmaydi; monetizatsiya/narx/daromad raqamlari faqat MANBA bilan, kafolat yo'q; bot-obunachi sotib olish tavsiya etilmaydi.
 
+### 6.32 1.37.0 — o'n sakkizinchi tasdiqlanish to'lqini (18-to'lqin)
+
+Korpus 3587→3807 (+220, 11 toifa: chaqaloq parvarishi, chet el safari, bank/karta, baliq ovi va akvarium, kitobxonlik, til o'rganish, uy xavfsizligi, soch/teri parvarishi, mehmon kutish, tikuvchilik, uyqu). Skaner 155 kamchilik ko'rsatdi (NOINT 135, MISS 20) — 91 yangi niyat (1174→1265) va +293 ibora (4508→4801) bilan 0 ga tushirildi. Yangi Mac-vosita YO'Q — mavjud 190 vositaga yoki to'g'ridan javobga ('') ulandi.
+
+Halollik chegaralari shu to'lqinda: chaqaloq isitmasi/rivoji — PEDIATR ishi, 3 oydan kichikda isitmada darhol shifokor, og'irida 103; soch to'kilishi/qazg'oq tashxisi dermatolog/trixologniki, dori buyurilmaydi; bank PIN/SMS kod HECH KIMGA (shu jumladan ilovaga) aytilmaydi; noto'g'ri o'tkazma/firibgarlikda qaytarish kafolati yo'q — tezlik va rasmiy murojaat; viza kafolatini hech kim bermaydi, 'kafolatli viza' xizmatidan ogohlantiriladi; o'g'ri kirsa qarshilik emas — 102, mol-mulk jondan qimmat emas; omonat foydasi formulada, stavka to'qilmaydi; uyqu maslahatlari tibbiy tashxis emas, davomli muammoda shifokor; piratlik kitob saytlari tavsiya etilmaydi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2707,7 +2713,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 4508 ibora/1174 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 4801 ibora/1265 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
