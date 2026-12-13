@@ -190,6 +190,8 @@ async function runTool(name, args, s = store.getSettings()) {
           update: updateInfo,
           uptime_min: Math.round(process.uptime() / 60),
           permissions: lastPerms,
+          // eshitish: gate statistikasi + tashxis (renderer'dan; seans bo'lmasa null)
+          voice: lastVoice,
         };
       },
       composeAsk: async (prompt) => {
@@ -658,6 +660,13 @@ function jarvisPromptBlock(s) {
         'to‘qima. (5) Egasi “rejani ayt lekin qilma” desa — FAQAT reja, hech narsa bajarma; ' +
         '“tasdiqlamaguncha o‘tma” desa — har qadamdan keyin to‘xtab kut. (6) Xato qilsang yashirma: ' +
         'nima ochilgani/yozilganini ayt, ortiqchasini yop, keyin to‘g‘risini qil.',
+      '',
+      'ESHITISH VA QURILMA (1.29.0): egasi “meni qanday eshityapsan / nega yomon eshityapsan” desa — ' +
+        'app_status({what:"hearing"}) chaqir: mikrofon o‘lchovlari (kadr, ovozli foiz, ochilishlar) va ' +
+        'o‘zbekcha tashxis keladi; o‘lchov bo‘lmasa ok:false — sababi aytiladi, TAXMIN QILMA. ' +
+        'audio_info — qaysi karnay/mikrofon ulangani va standart qurilma; battery_health — batareya ' +
+        'sikl soni, holati, maksimal sig‘im (system_profiler, faqat o‘qish). Ikkalasida ham ma’lumot ' +
+        'kelmasa to‘qima — javobdagi note’ni ayt.',
       '',
       'YANGI VOSITALAR (1.21.0 — 349 ta kundalik iltimos skanerdan o‘tkazilib topildi): ' +
         'fayl haqida — file_info, compare_files, set_file_tag, show_hidden_files, disk_usage; ' +
@@ -2198,6 +2207,10 @@ ipcMain.handle('jarvis:search', async (_e, { query, kind, limit }) => {
 // 1.24.0: `app_status` vositasi uchun oxirgi ma'lum holat keshlanadi (appInfo() sinxron).
 let lastPerms = null;
 let lastUsage = null;
+// 1.29.0: ESHITISH STATISTIKASI — renderer har ~10 soniyada gate hisobotini yuboradi;
+// app_status (“o'zingni tekshir”, “meni eshitmayapsan”) shu raqamlarga tayanadi, taxmin emas.
+let lastVoice = null;
+ipcMain.on('voice:stats', (_e, st) => { try { lastVoice = { ...(st || {}), at: Date.now() }; } catch (_) {} });
 ipcMain.handle('jarvis:permissions', async (_e, opts) => {
   const r = await permissions.checkAll(opts || {});
   try { lastPerms = r && r.items ? r.items : r; } catch (_) {}

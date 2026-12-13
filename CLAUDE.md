@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 729 niyat × 2870 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 747 niyat × 2982 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1534,6 +1534,74 @@ understand 52, kamchilik 91, tushunish 27 — 0 fail. Mac’da hech narsa sinalm
 
 Test: `test/understand.test.js` (51 → **52 ok**) — prompt bo‘limi qo‘rig‘i.
 
+### 6.24 2047 TA ILTIMOS + OVOZ TAHLILI QATLAMI + 2 YANGI MAC VOSITASI (1.29.0)
+
+Egasi: "sinov uchun imkon yo'q — Mac'dagi imkoniyatlarni ko'proq och, ovozni yaxshi analiz
+qiladigan qil, ovozdagi kamchiliklarni tuzat." Mac hamon OFLAYN — butun to'lqin konteynerda.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.28.0 yakuni | 1827 | 0 |
+| ro'yxat 2047 ga kengaytirildi (11 toifa × 20) | 2047 | **77** (NOINT 45, MISS 32) |
+| hozirgi holat | 2047 | **0** |
+
+11-bo'lim saboqining **o'ninchi** tasdiqlanishi. Yangi toifalar: `ovoz4` (eshitish tahlili),
+`qurilma2` (batareya salomatligi, model, USB), `eshit2` (eshitish shikoyatlari), `javob2`
+(javob ovozi), `holat2` (ilova ichki holati), `ekran3`, `fayl3`, `brauzer3`, `his2`
+(muloqot), `reja2`, `ijod2` (montaj/YouTube).
+
+**1. OVOZ TAHLILI QATLAMI — "meni qanday eshityapsan?" ga O'LCHANGAN javob.** Ilgari
+eshitish shikoyatiga ilova taxmin bilan javob berardi. Endi zanjir:
+- `renderer/speech.js` `SpeechGate` o'zi statistika yig'adi (`this.stat`): kadrlar,
+  ovozli kadrlar, ochilishlar, majburiy ochilishlar, segmentlar, qisqa segmentlar,
+  o'rtacha rms. Yangi **`report()`** metodi foizlarni hisoblab o'zbekcha TASHXIS beradi:
+  "mikrofondan ovoz deyarli kelmayapti" (opens=0, voiced<2%), "ovozning ko'p qismi
+  chegara ostida — sezgirlikni «sezgir»ga" (forced/opens>0.4), "qisqa shovqin bo'laklari
+  ko'p" (short/segs>0.5), "chegara 3 marta pasaytirildi" (relaxed>=3), aks holda
+  "eshitish me'yorida"; 50 kadrdan kam bo'lsa "kam o'lchov — xulosa chiqarishga erta".
+- `renderer/app.js` Mic har 100 kadrda (~10 s) hisobotni `api.app.voiceStats` bilan
+  yuboradi (gain bilan birga); `preload.js` → `voice:stats` IPC → `main.js` `lastVoice`
+  keshi → `appInfo().voice`.
+- `lib/mac-sys2.js` `appStatus` yangi tarmoq: `what:'hearing'|'voice'` — o'lchov
+  bo'lmasa HALOL `ok:false` ("mikrofon ochilmagan... taxmin bilan tashxis aytmayman"),
+  bo'lsa kadr/foiz/ochilishlar/gain/chegara + tashxis. `self_check` muammolar ro'yxatiga
+  eshitish tashxisi ham qo'shiladi (me'yorida bo'lmasa).
+
+**2. Ikki yangi vosita (188 → 190, `lib/mac-more.js`).** 1.21.1 saboqiga mos: FAQAT
+isbotlangan primitiv (`system_profiler -json`, faqat o'qish, AppleScript yo'q):
+
+| iltimos (egasining gapi) | yangi vosita |
+|---|---|
+| "qaysi mikrofon ishlayapti", "ovoz qayerdan chiqyapti" | `audio_info` (SPAudioDataType: qurilmalar, standart, sample rate) |
+| "batareyam necha sikl bo'lgan", "batareya salomatligi" | `battery_health` (SPPowerDataType: sikl, holat, maksimal sig'im) |
+
+Ikkalasi ham parse qilolmasa/ma'lumot kelmasa `ok:false` + o'zbekcha sabab — "to'qimaydi"
+(test qo'riqlaydi). Batareya topilmasa (stol Mac) shuni aytadi.
+
+**3. Niyat lug'ati: 729 → 747 niyat (18 yangi), 2870 → 2982 ibora (+112).** Muhimlari:
+`hearing_report`→app_status(hearing), `audio_info_q`, `battery_health_q`, `stt_complaint`
+(uzr bir jumla + o'lchov + lexicon tuzatish), `speech_cut_complaint`, `mic_mode_set`
+(sezgirlikni egasi tanlaydi — "o'zgartirdim" dema), `hear_ability` (kafolat yo'q),
+`tts_complaint` (ovoz manbalarini tushuntirish), `mac_model_q`, `usb_devices` (system_profiler
+faqat o'qish), `power_usage_q` (vatt o'lchanmaydi — halol), `reset_app` (tasdiq),
+`yt_stats` (Studio ochib O'QIYDI, raqam to'qimaydi), `keep_free` (kalendarni bloklay
+olmaydi — halol), `tab_history_find`, `reopen_tab_q`, `current_site_q`, `page_links`.
+27 mavjud niyatga iboralar (small_talk2 +10, see_screen +3, reply_cut, next_event...).
+
+**4. Jarvis promptiga "ESHITISH VA QURILMA (1.29.0)" bo'limi** — hearing so'rovida
+app_status chaqirish, o'lchovsiz taxmin taqiqi, yangi vositalarning halollik qoidasi.
+
+**Halol chegaralar (sinalmagan).** Hammasi konteynerda: `system_profiler` chiqishi
+haqiqiy Mac'da tekshirilmagan (maydon nomlari macOS hujjatidagi odatiy nomlar — kelmasa
+vosita ok:false qaytaradi, ya'ni yolg'on tuzilma jihatdan mumkin emas); voice:stats
+zanjiri va report() Node'da sintetik kadrlar bilan sinaldi, haqiqiy mikrofon bilan emas.
+Skaner 0/2047, intents top-1 93.9% / top-3 100%, understand 54, kamchilik 91, speech 116,
+tushunish 27, matn 47 — 0 fail.
+
+Test: `test/speech.test.js` (112 → **116 ok**) — report() jim xonada "kelmayapti",
+gapdan keyin "me'yorida"; `test/understand.test.js` (52 → **54 ok**) — voice:stats
+zanjirining 5 nuqtasi va yangi vositalarning halolligi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2322,7 +2390,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 2870 ibora/729 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 2982 ibora/747 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

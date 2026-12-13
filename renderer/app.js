@@ -277,6 +277,11 @@
         // `band` va `zcr` nisbat — koeffitsiyentdan o'zgarmaydi, shuning uchun shakl sharti
         // avvalgidek ishlaydi.
         const g = this.gate.push({ rms, band: d.band, zcr: d.zcr }, d.ms || 100);
+        // 1.29.0: har ~10 soniyada eshitish hisobotini main'ga yuboramiz — "meni
+        // eshitmayapsan" savoliga ilova O'LCHOV bilan javob beradi, taxmin bilan emas.
+        if (this.gate.frames % 100 === 0) {
+          try { api.app.voiceStats({ ...this.gate.report(), gain: Math.round(((this.level && this.level.g) || 1) * 100) / 100 }); } catch (_) {}
+        }
         this.onChunk({ pcm, rms, rawRms: d.rms, gain: k, speaking: g.speaking, started: g.started, ended: g.ended, voiced: g.voiced });
       };
       // Microphone → worklet → a destination that is not hardware. Both links matter.
@@ -2220,6 +2225,8 @@
   my_voice_file: 'Sizning ovozingizda mp3 yozyapti',
   my_voice_status: 'Klon ovoz limitini tekshiryapti',
   sound_check: 'Ovoz chiqqanini mikrofon bilan tekshiryapti',
+  audio_info: 'Ovoz qurilmalarini o‘qiyapti',
+  battery_health: 'Batareya salomatligini o‘qiyapti',
   sound_settings: 'Ovoz darajasini sozlayapti',
   play_sound: 'Ovoz chaldirayapti',
   file_tools: 'Fayllar ustida ishlayapti',

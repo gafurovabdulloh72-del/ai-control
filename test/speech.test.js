@@ -485,5 +485,24 @@ console.log('\n1.16.8: tez gapirilganda gap bo‘linmaydi');
   check('shakli ovoz bo‘lmagan tovush gapni cho‘zmaydi', shut);
 }
 
+// ---- 1.29.0: SpeechGate.report() — eshitish hisoboti ----
+{
+  const g = new SpeechGate();
+  const silent = { rms: 0.0005, band: 0.1, zcr: 50 };
+  for (let i = 0; i < 60; i++) g.push(silent, 100);
+  const r = g.report();
+  check('report: jim xonada opens=0 va tashxis "ovoz kelmayapti"', r.opens === 0 && /kelmayapti|kam o'lchov/.test(r.diagnosis), JSON.stringify(r));
+  check('report: frames va voiced_pct bor', r.frames === 60 && typeof r.voiced_pct === 'number');
+
+  const g2 = new SpeechGate();
+  for (let i = 0; i < 40; i++) g2.push(silent, 100);
+  const voice = { rms: 0.09, band: 0.6, zcr: 1500 };
+  for (let i = 0; i < 15; i++) g2.push(voice, 100);
+  for (let i = 0; i < 12; i++) g2.push(silent, 100);
+  const r2 = g2.report();
+  check('report: gapdan keyin opens>=1 va segments>=1', r2.opens >= 1 && r2.segments >= 1, JSON.stringify(r2));
+  check('report: me\u2019yorida tashxisi', /me'yorida/.test(r2.diagnosis), r2.diagnosis);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

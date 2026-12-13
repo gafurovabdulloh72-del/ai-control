@@ -375,7 +375,7 @@ t('har yangi vosita TOOLS va impl da bor, ta’rifi to‘g‘ri', () => {
   }
   assert.strictEqual(acts.isDanger('sleep_mac'), true);
   assert.strictEqual(acts.isDanger('lock_screen'), false);
-  const names = acts.TOOLS.map(x => x.name);
+  const names = require('../lib/mac-actions.js').TOOLS.map(x => x.name);
   assert.strictEqual(new Set(names).size, names.length, 'takroriy vosita nomi');
 });
 
@@ -486,6 +486,30 @@ t('mac-comm mailSearch: `on run` ichida ikkinchi handler yo‘q (-2741 qaytmaydi
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib', 'mac-comm.js'), 'utf8');
   assert.ok(!/\non clean\(t\)/.test(src), 'mailSearch ichida `on clean` handler qolgan (sintaksis xatosi)');
   assert.ok(/set bodyText to \(bodyText as text\)/.test(src), 'inline tozalash yo‘q');
+});
+
+t('1.29.0 ovoz tahlili: voice:stats zanjiri ulangan (app.js -> preload -> main -> appStatus)', () => {
+  const fs = require('fs'); const path = require('path');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  assert.ok(/api\.app\.voiceStats\(/.test(app), 'app.js gate hisobotini yubormaydi');
+  const pre = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  assert.ok(/voiceStats: \(st\) => ipcRenderer\.send\('voice:stats'/.test(pre), 'preload voiceStats yo\u2018q');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(/ipcMain\.on\('voice:stats'/.test(mainSrc), 'main voice:stats qabul qilmaydi');
+  assert.ok(/voice: lastVoice,/.test(mainSrc), 'appInfo voice maydonini bermaydi');
+  const sys2 = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-sys2.js'), 'utf8');
+  assert.ok(/what === 'hearing'/.test(sys2), 'appStatus hearing tarmog\u2018i yo\u2018q');
+  assert.ok(/taxmin bilan tashxis aytmayman/.test(sys2), 'o\u2018lchovsiz halol rad yo\u2018q');
+});
+
+t('1.29.0 yangi vositalar: audio_info va battery_health halol (to\u2018qimaydi)', () => {
+  const fs = require('fs'); const path = require('path');
+  const more = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mac-more.js'), 'utf8');
+  assert.ok(/SPAudioDataType/.test(more) && /SPPowerDataType/.test(more), 'system_profiler manbalari yo\u2018q');
+  assert.ok(/sikl sonini TO\u2018QIMA/.test(more), 'batareya halol rad izohi yo\u2018q');
+  assert.ok(/taxmin bilan nom AYTMA/.test(more), 'audio halol rad izohi yo\u2018q');
+  const names = require('../lib/mac-actions.js').TOOLS.map((x) => x.name);
+  assert.ok(names.includes('audio_info') && names.includes('battery_health'), 'TOOLS da yo\u2018q');
 });
 
 run().then(() => {

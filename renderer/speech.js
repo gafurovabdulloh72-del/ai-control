@@ -79,6 +79,36 @@
       this.speechFrames = 0;
       this.frames = 0;
       this.lastVoiced = false;
+      // ESHITISH STATISTIKASI (1.29.0): ilova o'z qulog'ini O'ZI tahlil qilib aytishi uchun.
+      // Hech narsani boshqarmaydi — faqat sanaydi; report() o'zbekcha tashxis beradi.
+      this.stat = { opens: 0, forced: 0, segs: 0, shortSegs: 0, voicedFrames: 0, sumRms: 0 };
+    }
+
+    /**
+     * Eshitish hisoboti: o'lchovlar + o'zbekcha tashxis. Egasi "meni eshitmayapsan" desa
+     * ilova taxmin emas, SHU raqamlarga tayanib javob beradi.
+     */
+    report() {
+      const st = this.stat;
+      const voicedPct = this.frames ? Math.round((st.voicedFrames * 1000) / this.frames) / 10 : 0;
+      const avgRms = this.frames ? st.sumRms / this.frames : 0;
+      const d = [];
+      if (this.frames < 50) d.push("hali kam o'lchov (5 soniyadan kam) — xulosa chiqarishga erta");
+      else {
+        if (st.opens === 0 && voicedPct < 2) d.push("mikrofondan ovoz deyarli kelmayapti — macOS kirish darajasi pastligi yoki ruxsat masalasi bo'lishi mumkin");
+        if (st.opens > 0 && st.forced / st.opens > 0.4) d.push("ovozning ko'p qismi chegara ostida kelyapti (gate majburan ochilyapti) — sezgirlikni «sezgir»ga qo'yish foyda beradi");
+        if (st.segs >= 3 && st.shortSegs / st.segs > 0.5) d.push("qisqa shovqin bo'laklari ko'p — xona shovqinli yoki mikrofon shitirlayapti");
+        if (this.relaxed >= 3) d.push("chegara 3 marta pasaytirildi va boshqa joy yo'q — mikrofon darajasi juda past, Sozlamalar > Mikrofonni sinash kerak");
+        if (!d.length) d.push("eshitish me'yorida ko'rinadi");
+      }
+      return {
+        frames: this.frames, voiced_pct: voicedPct, opens: st.opens, forced_opens: st.forced,
+        segments: st.segs, short_segments: st.shortSegs, relaxed: this.relaxed,
+        sens: Math.round(this.sens * 100) / 100, noise: Math.round(this.noise * 10000) / 10000,
+        minLoud: Math.round(this.minLoud * 10000) / 10000, thresh: Math.round(this.thresh() * 10000) / 10000,
+        avg_rms: Math.round(avgRms * 10000) / 10000,
+        diagnosis: d.join('; '),
+      };
     }
 
     /** Hozirgi balandlik chegarasi (xona shovqini + o'z-o'zini sozlash hisobga olingan). */
@@ -142,9 +172,11 @@
      */
     push(f, ms = 100) {
       this.frames++;
+      this.stat.sumRms += (f.rms || 0);
       if (this.warm > 0) this.warm--;
       const hard = this.looksVoiced(f);
       const voiced = hard || this.softVoiced(f);
+      if (voiced) this.stat.voicedFrames++;
       this.lastVoiced = voiced;
       let started = false, ended = false;
       const rms = f.rms || 0;
@@ -185,11 +217,13 @@
         // kutadi — tasodifiy shitirlash ochib yubormasin.
         if (this.hardRun >= this.onsetFrames || this.voicedRun >= this.onsetFrames + 2) {
           this.speaking = true; started = true;
+          this.stat.opens++;
           this.near = 0;
           this.speechMs = this.voicedRun * ms; this.quietMs = 0;
           this.speechRms = rms * this.voicedRun; this.speechFrames = this.voicedRun;
         } else if (forceOpen) {
           this.speaking = true; started = true;
+          this.stat.opens++; this.stat.forced++;
           this.speechMs = ms; this.quietMs = 0;
           this.speechRms = rms; this.speechFrames = 1;
         }
@@ -208,7 +242,9 @@
         if (this.quietMs >= this.hangMs) {
           // Juda qisqa bo'lak (250 ms dan kam gap) — ko'pincha shovqin portlashi. Ketma-ket
           // uchtasi kelsa, o'z-o'zini sozlash ortga qaytadi.
+          this.stat.segs++;
           if (this.speechMs - this.quietMs <= 250) {
+            this.stat.shortSegs++;
             if (++this.shortRun >= 3) this._sens(1.4, 'qisqa shovqin bo‘laklari');
           } else this.shortRun = 0;
           this._end(); ended = true;
@@ -216,6 +252,7 @@
           // Held open far longer than anyone talks without a pause: that was the room, not
           // him. Learn its level so the same sound cannot reopen the gate.
           this.noise = Math.max(this.noise, this.speechRms / Math.max(1, this.speechFrames));
+          this.stat.segs++;
           this._end(); ended = true;
         }
       }

@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('hamdard', {
     openUserData: () => ipcRenderer.invoke('app:openUserData'),
     testNotification: () => ipcRenderer.invoke('app:testNotification'),
     sessionState: (live) => ipcRenderer.invoke('app:sessionState', live),
+    voiceStats: (st) => ipcRenderer.send('voice:stats', st),
   },
   autopilot: {
     status: () => ipcRenderer.invoke('autopilot:status'),
