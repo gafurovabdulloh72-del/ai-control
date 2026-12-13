@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1112 niyat × 4293 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1174 niyat × 4508 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1913,6 +1913,12 @@ Regexlar apostrof-ixtiyoriy qilindi (`urug'?ni`).
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.31 1.36.0 — o'n yettinchi tasdiqlanish to'lqini (17-to'lqin)
+
+Korpus 3367→3587 (+220, 11 toifa: qurilish/ta'mir, qariya parvarishi, chorvachilik, onlayn kurs, blogerlik, oshxona amaliyoti, maktab/ota-ona, mehmonxona bron, kommunal, iPhone, iste'molchi huquqi). Skaner 129 kamchilik ko'rsatdi (NOINT 113, MISS 16) — 62 yangi niyat (1112→1174) va +215 ibora (4293→4508) bilan 0 ga tushirildi. Yangi Mac-vosita YO'Q — hammasi mavjud 190 vositaga yoki to'g'ridan javobga ('') ulandi.
+
+Halollik chegaralari shu to'lqinda: dori o'zaro ta'siri va doza — SHIFOKOR/FARMATSEVT ishi, ilova tekshirmaydi; tez yordam belgilari shubhada DARHOL 103; gaz past/hidi — o'zi sozlamaydi, 104; iste'molchi huquqida ilova YURIST EMAS, modda-muddat to'qilmaydi; iPhone sozlamalarini TELEFONDA EGASI bosadi (Mac'dan iPhone boshqarilmaydi); Siri o'zbekchani rasmiy bilmasligi halol aytiladi; mehmonxona bronida to'lovni EGASI qiladi, "bron qildim" deyilmaydi; monetizatsiya/narx/daromad raqamlari faqat MANBA bilan, kafolat yo'q; bot-obunachi sotib olish tavsiya etilmaydi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2701,7 +2707,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 4293 ibora/1112 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 4508 ibora/1174 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
