@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 959 niyat × 3774 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1044 niyat × 4048 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1806,6 +1806,57 @@ free_alt («o'rniga nima ishlatsam»), why_crashed («doim yopilib qolyapti»).
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.29 3147 TA ILTIMOS — DIN, AVTO, RASMIY, HAYVON, TRANSPORT, BIZNES VA SMART UY TO'LQINI (1.34.0)
+
+Egasi: "Davom et". Mac hamon oflayn — butun to'lqin konteynerda, 1.33.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.33.0 yakuni | 2927 | 0 |
+| ro'yxat 3147 ga kengaytirildi (11 toifa × 20) | 3147 | **127** (NOINT 106, MISS 21) |
+| hozirgi holat | 3147 | **0** |
+
+11-bo'lim saboqining **o'n beshinchi** tasdiqlanishi. Yangi toifalar: `din` (namoz vaqtlari,
+qibla, hayit, duo, masjid), `avto` (jarima, tirbandlik, shina, guvohnoma, parkovka), `rasmiy`
+(pasport, propiska, ma'lumotnoma, notarius, sud, subsidiya), `xarid2` (qaytarish, promokod,
+originallik, savat, kafolat), `hayvon` (boqish, emlash, veterinar, o'simlik parvarishi),
+`musiqa3` (metronom, dars, tabiat tovushlari), `munosabat` (uzr, yarashish, rad etish, ta'ziya),
+`transport` (metro, avtobus, yo'l haqi, bagaj), `biznes` (narx, soliq, narxnoma, hamkorlik),
+`gadjet` (tanlash, taqqoslash, trade-in), `smartuy` (ulash, Home.app, sahna, smart xarid).
+
+**1. 85 yangi niyat (959 → 1044), +274 ibora (3774 → 4048).** Yangi vosita YO'Q (1.21.1
+saboqi — Mac oflayn): hammasi mavjud 190 vositaga yoki vositasiz javob-niyatga ulanadi.
+Muhim halollik qoidalari hint ichida:
+- Din: `dua_q`/`eid_date_q` — diniy matn va bayram sanasi faqat web_search MANBA bilan,
+  TO'QILMAYDI; `qibla_q` — yo'nalish taxmin qilinmaydi; `mosque_near`/`parking_near`/
+  `vet_near`/`car_wash_near` — Maps qidiruvi ochiladi, joy nomi va narx to'qilmaydi.
+- Avto/rasmiy: `car_fine_check` — rasmiy sayt ochiladi, raqamni EGASI kiritadi, "jarima
+  yo'q" sahifani o'qimay aytilmaydi; `gov_doc_q` (15 regex: pasport, ID, propiska, boj,
+  imzo, sud, INN, nikoh, subsidiya, harbiy...) — tartib my.gov manbasidan, muddat/narx/
+  hujjat ro'yxati TO'QILMAYDI; `biz_tax_q`/`cash_register_q` — soliq stavkasi faqat rasmiy
+  manbadan, ilova soliq maslahatchisi emas.
+- Xarid: `authenticity_q`/`pay_safe_q` — original/xavfsiz deb KAFOLAT berilmaydi, belgilar
+  sanab beriladi; `add_to_cart` — "qo'shdim" faqat natija QAYTA O'QILGANDA; `promo_code_q`
+  — "ishlaydi" deb kafolat yo'q; `buy_or_wait_q` — narx bashorati qilinmaydi.
+- Hayvon/o'simlik: `pet_sick_q`/`plant_sick_q` — ilova veterinar/agronom EMAS, ko'rmasdan
+  tashxis yo'q; `plant_photo_id` — rasmdan aniqlashni ISHONCHLI qila olmasligi halol
+  aytiladi; `plant_schedule` → reminder_add QAYTA O'QIB tasdiqlanadi.
+- Munosabat: matn niyatlari (`condolence_text`, `polite_decline_text`, `teacher_msg`,
+  `leave_group_text`) — ism/fakt EGASIDAN, yolg'on sabab yozilmaydi, yuborishni EGASI
+  tasdiqlaydi; maslahat niyatlari qisqa (nasihat cho'zilmaydi), natija kafolatlanmaydi.
+- Transport: `bus_arrival_q` — ilovada jonli ma'lumot YO'Qligi halol aytiladi, Maps
+  ochiladi; `fare_q`/`transit_hours_q` — tarif/soat MANBA va sana bilan.
+- Biznes: `sales_report_make`/`price_list_make` → office_doc (CSV, Excel yo'qligi ochiq
+  aytiladi), raqamlar EGASIDAN; `brand_name_idea` — "nom bo'sh" deb kafolat berilmaydi.
+- Gadjet: `gadget_pick`/`gadget_compare` — model/narx web_search MANBA bilan, "eng
+  yaxshisi" kafolati yo'q; `gadget_tradein_q` — OLX e'lonlaridan oraliq, narx to'qilmaydi.
+- Smart uy: `home_app_control`/`smart_scene` → open_app (Home.app macOS'da bor) — "o'chirdim"/
+  "yaratdim" faqat EKRANDA ko'ringanda, qurilma ulanmagan bo'lsa halol aytiladi.
+
+**Halol chegara:** hammasi konteynerda; skaner 0/3147, intents top-1 94.9% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2594,7 +2645,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 3774 ibora/959 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 4048 ibora/1044 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
