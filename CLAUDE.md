@@ -81,7 +81,7 @@ Electron
     │                     tizim kalitlari (Wi-Fi/Bluetooth/DND/caffeinate), quvvat, arxiv/nusxa (1.19.0)
     ├── mac-comm.js       XABAR VA POCHTA: message_send (iMessage/SMS), mail_search, mail_send (1.19.0)
     ├── mac-media.js      musiqa/video: media_control, now_playing, media tugmasi (1.19.0)
-    ├── mac-actions.js    188 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── mac-actions.js    190 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
     ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu,
     │                     drag, wait_for, menu_list, window_control (1.19.0)
     ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)

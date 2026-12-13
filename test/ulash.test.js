@@ -362,7 +362,7 @@ t('kirish darajasi tenglashtirib beriladi (1.16.7)', () => {
   assert.ok(/InputLevel, amplify/.test(appSrc), 'InputLevel/amplify olinmagan');
   assert.ok(/this\.level = new InputLevel\(/.test(appSrc), 'daraja o‘lchovchi yaratilmagan');
   const i = appSrc.indexOf('this.node.port.onmessage');
-  const h = appSrc.slice(i, i + 1400);
+  const h = appSrc.slice(i, i + 1800); // 1.29.0: voiceStats bloki qo'shilib oyna kengaydi
   assert.ok(/const k = this\.level\.frame\(d\.rms\)/.test(h), 'kadr darajasi o‘lchanmaydi');
   assert.ok(/const rms = d\.rms \* k/.test(h), 'gate xom darajani ko‘rib turadi');
   assert.ok(/const pcm = amplify\(d\.pcm, k\)/.test(h), 'dvigatelga ketadigan kadr tenglashtirilmaydi');

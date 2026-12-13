@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.28.0",
-    "url": "/downloads/AI-Suhbat-1.28.0.pkg",
-    "notes": "Kundalik hayot to'lqini: 1827 iltimos, 27 yangi niyat, aniqlik va hisobot qoidalari"
+    "version": "1.29.0",
+    "url": "/downloads/AI-Suhbat-1.29.0.pkg",
+    "notes": "Ovoz tahlili qatlami: eshitish tashxisi, audio_info va battery_health, 2047 iltimos — 77 kamchilik yopildi"
   },
   "win": null
 }
