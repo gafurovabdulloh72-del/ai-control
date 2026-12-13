@@ -306,7 +306,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 838 niyat × 3342 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 896 niyat × 3561 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1694,6 +1694,65 @@ cache_size, clean_downloads, unused_apps, dupe_files, tidy_up).
 kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
 sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
 
+### 6.27 2707 TA ILTIMOS — HUJJAT, OBUNA, OVQAT, TERMINAL VA ALOQA TO'LQINI (1.32.0)
+
+Egasi: "Davom et". Mac hamon oflayn — butun to'lqin konteynerda, 1.31.0 bilan ketma-ket.
+
+| o'lchov | iltimos | kamchilik |
+|---|---|---|
+| 1.31.0 yakuni | 2487 | 0 |
+| ro'yxat 2707 ga kengaytirildi (11 toifa × 20) | 2707 | **106** (NOINT 97, MISS 9) |
+| hozirgi holat | 2707 | **0** |
+
+11-bo'lim saboqining **o'n uchinchi** tasdiqlanishi. Yangi toifalar: `hujjat3` (shablon,
+format, uslub, ajratish), `montaj3` (sinxron, rang, proxy, bo'shliqlar), `obuna`
+(obunalar, tariflar, cheklar), `safar2` (poyezd, viza, marshrut, sug'urta), `ovqat`
+(retsept, kaloriya, menyu, xarid ro'yxati), `uxlash` (Night Shift, kechiktirilgan uxlatish),
+`oqish` (kitob, atamalar, audiokitob), `raqam` (hisob, CSV, diagramma, budjet), `brauzer4`
+(xavfsizlik va sozlamalar), `terminal2` (brew, PATH, cron, hash), `aloqa` (kontaktlar,
+bloklash).
+
+**1. 58 yangi niyat (838 → 896), +219 ibora (3342 → 3561).** Yangi vosita YO'Q. Muhim
+halollik qoidalari hint ichida:
+- `fill_template` — shablondagi yetishmagan ma'lumot (ism, sana, summa) EGASIDAN so'raladi,
+  TO'QILMAYDI; `extract_items`→read_text_file — o'qimasdan ajratish taqiqi.
+- Montaj niyatlari (`close_gaps`, `trim_intro`, `use_proxy`, `pp_denoise`) — Premiere'da
+  ekran orqali, "qildim" faqat natija KO'RINGANDA; `color_grade`/`route_time` yangi emas —
+  dublikat kalit chiqdi (quyida).
+- Obuna: `sub_downgrade`/`sub_card_q` — pul bilan bog'liq, EGASI qiladi, karta TO'QILMAYDI;
+  `sub_price_q`/`free_alt`→web_search MANBA bilan; `appstore_subs`→open_app ekrandan O'QIB.
+- `night_shift`→system_toggle (verified bo'lmasa halol); `sleep_later`→timer_set — ilova
+  ochiq bo'lishi shartligi aytiladi; `sleep_health_q` — Mac uyquni O'LCHAMAYDI (halol).
+- `calorie_q` — aniq shaxsiy norma tibbiy ish ekani aytiladi, ko'rsatma berilmaydi;
+  `budget_split`/`jetlag_tips` — maslahat, kafolat yo'q.
+- `browser_pass_q` — ilova parollarni O'QIMAYDI (shu javobning o'zi); `browser_reset`
+  [tasdiq]; `browser_setting`/`site_notifications` — sahifa ochiladi, "o'zgartirdim" taqiq;
+  `block_site` — hosts root talab qiladi, QILINMAYDI, Screen Time ko'rsatiladi.
+- `sudo_nopass` — XAVFSIZLIKKA ZID, ilova buni QILMAYDI va sababini tushuntiradi (pam_tid
+  muqobili ko'rsatiladi); `path_add` [tasdiq] — zshrc'ga yozishdan oldin qator ko'rsatiladi;
+  `env_file_check` o'rniga emas — `shell_history`/`cron_list`/`file_hash`/`brew_check`
+  FAQAT o'qish.
+- `contact_edit` — yangi raqam EGASIDAN olinadi; `block_number` — bloklash iPhone'da,
+  "blokladim" taqiq; `wa_check` — Mac tekshira olmaydi (halol); `number_who`→contacts_extra
+  — internetdan shaxs aniqlashga urinilmaydi.
+27 mavjud niyatga iboralar (my_subscriptions +4, calculate +4, find_recipe +3,
+book_advice +3, summarize_article +2, sign_pdf, pdf_merge, pdf_reorder, word_count,
+av_sync, price_calc, mail_find, visa_info, packing_list, keep_free, do_not_disturb,
+keep_awake, kbd_backlight, continue_work, night_schedule, add_chart, discount_q,
+tab_history_find).
+
+**2. DUBLIKAT KALIT SABOQI BESHINCHI MARTA — endi IKKITA birdan.** `color_grade` va
+`route_time` allaqachon bor edi (251/377-qatorlar); yangi yozuvlar eski iboralarni JIMGINA
+yeb qo'ydi — skanerning o'zi ushladi (5 eski iltimos birdan NOINT/MISS bo'lib qoldi:
+"rang berishni boshla", "yo'lda qancha vaqt ketadi"...). Yangi INTENTS yozuvlari o'chirilib,
+yangi iboralar ESKI bloklarga ko'chirildi (eski vositalar — adobe_do, open_web_service —
+qoldi). Saboq: yangi kalit qo'yishdan oldin grep SHART; skaner regressiyani darhol
+ko'rsatadi.
+
+**Halol chegara:** hammasi konteynerda; skaner 0/2707, intents top-1 94.6% / top-3 100%,
+kamchilik 91, understand 54, tushunish 27, matn 47, speech 116 — 0 fail. Mac'da hech narsa
+sinalmadi (oflayn edi); yangi niyatlar faqat mavjud vositalarga ulangan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2482,7 +2541,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 3342 ibora/838 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 3561 ibora/896 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
