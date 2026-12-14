@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1949 niyat × 6939 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2106 niyat × 7410 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2066,6 +2066,12 @@ Korpus 4987→5227 (+240, 12 yangi toifa: non yopish/xamir, dehqonchilik (dala e
 
 Halollik chegaralari shu to'lqinda: IS GAZI — pechka yoqilganda bosh og'rig'i zaharlanish belgisi bo'lishi mumkin: DARHOL shamollatish, tashqariga, og'irida 103; gaz pechini kechasi yoqib uxlamaslik; mo'ri har mavsum oldidan tozalanadi; isitgich uzatma kabelga ulanmaydi (yong'in); gaz bosimi pastida o'zi sozlamaydi — 104. Tish — STOMATOLOG: sut tishidagi karies ham davolanadi, tish chiqishida 38°+ isitma pediatrga. Ko'z — OFTALMOLOG: tomchi o'zboshimcha YO'Q, bozordan tayyor ko'zoynak olinmaydi, "ko'zoynak dangasa qiladi" — afsona. Kvartira — yurist-notarius: foiz/kadastr faqat MANBA bilan, zadatok nizosi yuristniki, pul bank orqali hujjat bilan bir paytda. Telefon kafolati: suvga tushirish kafolatga kirmaydi (halol), zaryad portiga igna tiqilmaydi. Taksi: ayol kechasi — kuzatish havolasi, shaharlararo notanish haydovchi xavfi; tozalash haqi odatda qoidaga mos. O'yin: birdan taqiqlash teskari natija, keys/lutboks — qimor mexanikasi, kibersport ehtimoli halol past deyiladi. Dehqonchilik: o'g'it me'yori qopdagi ko'rsatmadan, kafolatlangan foyda yo'q, sho'r tuproq bir mavsumda tuzalmaydi. Mac oflayn — real qurilmada sinalmagan.
 
+### 6.42 Yigirma oltinchi tasdiqlanish to'lqini (1.47.0)
+
+Korpus 5227→5467 (+240, 12 yangi toifa: bolalar bog'chasi, o'smir tarbiyasi, shamollash/gripp, allergiya, oziq-ovqat saqlash (muzlatgich), kir yuvish/dazmol, uy tozalash, choy-qahva, ish safari (komandirovka), telefonda suratga olish, mashina qishda, sartarosh/soch). Skaner 156 kamchilik ko'rsatdi (NOINT 149, MISS 7) → 157 yangi niyat (+471 ibora, 2106×7410) bilan 0 ga tushirildi. Top-1 96.6%, top-3 100%. Yangi Mac-vosita YO'Q — narx savollari web_search'ga (bog'cha to'lovi, kunlik safar puli, soch mashinkasi), joy qidiruvi open_web'ga (sartaroshxona xaritadan), qolgani to'g'ridan javobga (''). Band kalitlar yangi nom oldi: fridge_potato_q, trip_hotel_pick_q (potato_store_q/hotel_pick_q band edi — grep oldindan ushladi).
+
+Halollik chegaralari shu to'lqinda: TOZALASH VOSITALARINI ARALASHTIRMASLIK — xlor + kislota = zaharli gaz, og'irida 103; kimyo bolali uyda baland/qulfli joyda, ichimlik idishiga quyilmaydi. Gripp/allergiya — ilova shifokor emas: 2 haftalik yo'tal, 3 kunlik isitma, lab-yuz shishi (anafilaksiya — DARHOL 103) — mutaxassisga; antibiotik isitmaga ichilmaydi; tomir toraytiruvchi tomchi 5-7 kundan oshmaydi; soch to'kilishi — trixolog, sartarosh emas; antigistamin rulga ta'siri yo'riqnomadan. 1 yoshgacha bolaga asal MUMKIN EMAS. Oziq xavfsizligi: eritilgan go'sht qayta muzlatilmaydi, xona haroratida tunagan guruchli ovqat tashlanadi, svet o'chganda muzlatgich eshigi ochilmaydi. Mashina qishda: oynaga ISSIQ SUV QUYILMAYDI (yorilish), metanol zaharli; o'smir ovqat yemay ozishga urinsa — jiddiy belgi, shifokor+psixolog kechiktirilmaydi. Taqir oldirish sochni qalinlashtiradi degani — AFSONA. Mac oflayn — real qurilmada sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2854,7 +2860,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 6939 ibora/1949 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7410 ibora/2106 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
