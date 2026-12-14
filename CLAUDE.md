@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1473 niyat × 5458 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1578 niyat × 5787 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2022,6 +2022,9 @@ dasturlar qabul qilishi (Cocoa ko‘pincha ha; Chromium/Electron va ba’zi Qt o
 bosishni rad etishi mumkin) haqiqiy Mac’da o‘lchanmagan — aynan shuning uchun `windowHash`
 tasdig‘i va e’lonli zaxira bor. Test: `test/xalaqit.test.js` (24 ta, soxta `mac-quiet` bilan
 qaysi yo‘l tanlanishi + skriptlarda global `CGEventPost` yo‘qligi).
+### 6.37 Yigirma birinchi tasdiqlanish to'lqini (1.42.0)
+
+Korpus 4267→4507 (+240, 12 yangi toifa: interyer dizayni, qarz-qarzdorlik, messenjer ilovalari, odatlar/vaqt boshqaruvi, ichki turizm, frilans, notarius/hujjatlar, kiberxavfsizlik, batareya/quvvat, uy santexnikasi, bolalar salomatligi, meros). Skaner 174 kamchilik ko'rsatdi → 105 yangi niyat (+329 ibora, 1578×5787) bilan 0 ga tushirildi. Top-1 96.1%, top-3 100%. Halollik: bola kasalida PEDIATR/103 va antibiotik o'zboshimcha YO'Q; meros-qarzda yurist-notarius, modda to'qilmaydi; kiberda kod-parol HECH KIMGA; telefon-ilova sozlamalarini EGASI bosadi; gaz kolonkasini o'zi ochmaslik (104). Mac oflayn — real qurilmada sinalmagan.
 
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
@@ -2811,7 +2814,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 5458 ibora/1473 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 5787 ibora/1578 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
