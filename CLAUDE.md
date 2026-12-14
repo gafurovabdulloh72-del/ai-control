@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1371 niyat × 5126 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1472 niyat × 5452 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -1967,6 +1967,12 @@ Test: `test/aniqlik.test.js` (5), `test/ijro.test.js` (7), `test/barge.test.js` 
 `test/understand.test.js` (54, wake qo'rig'i directCommand'ga ko'chdi), `test/account.test.js`
 (checkUpdate yangi shakli `{update, shellMin}` + mutlaq URL).
 
+### 6.34 1.39.0 — yigirmanchi tasdiqlanish to'lqini (20-to'lqin)
+
+Korpus 4027→4267 (+240, 12 toifa: ish qidirish, soliq/tadbirkorlik, bayram tayyorgarligi, qo'shnichilik nizolari, stress/ruhiy holat, kompyuter savodxonligi, televizor, birinchi yordam, velosiped/skuter, restoran/kafe, mobil aloqa, ish muhiti). Skaner 176 kamchilik ko'rsatdi (NOINT 161, MISS 15) — 101 yangi niyat (1371→1472) va +326 ibora (5126→5452) bilan 0 ga tushirildi. Yangi Mac-vosita YO'Q.
+
+Halollik chegaralari shu to'lqinda: birinchi yordam javoblari UMUMIY YO'RIQ, tibbiy maslahat emas — og'ir holatda DARHOL 103 (anafilaksiya, tiqilish, hushdan ketish, zaharlanish — kutmaslik); burun qonashida bosh OLDINGA (keng tarqalgan xatoni tuzatish); zaharlanishda o'zboshimcha qusdirilmaydi; yurak massaji kursda o'rganilishi urg'ulanadi. Ruhiy holatda ilova psixolog emas — his-tuyg'u ayblanmaydi, IKKI HAFTADAN oshgan tushkunlikda mutaxassisga; psixologga borish uyat emasligi iliq aytiladi. Soliqda stavka/muddat to'qilmaydi — faqat rasmiy manba; soliqdan qochishga yordam berilmaydi. USSD kodlar operatorga qarab farq qiladi — kod to'qilmaydi. Restoran broni: 'band qildim' deyilmaydi — qo'ng'iroqni EGASI qiladi. Qo'shni nizosida birinchi qadam muloyim suhbat va mahalla yarashtiruvi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2755,7 +2761,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 5126 ibora/1371 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 5452 ibora/1472 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
