@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.39.0",
-    "url": "/downloads/AI-Suhbat-1.39.0.pkg",
-    "notes": "19-to'lqin + skaner ko'rmaydigan 5 kamchilik birlashtirildi"
+    "version": "1.40.0",
+    "url": "/downloads/AI-Suhbat-1.40.0.pkg",
+    "notes": "Yigirmanchi to'lqin: ish, soliq, bayram, qo'shni, stress, kompyuter, televizor, birinchi yordam, velosiped, restoran, aloqa"
   },
   "win": null
 }
