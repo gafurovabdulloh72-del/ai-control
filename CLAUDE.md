@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1793 niyat × 6471 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1949 niyat × 6939 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2060,6 +2060,12 @@ soniyalar olganda bu sezilmaydi, optimallashtirish kerak emas (o'lchab keyin qar
 
 Mac oflayn — real qurilmada sinalmagan; hammasi konteynerda 6471 ibora ustida o'lchangan.
 
+### 6.41 Yigirma beshinchi tasdiqlanish to'lqini (1.46.0)
+
+Korpus 4987→5227 (+240, 12 yangi toifa: non yopish/xamir, dehqonchilik (dala ekinlari), bola va kompyuter o'yinlari, tish salomatligi, ko'z salomatligi, qarindosh-urug' munosabatlari, taksi, onlayn savdo (instagram do'kon), kvartira sotib olish/ipoteka, uy isitish/IS GAZI, dam olish kuni, telefon buzilishi). Skaner 156 kamchilik ko'rsatdi (NOINT 146, MISS 10) → 156 yangi niyat (+468 ibora, 1949×6939) bilan 0 ga tushirildi. Top-1 96.5%, top-3 100%. Yangi Mac-vosita YO'Q — narx/rasmiyat/joy savollari web_search'ga (ipoteka stavkasi, kadastr, rieltor haqi, subsidiya, tomchilatib sug'orish narxi, zoo ish vaqti), qolgani to'g'ridan javobga ('') ulandi. Band kalitlar yangi nom oldi: crop_fert_q, phone_warranty_q (fertilize_q/warranty_q band edi — grep saboqli ishladi).
+
+Halollik chegaralari shu to'lqinda: IS GAZI — pechka yoqilganda bosh og'rig'i zaharlanish belgisi bo'lishi mumkin: DARHOL shamollatish, tashqariga, og'irida 103; gaz pechini kechasi yoqib uxlamaslik; mo'ri har mavsum oldidan tozalanadi; isitgich uzatma kabelga ulanmaydi (yong'in); gaz bosimi pastida o'zi sozlamaydi — 104. Tish — STOMATOLOG: sut tishidagi karies ham davolanadi, tish chiqishida 38°+ isitma pediatrga. Ko'z — OFTALMOLOG: tomchi o'zboshimcha YO'Q, bozordan tayyor ko'zoynak olinmaydi, "ko'zoynak dangasa qiladi" — afsona. Kvartira — yurist-notarius: foiz/kadastr faqat MANBA bilan, zadatok nizosi yuristniki, pul bank orqali hujjat bilan bir paytda. Telefon kafolati: suvga tushirish kafolatga kirmaydi (halol), zaryad portiga igna tiqilmaydi. Taksi: ayol kechasi — kuzatish havolasi, shaharlararo notanish haydovchi xavfi; tozalash haqi odatda qoidaga mos. O'yin: birdan taqiqlash teskari natija, keys/lutboks — qimor mexanikasi, kibersport ehtimoli halol past deyiladi. Dehqonchilik: o'g'it me'yori qopdagi ko'rsatmadan, kafolatlangan foyda yo'q, sho'r tuproq bir mavsumda tuzalmaydi. Mac oflayn — real qurilmada sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2848,7 +2854,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 6471 ibora/1793 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 6939 ibora/1949 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
