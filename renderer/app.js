@@ -608,13 +608,34 @@
   let wakeOn = false, wakeBusy = false, wakeRec = null, wakeRecMs = 0, wakePre = [];
   // "Eshitdim, lekin uyg'otuvchi so'z emas" xabari bir marta ko'rsatiladi (g'ovlamasin).
   let wakeMissNoted = false;
+  // 1.38.0 — JIM KARLIK tuzatildi: wake tekshiruvi xato bersa (Gemini kunlik limiti 429,
+  // kalit, tarmoq) ILGARI faqat jurnalga yozilardi — egasi "Suhbat… Suhbat…" deb
+  // chaqiraveradi, ilova "tinglayapman" ko'rinishida JIM turardi. Endi ketma-ket 3 xatodan
+  // keyin ekranda sababi aytiladi (soatiga bir marta — g'ovlamasin); muvaffaqiyatli
+  // tekshiruv hisobni nollaydi.
+  let wakeFails = 0, wakeFailNotedAt = 0;
+  function noteWakeFail(err) {
+    wakeFails++;
+    if (wakeFails < 3) return;
+    const now = Date.now();
+    if (now - wakeFailNotedAt < 60 * 60 * 1000) return;
+    wakeFailNotedAt = now;
+    const e = String(err || '');
+    const why = /429|quota|resource_exhausted|rate limit|kunlik_limit/i.test(e)
+      ? 'AI limiti tugagan ko‘rinadi — limit yangilangach o‘zi tiklanadi'
+      : /401|403|api key|kalit/i.test(e) ? 'API kalit ishlamayapti — Sozlamalarni tekshiring'
+      : /fetch|network|tarmoq|ENOT|ECONN|timeout/i.test(e) ? 'internet bilan muammo ko‘rinadi'
+      : 'sababi jurnalda (Sozlamalar › Jurnal)';
+    toast(`“Suhbat” deb chaqirsangiz ham eshitolmayapman: ${why}`, 'err');
+    setStatus('Uyg‘otuvchi so‘z ishlamayapti', why);
+  }
   async function startWakeListener() {
     if (wakeOn || session) return;
     try { if (!settings) settings = await api.settings.get(); } catch (_) {}
     if (!settings || !settings.wakeWord) return;
     if (navigator.onLine === false) return;
     try {
-      wakeRec = null; wakeRecMs = 0; wakePre = []; wakeBusy = false;
+      wakeRec = null; wakeRecMs = 0; wakePre = []; wakeBusy = false; wakeFails = 0;
       await wakeMic.start(onWakeChunk, settings.micDeviceId, 16000);
       wakeOn = true;
       logR('info', 'uyg‘otuvchi so‘z tinglovi yoqildi');
@@ -664,6 +685,7 @@
       // Endi nima eshitilgani jurnalga yoziladi va bir marta ekranda ko'rsatiladi:
       // shunda egasi STT uni qanday yozganini ko'radi ("sohbat", "suvhat…").
       if (r && r.ok && !r.hit) {
+        wakeFails = 0;   // tekshiruvning o'zi ishladi — karlik hisobi nollanadi
         const heard = (r.text || '').trim();
         if (heard) {
           logR('info', `uyg‘otuvchi so‘z emas, eshitilgani: “${heard}”`);
@@ -672,8 +694,11 @@
             toast(`Eshitdim: “${heard.slice(0, 40)}” — uyg‘otuvchi so‘z emas. “Suhbat” deng.`, 'ok');
           }
         } else logR('info', 'uyg‘otuvchi so‘z: ovoz eshitildi, matnga aylanmadi');
-      } else if (r && !r.ok) logR('warn', 'wake check ishlamadi' + (r.error ? ': ' + r.error : ''));
-    } catch (e) { logR('warn', 'wake check: ' + e.message); }
+      } else if (r && !r.ok) {
+        logR('warn', 'wake check ishlamadi' + (r.error ? ': ' + r.error : ''));
+        noteWakeFail(r.error);
+      }
+    } catch (e) { logR('warn', 'wake check: ' + e.message); noteWakeFail(e.message); }
     finally { wakeBusy = false; }
   }
 
@@ -1124,6 +1149,8 @@
   $('#updateLater').addEventListener('click', () => $('#updateBar').classList.add('hidden'));
   api.on('hamdard:update', showUpdate);
   api.on('hamdard:loggedOut', () => { toast('Bu qurilma akkauntdan uzildi — qayta kiring', 'err'); fillAccount(); });
+  // 1.38.0 — main jarayondan umumiy ogohlantirish (masalan: Electron qobig'i eskirgan).
+  api.on('hamdard:toast', (p) => { if (p && p.text) toast(p.text, p.kind === 'err' ? 'err' : 'ok'); });
 
   // ---------- Egasi bilan suhbat ----------
   function setUnread(n) {

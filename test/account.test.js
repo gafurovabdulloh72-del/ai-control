@@ -139,12 +139,17 @@ const server = http.createServer((req, res) => {
   });
 
   await ok('yangilanish tekshiruvi (releases.json dagi eng yangi mac versiyasi)', async () => {
-    const eng = require('../api/_lib/releases.json').mac.version;   // release.sh o‘zi yangilaydi
-    const yangi = await account.checkUpdate(s, '1.0.0', 'darwin');
-    assert.ok(yangi && yangi.version === eng, JSON.stringify(yangi));
-    assert.ok(yangi.url.startsWith(s.serverUrl), 'nisbiy url to‘liqqa aylanmadi: ' + yangi.url);
-    const yoq = await account.checkUpdate(s, eng, 'darwin');
-    assert.strictEqual(yoq, null);
+    const mac = require('../api/_lib/releases.json').mac;   // release.sh o‘zi yangilaydi
+    const r1 = await account.checkUpdate(s, '1.0.0', 'darwin');
+    const yangi = r1.update;
+    assert.ok(yangi && yangi.version === mac.version, JSON.stringify(r1));
+    // url nisbiy bo‘lsa serverga ulanadi, mutlaq (masalan GitHub Releases) bo‘lsa o‘z holicha qoladi (1.38.0)
+    assert.ok(/^https?:\/\//.test(yangi.url), 'url to‘liq emas: ' + yangi.url);
+    if (!/^https?:/.test(mac.url)) assert.ok(yangi.url.startsWith(s.serverUrl), 'nisbiy url to‘liqqa aylanmadi: ' + yangi.url);
+    const r2 = await account.checkUpdate(s, mac.version, 'darwin');
+    assert.strictEqual(r2.update, null);
+    // shellMin: server bermasa 0, bersa son (1.38.0 — Electron qobiq eskirish tekshiruvi)
+    assert.strictEqual(typeof r2.shellMin, 'number');
   });
 
   await ok('proxyKey va claudeKeyFor', () => {

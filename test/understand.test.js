@@ -461,18 +461,20 @@ t('1.27.0 openUrl: bir xil saytning ochiq varag‘i qayta ishlatiladi (dublikat 
   assert.ok(src.includes("via = 'open'"), 'zaxira `open` yo‘li yo‘qolgan');
 });
 
-t('1.27.0 wake: uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilinadi, xavflisi EMAS', () => {
+t('1.27.0→1.38.0 wake: so‘zsiz ANIQ buyruq — endi directCommand (qamrov + taqiq) orqali', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
   assert.ok(src.includes('direct: true'), 'wake:check da to‘g‘ridan-to‘g‘ri buyruq tarmog‘i yo‘q');
-  assert.ok(/top\.risk !== 'tasdiq'/.test(src), 'xavfli (tasdiqli) niyat qo‘rig‘i yo‘q');
-  assert.ok(/words\.length <= 8/.test(src), 'uzunlik qo‘rig‘i yo‘q');
-  // jurnal ko‘rsatgan real holat niyatga tushadi:
+  assert.ok(/intents\.directCommand\(text\)/.test(src), 'wake:check directCommand ishlatmayapti');
   const I = require('../lib/intents');
-  const top = (I.detectIntents("chromeni yopib qo'y") || [])[0];
-  assert.ok(top && top.tool, '"chromeni yopib qo‘y" niyatga tushmayapti');
-  // tasodifiy suhbat tushmaydi:
-  const none = (I.detectIntents('bugun havo juda yaxshi ekan') || [])[0];
-  assert.ok(!none || !none.tool, 'oddiy gap buyruq deb qabul qilinmoqda');
+  // qo'riqlar endi lib/intents.js directCommand ichida:
+  assert.ok(I.DIRECT_DENY && I.DIRECT_DENY.has('message_send'), 'taqiq ro‘yxati yo‘q');
+  assert.ok(I.DIRECT_COVER >= 0.4, 'qamrov chegarasi yo‘q yoki juda past');
+  // jurnal ko‘rsatgan real holat direct bo‘ladi:
+  assert.ok(I.directCommand("chromeni yopib qo'y").direct, '"chromeni yopib qo‘y" direct emas');
+  // tasodifiy suhbat tushmaydi (to‘liq negativ korpus: test/aniqlik.test.js):
+  assert.ok(!I.directCommand('bugun havo juda yaxshi ekan').direct, 'oddiy gap buyruq deb qabul qilinmoqda');
+  // tasdiqli (xavfli) niyat so‘zsiz o‘tmaydi:
+  assert.ok(!I.directCommand('kompyuterni o‘chir').direct, 'xavfli buyruq so‘zsiz o‘tib ketdi');
 });
 
 t('1.28.0 prompt: ANIQLIK VA HISOBOT qoidalari bor', () => {

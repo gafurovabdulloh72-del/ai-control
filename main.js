@@ -33,6 +33,7 @@ const websearch = require('./lib/websearch');
 // 1.20.0 — ketma-ket vazifa (bitta gapda bir nechta ish) va boshqa AI chatiga topshiriq.
 const chain = require('./lib/chain');
 const delegate = require('./lib/delegate');
+const toolstats = require('./lib/toolstats');   // 1.38.0: vosita IJROSI statistikasi (7 kun)
 
 // ---------- Jarvis: what the assistant knows about this Mac ----------
 let indexCache = null;        // the scanned file/project index
@@ -66,6 +67,31 @@ function activeBlock() {
   return lastBlock;
 }
 function clearBlock() { lastBlock = null; }
+
+// ---------- Vosita ijrosi statistikasi (1.38.0) ----------
+// Nega: skaner faqat TUSHUNISHNI o'lchaydi; qaysi vosita egasining Mac'ida ROSTDAN
+// yiqilayotganini hech nima sanamasdi — tuzatish to'lqinlari taxmin bilan mo'ljal olardi.
+// Har chaqiriq kunlik chelakka yoziladi (7 kun), hisobot: app_status what:'tools'.
+const toolStatsPath = () => path.join(app.getPath('userData'), 'tool-stats.json');
+let toolStats = null;
+let toolStatsTimer = null;
+function loadToolStats() {
+  if (toolStats) return toolStats;
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(toolStatsPath(), 'utf8')); } catch (_) {}
+  toolStats = toolstats.fromJSON(raw);
+  return toolStats;
+}
+function noteTool(name, ok, error) {
+  try {
+    toolstats.record(loadToolStats(), name, ok, error);
+    // Diskka 5 soniyada bir yoziladi (har chaqiriqda emas — agent sikli 40 qadamgacha boradi).
+    if (!toolStatsTimer) toolStatsTimer = setTimeout(() => {
+      toolStatsTimer = null;
+      try { fs.writeFileSync(toolStatsPath(), JSON.stringify(toolstats.toJSON(toolStats)), 'utf8'); } catch (_) {}
+    }, 5000);
+  } catch (_) { /* statistika hech qachon ishni yiqitmaydi */ }
+}
 
 /** Run one tool for the agent, applying the user's autonomy setting. */
 async function runTool(name, args, s = store.getSettings()) {
@@ -192,6 +218,16 @@ async function runTool(name, args, s = store.getSettings()) {
           permissions: lastPerms,
           // eshitish: gate statistikasi + tashxis (renderer'dan; seans bo'lmasa null)
           voice: lastVoice,
+          // 1.38.0: vosita ijrosi — oxirgi 7 kunda nima necha marta yiqildi (taxmin emas, hisob)
+          tool_stats: (() => { try { return toolstats.report(loadToolStats()); } catch (_) { return null; } })(),
+          // 1.38.0: Electron qobig'i FAQAT to'liq o'rnatishda yangilanadi (oddiy yangilanish
+          // app.asar ni almashtiradi, xolos) — eskirgani shu yerdan ko'rinadi.
+          shell: {
+            electron: process.versions.electron,
+            chrome: process.versions.chrome,
+            min: shellMin || null,
+            outdated: !!(shellMin && Number((process.versions.electron || '0').split('.')[0]) < shellMin),
+          },
         };
       },
       composeAsk: async (prompt) => {
@@ -202,9 +238,13 @@ async function runTool(name, args, s = store.getSettings()) {
       },
     });
     log.info('tool', `${name} ok`);
+    // ok:false — vositaning HALOL radi ham (ruxsat yo'q, fayl topilmadi…): bu ham
+    // "buyurilgan ish bitmadi" degani, statistikada ko'rinishi kerak.
+    noteTool(name, !(result && result.ok === false), result && (result.error || result.note));
     return { ok: true, result };
   } catch (e) {
     log.warn('tool', `${name}: ${e.message}`);
+    noteTool(name, false, e.message);
     return { ok: false, error: e.message };
   }
 }
@@ -1410,16 +1450,16 @@ ipcMain.handle('wake:check', async (_e, wavBase64) => {
     if (m.hit) return { ok: true, hit: true, rest: m.rest, text };
     // 1.27.0: egasining jurnalida ko'rindi — "uyg'otuvchi so'z emas, eshitilgani:
     // «Chromeni yopib qo'y»" — ya'ni ANIQ buyruq aytilgan, lekin «Suhbat» demagani
-    // uchun tashlab yuborilgan. Endi qisqa (≤8 so'z), niyat lug'atida ANIQ vositaga
-    // tushadigan va xavfsiz (tasdiq talab qilmaydigan) buyruq uyg'otuvchi so'zsiz ham
-    // qabul qilinadi. Tasodifiy suhbat kirmaydi: niyatga tushmagan gap avvalgidek rad.
+    // uchun tashlab yuborilgan. Qisqa, niyatga tushadigan buyruq uyg'otuvchi so'zsiz
+    // qabul qilinadi. 1.38.0: shart QATTIQLASHTIRILDI (lib/intents.js directCommand):
+    // ibora gapning kamida yarmini qoplashi kerak (televizor/mehmon gapi ichidagi
+    // tasodifiy moslik o'tmaydi) va tashqariga ta'sir qiladigan vositalar (xabar,
+    // qo'ng'iroq, shell, quvvat) bu yo'ldan BUTUNLAY chiqarildi — ilova ovoz egasini
+    // ajratmasligi uchun. Rad etilgani jurnalga sababi bilan yoziladi.
     try {
-      const ints = intents.detectIntents(text) || [];
-      const top = ints[0];
-      const words = text.split(/\s+/).filter(Boolean);
-      if (top && top.tool && top.risk !== 'tasdiq' && words.length <= 8) {
-        return { ok: true, hit: true, rest: text, text, direct: true };
-      }
+      const d = intents.directCommand(text);
+      if (d.direct) return { ok: true, hit: true, rest: text, text, direct: true };
+      if (d.tool) log.info('wake', `so'zsiz buyruq rad etildi (${d.why}): "${text.slice(0, 60)}"`);
     } catch (_) {}
     return { ok: true, hit: false, text };
   } catch (e) { return { ok: false, error: e.message }; }
@@ -2744,11 +2784,28 @@ async function pollInbox() {
 
 // ---- Yangilanish: sayt yangi versiya chiqarsa "Yangilash" tugmasi ----
 let updateInfo = null;
+// 1.38.0 — Electron QOBIG'I eskirganini bilish. Oddiy yangilanish faqat app.asar ni
+// almashtiradi; qobiq (Chromium/Node va ularning xavfsizlik yamoqlari) birinchi to'liq
+// o'rnatishdan qoladi. Server releases.json'da `shellMin` (eng past maqbul Electron major)
+// bersa, ilova o'zini solishtiradi: eskirgan bo'lsa jurnalga va appInfo().shell ga tushadi,
+// self_check "to'liq pkg o'rnatish kerak" deydi. Server bermasa — tekshiruv jim turadi.
+let shellMin = 0;
+let shellWarned = false;
 
 async function checkForUpdate(manual = false) {
   const s = store.getSettings();
   try {
-    const u = await account.checkUpdate(s, app.getVersion(), process.platform);
+    const r0 = await account.checkUpdate(s, app.getVersion(), process.platform);
+    const u = r0 && r0.update;
+    if (r0 && r0.shellMin) {
+      shellMin = r0.shellMin;
+      const cur = Number((process.versions.electron || '0').split('.')[0]);
+      if (cur < shellMin && !shellWarned) {
+        shellWarned = true;
+        log.warn('shell', `Electron qobig'i eskirgan: ${process.versions.electron} < ${shellMin} — qobiq faqat TO'LIQ o'rnatishda yangilanadi`);
+        sendToRenderer('hamdard:toast', { text: `Ilova qobig‘i eskirgan (Electron ${cur}, kerak ≥ ${shellMin}) — saytdan to‘liq o‘rnatuvchini bir marta o‘rnating`, kind: 'err' });
+      }
+    }
     if (u) {
       updateInfo = u;
       sendToRenderer('hamdard:update', u);

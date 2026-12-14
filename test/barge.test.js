@@ -245,6 +245,42 @@ ta('band paytda yozilgan buyruq ham navbatga olinadi (false qaytarib tashlanmayd
   release(); await delay(10);
 });
 
+ta('navbatdagi eskirgan gap (10 daqiqadan oshgan) bajarilmaydi, aytib o‘tiladi', async () => {
+  const player = makePlayer();
+  const ctx = makeCtx(player);
+  const toasts = [];
+  ctx.toast = (m) => toasts.push(String(m));
+  const calls = [];
+  let release;
+  const brain = (w, h, txt) => { calls.push(txt); return new Promise(r => { release = () => r({ ok: true, reply: '' }); }); };
+  const s = new BackupSession({ brain }, ctx);
+  const p1 = s.sendTypedText('birinchi');
+  await delay(10);
+  await s.sendTypedText('eski gap');
+  s.q[0].at = Date.now() - 11 * 60 * 1000;   // 11 daqiqa oldin aytilgan deb belgilaymiz
+  await s.sendTypedText('yangi gap');
+  release(); await p1; await delay(150);
+  assert.ok(!calls.includes('eski gap'), 'eskirgan gap baribir bajarildi');
+  assert.ok(toasts.some(m => /eskirdi/.test(m)), 'eskirgani haqida aytilmadi');
+  assert.ok(calls.includes('yangi gap'), 'yangi gap bajarilishi kerak edi');
+  release(); await delay(10);
+});
+
+ta('navbat to‘lganda tushib qolgan gap JIM yo‘qolmaydi — toast chiqadi', async () => {
+  const player = makePlayer();
+  const ctx = makeCtx(player);
+  const toasts = [];
+  ctx.toast = (m) => toasts.push(String(m));
+  let release;
+  const brain = () => new Promise(r => { release = () => r({ ok: true, reply: '' }); });
+  const s = new BackupSession({ brain }, ctx);
+  s.sendTypedText('birinchi');
+  await delay(10);
+  await s.sendTypedText('ikki'); await s.sendTypedText('uch'); await s.sendTypedText('to‘rt');
+  assert.ok(toasts.some(m => /tushib qoldi/.test(m) && /ikki/.test(m)), 'tushib qolgan gap aytilmadi: ' + JSON.stringify(toasts));
+  release(); await delay(10);
+});
+
 (async () => {
   for (const fn of pending) await fn();
   console.log(`\n${pass} ok, ${fail} fail`);

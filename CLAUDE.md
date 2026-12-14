@@ -57,6 +57,7 @@ Electron
     ├── sessions.js       suhbat transkriptlari (sessions/*.json)
     ├── store.js          settings.json + memory.json, migratsiyalar
     ├── dates.js          mahalliy sana (UTC emas!) — dayKey/dayKeyOf/daysAgoKey
+    ├── toolstats.js      vosita IJROSI statistikasi: 7 kunlik ok/fail hisobi (1.39.0)
     ├── log.js            ai-suhbat.log (aylanma)
     ├── autopilot.js      o‘zi ishlaydigan rejim: ertalab/kuzatuv/kechqurun
     ├── mac-index.js      Mac’ni o‘rganish: fayl/loyiha/dastur indeksi, resolveApp()
@@ -89,7 +90,7 @@ Electron
     ├── mac-adobe.js      Premiere/AE ko‘prik paneli protokoli, auto-ochish
     ├── adobe-recipes.js  sinalgan ExtendScript: razor (QE DOM), kliplar, inspect
     └── permissions.js    TCC tekshiruvlari (Accessibility, Screen Recording, Automation), imzo
-├── test/                 41 ta test fayli (bo‘lim 10)
+├── test/                 43 ta test fayli (bo‘lim 10)
 └── build/                release.sh, mkpkg-update.py, verify_asar.py … (bo‘lim 9)
 ```
 
@@ -1930,6 +1931,41 @@ Halollik chegaralari shu to'lqinda: chaqaloq isitmasi/rivoji — PEDIATR ishi, 3
 Korpus 3807→4027 (+220, 11 toifa: uy ijarasi/ko'chish, fitnes, piknik/tog' sayri, parhez/vazn, homiladorlik, bola o'yinlari, uy interneti, sovg'a tanlash, raqamli obunalar, xalqaro pul o'tkazmalari, qishga tayyorgarlik). Skaner 143 kamchilik ko'rsatdi (NOINT 129, MISS 14) — 106 yangi niyat (1265→1371) va +325 ibora (4801→5126) bilan 0 ga tushirildi. Yangi Mac-vosita YO'Q; notes_search (winter_cloth_find) kabi mavjud vositalar ishlatildi.
 
 Halollik chegaralari shu to'lqinda: homiladorlikda O'ZBOSHIMCHALIK BILAN DORI ICHILMAYDI — har qarorda kuzatuvchi shifokor; ilova ginekolog/dietolog/moliyaviy maslahatchi/yurist EMAS; bolada ortiqcha vazn — pediatr birinchi, bola ayblanmaydi; oltin vs dollar — tavakkallar holis, maslahat berilmaydi; pul o'tkazmalari sohasi tez o'zgaradi — faqat web_search MANBA bilan; ijara nizosida tayanch shartnoma, modda to'qilmaydi; tabiatda olov faqat ruxsat etilgan joyda va to'liq o'chiriladi; antivirus Mac'ga odatda shart emas — qo'rqitib sotishdan ogohlantiriladi; konserva sterilizatsiyasi — zahar xavfi alohida aytiladi.
+### 6.34 SKANER KO'RMAYDIGAN KAMCHILIKLAR: 5 TA TUZATILDI (1.39.0)
+
+Egasi: "Bunda hozir biz o'ylamagan qanday kamchiliklar bor?" — bu safar iltimos korpusi
+kengaytirilMAdi: 18 to'lqin skaneri faqat TUSHUNISHNING RECALL'ini o'lchaydi, shuning uchun
+ataylab skaner KO'RA OLMAYDIGAN sinflar tekshirildi (ishlash vaqti, xarajat, infratuzilma,
+aniqlik). Kod o'qib TASDIQLANGAN 5 kamchilik topildi va tuzatildi; 3 gumon tekshirilib
+YO'Q chiqdi (xotira chegaralari joyida, navbatda 24 soat eskirish bor, buyruqlar execFile+argv
+bilan — shell-injeksiya yo'q, sessions MAX 400 bilan kesiladi).
+
+| kamchilik | sabab (kodda) | tuzatish |
+|---|---|---|
+| Lug'at ANIQLIGI o'lchanmasdi, so'zsiz buyruq esa xavfga aylangan | skaner recall'ni 100% ga haydaydi; 1.27.0 esa ≤8 so'zli niyatli HAR gapni "Suhbat"siz bajaradi, ilova ovoz egasini ajratmaydi — "bu musiqa kimniki juda chiroyli ekan" (mehmon gapi) musiqa qo'yib yuborardi (o'lchandi) | `intents.directCommand` (1.39.0): QAMROV sharti — mos ibora gapning ≥ 50% ini qoplashi kerak; TAQIQ ro'yxati (`DIRECT_DENY`) — xabar/xat/qo'ng'iroq/shell/quvvat/boshqa-AI so'zsiz yo'ldan BUTUNLAY chiqarildi. `test/aniqlik.test.js` — birinchi NEGATIV korpus (20 suhbat/TV/mehmon gapi) + pozitiv qo'riq (haqiqiy buyruqlar o'lib qolmasin) |
+| Limit tugasa wake JIMGINA kar bo'lardi | `checkWake` da `r.ok:false` (429/kalit/tarmoq) faqat jurnalga yozilardi — egasi "Suhbat… Suhbat…" deb chaqiraveradi, ilova indamaydi | ketma-ket 3 xatodan keyin toast + status: sabab o'zbekcha (limit/kalit/internet), soatiga bir marta; muvaffaqiyat hisobni nollaydi (`noteWakeFail`, app.js) |
+| Git ombori .pkg bilan shishardi (1.37.0 da pack 116 MB) | har reliz ~3.3 MB pkg git TARIXIGA abadiy; public/downloads'da 3 tasi qolsa ham bloblar tarixda qoladi | `release.sh`: qadoq endi **GitHub Releases**'ga yuklanadi (repo ochiq; `lib/account.js` mutlaq URL'ni allaqachon qo'llaydi — sayt redirect ham, ilova yangilanishi ham ishlaydi). Havola `curl -fsIL` bilan ROSTDAN ochilgandagina releases.json'ga yoziladi; gh yo'q/o'tmasa — ESKI yo'l o'z holicha (yetkazish buzilmaydi). Tarixdagi eski bloblar qoladi — ularni olib tashlash tarixni qayta yozishni talab qiladi, bu alohida, egasining roziligi bilan qilinadigan ish |
+| Electron QOBIG'I hech qachon yangilanmas edi | yangilanish faqat app.asar ni almashtiradi; Chromium/Node xavfsizlik yamoqlari Accessibility+Screen Recording ruxsatli ilovaga kelmaydi | server `releases.json mac.shellMin` (eng past maqbul Electron major) bersa ilova o'zini solishtiradi: `appInfo().shell`, self_check muammosi, bir martalik toast "to'liq o'rnatuvchi kerak". Hozircha `shellMin` qo'yilmagan (egasining qobiq versiyasi bilinmaydi) — birinchi to'liq o'rnatuvchi yig'ilganda yoziladi |
+| Ijro statistikasi yig'ilmasdi — to'lqinlar taxmin bilan mo'ljal olardi | qaysi vosita egasining Mac'ida ROSTDAN yiqilayotganini hech nima sanamasdi | `lib/toolstats.js`: har chaqiriq kunlik chelakka (7 kun, `tool-stats.json`), halol rad (`ok:false`) ham sanaladi; `app_status what:'tools'` / "qaysi ishlar yiqilyapti" (`tool_fails_q` niyati) — hisobdan javob, taxmin taqiq; 3+ xato self_check muammosiga tushadi. KEYINGI TO'LQIN SHU HISOBDAN BOSHLANSIN |
+
+**Mayda tuzatishlar:** band paytda navbatga olingan gap endi EKRANDA ko'rinadi ("… (navbatda)");
+navbat to'lib eng eskisi tushsa JIM emas — toast; navbatdagi gapga 10 daqiqa UMR qo'yildi
+(30 daqiqalik ish tugaganda yarim soat oldingi gap bajarilib egasini cho'chitmasin — eskirgani
+aytib o'tiladi, bajarilmaydi); wake sozlamasi izohida endi MAXFIYLIK ham ochiq aytiladi
+(xonadagi har qisqa gap, mehmonlarniki ham, Google'ga ketadi).
+
+**Halol chegaralar (sinalmagan):** hammasi Linux konteynerda; wake karlik toasti va qobiq
+ogohlantirishi haqiqiy 429/eski qobiq bilan emas, kod yo'li darajasida sinaldi. GitHub
+Releases yo'li bu konteynerda ISHLAMADI: bu konteynerning GitHub kaliti reliz yarata olmaydi
+(HTTP 403 "not permitted for this session type") — fallback ishladi, ya'ni 1.39.0 pkg
+yana public/downloads orqali ketdi (ombor yana ~3.5 MB oshdi). Mexanizm EGASINING MAC'IDA
+ishlaydi: u yerda `gh auth login` qilingan bo'lsa keyingi relizlar o'zi GitHub'ga chiqadi;
+gh yo'q bo'lsa hamma narsa eskidek qolaveradi. `shellMin` hali serverda qo'yilmagan —
+mexanizm tayyor, raqam birinchi to'liq o'rnatuvchi bilan keladi.
+
+Test: `test/aniqlik.test.js` (5), `test/ijro.test.js` (7), `test/barge.test.js` (14 → 16),
+`test/understand.test.js` (54, wake qo'rig'i directCommand'ga ko'chdi), `test/account.test.js`
+(checkUpdate yangi shakli `{update, shellMin}` + mutlaq URL).
 
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /

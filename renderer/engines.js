@@ -666,7 +666,7 @@
     async enqueue(chunks) {
       this.c.setOrb('thinking');
       this.c.setStatus('O‘ylayapti…', 'Gapingizni eshitdim — hozirgi ish tugashi bilan bajaraman');
-      let item = { chunks };
+      let item = { chunks, at: Date.now() };
       try {
         if (this.c.api.stt && this.c.api.stt.quick) {
           // Tez transkripsiya ham KUCHAYTIRILGAN yozuvni oladi: past ovozli "to'xta" tanilmasa,
@@ -680,18 +680,35 @@
             if (this.c.api.claude && this.c.api.claude.cancel) await this.c.api.claude.cancel();
             return;
           }
-          if (txt) item = { text: txt };
+          if (txt) {
+            item = { text: txt, at: item.at };
+            // 1.38.0 — navbatga olingan gap EKRANDA ko'rinadi: ilgari egasi faqat
+            // "O'ylayapti…" statusini ko'rardi va gapi yetib borganiga ishonchi yo'q edi.
+            if (this.c.settings().showCaptions) this.c.caption('user', `${txt} (navbatda)`, false);
+          }
           else if (t && t.ok) return;   // matnga aylanmadi — shovqin parchasi, navbatga olinmaydi
         }
       } catch (_) { /* tez transkripsiya ishlamasa — xom audio navbatda qoladi */ }
       this.q.push(item);
-      if (this.q.length > 2) this.q.shift();   // juda eski gapdan voz kechamiz, eng yangilari muhim
+      if (this.q.length > 2) {
+        // 1.38.0 — ilgari eng eskisi JIMGINA tashlanardi; endi aytib qo'yiladi.
+        const drop = this.q.shift();
+        this.c.toast(`Navbat to‘la — eski gap tushib qoldi${drop.text ? `: “${drop.text.slice(0, 40)}”` : ''}`, 'err');
+      }
       if (!this.busy) this._drain();           // poyga: biz tekshirgunimizcha ish tugagan bo'lishi mumkin
     }
+    // Navbatdagi gapning umri: uzun ish (30 daqiqagacha) tugaganda yarim soat oldin
+    // aytilgan gapni bajarish egasini cho'chitadi — eskirgani BAJARILMAYDI, aytib o'tiladi.
+    static get Q_MAX_AGE() { return 10 * 60 * 1000; }
     /** Joriy ish tugadi — navbatda kutgan gap bo'lsa, keyingisini bajarish. */
     _drain() {
       if (!this.active || this.busy || this.recording || !this.q.length) return;
       const n = this.q.shift();
+      if (n.at && Date.now() - n.at > BackupSession.Q_MAX_AGE) {
+        this.c.toast(`Navbatdagi gap eskirdi (10 daqiqadan oshdi)${n.text ? `: “${n.text.slice(0, 40)}”` : ''} — bajarmadim, kerak bo‘lsa qayta ayting`, 'err');
+        this._drain();   // keyingisi yangiroq bo'lishi mumkin
+        return;
+      }
       setTimeout(() => {
         if (!this.active) return;
         if (this.busy || this.recording) { this.q.unshift(n); return; }
@@ -759,9 +776,11 @@
       if (!t || !this.active) return false;
       if (this.busy) {
         // Band paytda yozilgan buyruq ham yo'qolmaydi — navbatga olinadi.
-        this.q.push({ text: t });
-        if (this.q.length > 2) this.q.shift();
-        this.c.toast('Navbatga oldim — joriy ish tugagach bajaraman', 'ok');
+        this.q.push({ text: t, at: Date.now() });
+        if (this.q.length > 2) {
+          const drop = this.q.shift();
+          this.c.toast(`Navbat to‘la — eski gap tushib qoldi${drop.text ? `: “${drop.text.slice(0, 40)}”` : ''}`, 'err');
+        } else this.c.toast('Navbatga oldim — joriy ish tugagach bajaraman', 'ok');
         return true;
       }
       this.speakGen++; this.c.player.stop();
