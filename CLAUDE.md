@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1688 niyat × 6126 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1793 niyat × 6471 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2030,6 +2030,10 @@ Korpus 4267→4507 (+240, 12 yangi toifa: interyer dizayni, qarz-qarzdorlik, mes
 
 Korpus 4507→4747 (+240, 12 yangi toifa: mashina xaridi, uy ko'chish, go'zallik/parvarish, uy elektri, kiyim dog'lari, telefon tanlash, pensiya/nafaqa, to'y tashkili, uy hayvonlari, xona o'simliklari, tibbiy ko'rik, haydovchilik). Skaner 181 kamchilik → 110 yangi niyat (+339 ibora, 1688×6126) bilan 0 ga tushirildi. Top-1 96.2%, top-3 100%. Halollik: elektr-simni O'ZI TORTMAYDI (yong'in), tok urganda avval tokni o'chirish + 103; ko'krak og'rig'ida DARHOL 103; tahlil-dori faqat shifokor bilan (temir, vitamin D o'zboshimcha YO'Q); hayvon tashxisi — VETERINAR; mast holda rulga o'tirmaslik qat'iy; pensiya-nafaqa aniq summalarini to'qimaydi, MANBA bilan. Mac oflayn — real qurilmada sinalmagan.
 
+### 6.39 Yigirma uchinchi tasdiqlanish to'lqini (1.44.0)
+
+Korpus 4747→4987 (+240, 12 yangi toifa: bozor xaridi, oziq-ovqat saqlash, mehnat huquqi, sudga murojaat, musiqa o'rganish, rasm chizish, suratga olish, mehnat migranti, bola sporti, asalarichilik, bola nutqi, avto parvarish). Skaner 186 kamchilik → 105 yangi niyat (+345 ibora, 1793×6471) bilan 0 ga tushirildi. Top-1 96.3%, top-3 100%. Halollik: qopqog'i bo'rtgan bankani OCHMASLIK (botulizm); muddati o'tgan go'sht-sutda tavakkal YO'Q; sud/mehnat nizosida modda to'qimaydi — YURIST + MANBA; migrant: pasport olib qo'yish huquqbuzarlik (konsullik), ish va'da qilib oldindan pul so'rash firibgarlik belgisi, faqat rasmiy yo'l; 3 yoshda gapirmasa KUTMASDAN logoped-nevrolog, "nutq dorisi" o'zboshimcha YO'Q; ari chaqishida allergiya — 103; tormoz shubhasida darhol usta; asal daromadiga kafolat bermaydi. Mac oflayn — real qurilmada sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2818,7 +2822,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 6126 ibora/1688 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 6471 ibora/1793 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
