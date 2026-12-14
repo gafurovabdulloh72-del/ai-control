@@ -128,7 +128,7 @@ t('promptda FON REJIMI bo‘limi bor', () => {
   assert.ok(/FON REJIMI — EGASI KOMPYUTERDA ISHLAYOTGANDA/.test(src), 'bo‘lim yo‘q');
   assert.ok(/user_busy bilan so‘ra/.test(src), 'egasi bandmi deb so‘rash aytilmagan');
   assert.ok(/`app` ni HAR DOIM ber/.test(src), 'app berish talab qilinmagan');
-  assert.ok(/ENG OXIRGI chora/.test(src), 'koordinata oxirgi chora ekani aytilmagan');
+  assert.ok(/oxirgi chora/i.test(src), 'koordinata (app’siz) oxirgi chora ekani aytilmagan');
 });
 
 t('promptda takror va tekshiruv qoidalari bor', () => {

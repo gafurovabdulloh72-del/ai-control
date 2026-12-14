@@ -299,6 +299,13 @@ if (migrated || store.getSettings().aiName === 'Hamdard') store.setSettings({ ai
 // ---------- Fon rejimi ----------
 // Egasi kompyuterda ishlayotganda uning ekraniga tegmasdan ish bajarish. Sozlama
 // o'zgarganda darhol qo'llanadi (ekran modullari o'z holatini o'zi saqlaydi).
+// 1.41.0: fon yo'llari tugab ekran olinishi kerak bo'lsa — egasi OLDIN ovozdan eshitadi.
+try {
+  require('./lib/mac-quiet').setAnnouncer((text) => {
+    sendToRenderer('hamdard:progress', { text, speak: true });
+    try { log.info('quiet', text); } catch (_) {}
+  });
+} catch (_) {}
 function applyQuiet(s = store.getSettings()) {
   const mode = ['auto', 'always', 'off'].includes(s.quietMode) ? s.quietMode : 'auto';
   try { macUi.setQuiet(mode, { idleNeeded: Number(s.quietIdle) || 20 }); } catch (_) {}
@@ -478,11 +485,16 @@ function jarvisPromptBlock(s) {
     '- `app` ni HAR DOIM ber. `app`siz type_text va press_keys OLDINDAGI dasturga tushadi — '
       + 'ya’ni egasining ishiga. Bu eng katta xato.',
     '- see_screen ni ham `app` bilan ol: faqat o‘sha oyna rasmga tushadi, egasining qolgan ishi emas.',
-    '- Koordinata bilan bosish (x,y) — ENG OXIRGI chora: u kursorni egasining qo‘lidan tortib oladi. '
-      + 'Avval read_window bilan tugmaning NOMINI top.',
-    '- Dastur oldinga chiqishi SHART bo‘lsa (egasi ko‘rishi kerak) — focus_app bring_front: true; '
-      + 'u egasi tegmayotgan bo‘lsagina ishlaydi va oldingi dasturni joyiga qaytaradi.',
-    '- Fon yo‘li ishlamay qolsa yolg‘on aytma: nimani qila olmaganingni va nega (egasi band) ayt.',
+    '- SICHQONCHA HAM KURSORSIZ (1.41.0): click x,y, drag va scroll ga ham `app` ber — hodisa AYNAN o‘sha '
+      + 'dastur oynasiga boradi, egasining kursori qimirlamaydi, oyna boshqa oynalar ostida tursa ham. '
+      + 'Nuqtani see_screen app rasmidan olsang click/drag ga in_window: true ber (rasm = oyna, 1 piksel = 1 nuqta). '
+      + 'Tartib: element nomi bilan bosish → x,y+app → oxirgi chora app’siz.',
+    '- EKRANNI OLISH — faqat fon yo‘li rostdan ishlamaganda (dastur kursorsiz hodisani qabul qilmadi, '
+      + 'Finder’da ko‘chirish kabi). Ilova o‘zi ovoz bilan “Ekranni bir lahzaga olaman” deb aytadi, egasi bir zum '
+      + 'to‘xtashini kutadi, ishni qiladi va oldingi dastur + kursorni JOYIGA qaytaradi. Sen buni ataylab tanlama — '
+      + 'avval fon yo‘llari. Ruxsat SO‘RAMA.',
+    '- Dastur oldinga chiqishi SHART bo‘lsa (egasi ko‘rishi kerak) — focus_app bring_front: true.',
+    '- Fon yo‘li ishlamay qolsa yolg‘on aytma: nimani qila olmaganingni va nega ayt.',
     '',
     'EKRAN — har qanday dasturni odam ishlatgandek ishlat:',
     '- Dastur dictionary’si bo‘lmasa ham (Telegram, brauzer, Figma, Premiere — nima bo‘lsa) ' +

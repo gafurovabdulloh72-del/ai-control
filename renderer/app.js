@@ -2195,7 +2195,9 @@
     else if (s.phase === 'result' && !s.ok) toast(`${s.name}: ${s.error || 'bajarilmadi'}`, 'err');
   });
   api.on('hamdard:progress', (p) => {
-    if (!session || !p || !p.text) return;
+    if (!p || !p.text) return;
+    // 1.41.0: "Ekranni bir lahzaga olaman" seanssiz (navbat/avtopilot) ishda ham ko'rinsin.
+    if (!session) { setStatus(p.text, 'ishlayapti…'); return; }
     setStatus(p.text, 'ishlayapti…');
     if (p.speak && typeof session.sayProgress === 'function') session.sayProgress(p.text);
   });
