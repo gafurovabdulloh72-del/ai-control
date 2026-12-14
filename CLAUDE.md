@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1578 niyat × 5787 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1688 niyat × 6126 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2026,6 +2026,10 @@ qaysi yo‘l tanlanishi + skriptlarda global `CGEventPost` yo‘qligi).
 
 Korpus 4267→4507 (+240, 12 yangi toifa: interyer dizayni, qarz-qarzdorlik, messenjer ilovalari, odatlar/vaqt boshqaruvi, ichki turizm, frilans, notarius/hujjatlar, kiberxavfsizlik, batareya/quvvat, uy santexnikasi, bolalar salomatligi, meros). Skaner 174 kamchilik ko'rsatdi → 105 yangi niyat (+329 ibora, 1578×5787) bilan 0 ga tushirildi. Top-1 96.1%, top-3 100%. Halollik: bola kasalida PEDIATR/103 va antibiotik o'zboshimcha YO'Q; meros-qarzda yurist-notarius, modda to'qilmaydi; kiberda kod-parol HECH KIMGA; telefon-ilova sozlamalarini EGASI bosadi; gaz kolonkasini o'zi ochmaslik (104). Mac oflayn — real qurilmada sinalmagan.
 
+### 6.38 Yigirma ikkinchi tasdiqlanish to'lqini (1.43.0)
+
+Korpus 4507→4747 (+240, 12 yangi toifa: mashina xaridi, uy ko'chish, go'zallik/parvarish, uy elektri, kiyim dog'lari, telefon tanlash, pensiya/nafaqa, to'y tashkili, uy hayvonlari, xona o'simliklari, tibbiy ko'rik, haydovchilik). Skaner 181 kamchilik → 110 yangi niyat (+339 ibora, 1688×6126) bilan 0 ga tushirildi. Top-1 96.2%, top-3 100%. Halollik: elektr-simni O'ZI TORTMAYDI (yong'in), tok urganda avval tokni o'chirish + 103; ko'krak og'rig'ida DARHOL 103; tahlil-dori faqat shifokor bilan (temir, vitamin D o'zboshimcha YO'Q); hayvon tashxisi — VETERINAR; mast holda rulga o'tirmaslik qat'iy; pensiya-nafaqa aniq summalarini to'qimaydi, MANBA bilan. Mac oflayn — real qurilmada sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2814,7 +2818,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 5787 ibora/1578 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 6126 ibora/1688 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
