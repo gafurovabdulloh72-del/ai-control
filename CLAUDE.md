@@ -90,7 +90,7 @@ Electron
     ├── mac-adobe.js      Premiere/AE ko‘prik paneli protokoli, auto-ochish
     ├── adobe-recipes.js  sinalgan ExtendScript: razor (QE DOM), kliplar, inspect
     └── permissions.js    TCC tekshiruvlari (Accessibility, Screen Recording, Automation), imzo
-├── test/                 44 ta test fayli (bo‘lim 10)
+├── test/                 45 ta test fayli (bo‘lim 10)
 └── build/                release.sh, mkpkg-update.py, verify_asar.py … (bo‘lim 9)
 ```
 
@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 1793 niyat × 6471 ibora (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 1793 niyat × 6471 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2033,6 +2033,32 @@ Korpus 4507→4747 (+240, 12 yangi toifa: mashina xaridi, uy ko'chish, go'zallik
 ### 6.39 Yigirma uchinchi tasdiqlanish to'lqini (1.44.0)
 
 Korpus 4747→4987 (+240, 12 yangi toifa: bozor xaridi, oziq-ovqat saqlash, mehnat huquqi, sudga murojaat, musiqa o'rganish, rasm chizish, suratga olish, mehnat migranti, bola sporti, asalarichilik, bola nutqi, avto parvarish). Skaner 186 kamchilik → 105 yangi niyat (+345 ibora, 1793×6471) bilan 0 ga tushirildi. Top-1 96.3%, top-3 100%. Halollik: qopqog'i bo'rtgan bankani OCHMASLIK (botulizm); muddati o'tgan go'sht-sutda tavakkal YO'Q; sud/mehnat nizosida modda to'qimaydi — YURIST + MANBA; migrant: pasport olib qo'yish huquqbuzarlik (konsullik), ish va'da qilib oldindan pul so'rash firibgarlik belgisi, faqat rasmiy yo'l; 3 yoshda gapirmasa KUTMASDAN logoped-nevrolog, "nutq dorisi" o'zboshimcha YO'Q; ari chaqishida allergiya — 103; tormoz shubhasida darhol usta; asal daromadiga kafolat bermaydi. Mac oflayn — real qurilmada sinalmagan.
+
+### 6.40 STT-shovqin bardoshi va chalkashlik auditi (1.45.0, 24-to'lqin — BOSHQACHA)
+
+Egasi: "bu safar doim qilmaydigan ishlaringni qilgin" — korpus kengaytirilMAdi, sifat o'lchandi.
+
+**1. STT-shovqin bardoshi o'lchandi va 2 barobar yaxshilandi.** 6471 misol iboraning har biriga
+7 xil real STT xatosi kiritildi (apostrof yo'qolishi, x↔h, o'→u, g'→g, q→k, kirill). Oldin:
+h→x **48.8%**, q→k 60.8%, apostrofsiz 76.6%. Endi `detectIntents` birinchi qidiruv BO'SH qaytsa
+"buklangan" (fold) qidiruvni ishlatadi: matn ham, iboralar ham bitta alifboga keltiriladi
+(apostrof tashlanadi, x→h, q→k, u→o; `foldText`/`foldCompiled`, dangasa quriladi). Natija:
+apostrofsiz 98.1%, x→h 98.9%, h→x 96.2%, o'→u 98.1%, g'→g 99.6%, q→k 97.2%, kirill 100%.
+XAVFSIZLIK: fold topilmasi `fuzzy:true` bilan belgilanadi va `directCommand` uni uyg'otuvchi
+so'zsiz BAJARMAYDI — shovqinli eshitish o'z-o'zidan ish bajarolmaydi. Tezlik: toza gap 2.6 ms,
+fold bilan 3.8 ms — ovoz uchun sezilmas. Doimiy qo'riq: `test/bardosh.test.js` (13 ta).
+
+**2. Chalkashlik auditi.** Har misol top-1 da qaysi niyatga yutqazishi o'lchandi (208 juftlik,
+ko'pi ma'nodosh — zararsiz). VOSITASI farq qiladigan zararlilaridan 7 tasi tuzatildi (ochko'z
+regexlar toraytirildi): "notesga yoz"→note_add (send_message emas), "kalendarga yoz"→calendar_add,
+"sms yubor"→imessage_send, "xabarlarni o'qi"→read_messages (read_page emas), "chrome oynasini
+ko'rsat"→switch_app, "vkladkaga o't"→list_tabs (open_site "vk" vkladkani yemaydi),
+"sahifaning mazmunini ayt"→read_page. Top-1 96.3→96.4%.
+
+**3. Tezlik o'lchandi:** 1793 niyat × 6471 regex to'liq o'tish o'rtacha 2.64 ms/gap — STT
+soniyalar olganda bu sezilmaydi, optimallashtirish kerak emas (o'lchab keyin qaror qilindi).
+
+Mac oflayn — real qurilmada sinalmagan; hammasi konteynerda 6471 ibora ustida o'lchangan.
 
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
