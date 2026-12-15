@@ -426,6 +426,8 @@
 
   // Context handed to the engines
   const engineCtx = {
+    expectAnswer: (ms) => { try { mic.gate && mic.gate.expectAnswer(ms); } catch (_) {} },
+    answerWindow: () => { try { return !!(mic.gate && mic.gate.answerWindow()); } catch (_) { return false; } },
     player, api,
     log: (lvl, msg) => logR(lvl, msg),
     settings: () => settings,

@@ -504,5 +504,28 @@ console.log('\n1.16.8: tez gapirilganda gap bo‘linmaydi');
   check('report: me\u2019yorida tashxisi', /me'yorida/.test(r2.diagnosis), r2.diagnosis);
 }
 
+// ---- 1.47.2: BITTA QISQA SO'Z ("qil") — javob oynasida gate ochiladi ----
+{
+  const mk = () => { const g = new SpeechGate(); const sil = { rms: 0.0005, band: 0.1, zcr: 50 }; for (let i = 0; i < 40; i++) g.push(sil, 100); return g; };
+  const word = { rms: 0.09, band: 0.6, zcr: 1500 };
+  const sil = { rms: 0.0005, band: 0.1, zcr: 50 };
+  // Bitta baland kadr (~100 ms) + jimlik: odatdagi holatda gate OCHILMAYDI (shovqin portlashi bilan bir xil)
+  const g1 = mk(); let opened1 = false;
+  if (g1.push(word, 100).started) opened1 = true;
+  for (let i = 0; i < 10; i++) if (g1.push(sil, 100).started) opened1 = true;
+  check('1.47.2: oynasiz bitta kadr gate ochmaydi (shovqin himoyasi saqlandi)', !opened1);
+  // Javob kutilmoqda: xuddi shu bitta kadr gate'ni OCHADI
+  const g2 = mk(); g2.expectAnswer(15000); let opened2 = false;
+  if (g2.push(word, 100).started) opened2 = true;
+  check('1.47.2: javob oynasida bitta qisqa so‘z gate’ni ochadi', opened2 && g2.answerWindow());
+  // Oyna muddati tugaydi
+  const g3 = mk(); g3.expectAnswer(1); const t0 = Date.now(); while (Date.now() - t0 < 5) {}
+  check('1.47.2: oyna muddati tugagach yopiladi', !g3.answerWindow());
+  // Oyna ichida qisqa bo'laklar chegarani qattiqlashtirmaydi
+  const g4 = mk(); g4.expectAnswer(15000); const sens0 = g4.sens;
+  for (let k = 0; k < 4; k++) { g4.push(word, 100); for (let i = 0; i < 10; i++) g4.push(sil, 100); }
+  check('1.47.2: javob oynasida qisqa bo‘laklar sezgirlikni pasaytirmaydi', g4.sens >= sens0, 'sens ' + sens0 + ' → ' + g4.sens);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

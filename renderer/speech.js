@@ -215,7 +215,11 @@
         this.hardRun = hard ? this.hardRun + 1 : 0;
         // Baland ovoz odatdagidek 2 kadrda ochadi; faqat yumshoq (past) ovoz 2 kadr KO'PROQ
         // kutadi — tasodifiy shitirlash ochib yubormasin.
-        if (this.hardRun >= this.onsetFrames || this.voicedRun >= this.onsetFrames + 2) {
+        // 1.47.2 — JAVOB KUTILMOQDA: ilova savol bergan (“Qilaymi?”) — egasining javobi
+        // ko'pincha BITTA qisqa so'z (“qil”, “ha”, “mayli”), 250 ms atrofida; unda 2 ta
+        // ketma-ket baland kadr chiqmaydi va gate umuman ochilmasdi. Oyna ichida 1 kadr yetadi.
+        const need = this.answerWindow() ? 1 : this.onsetFrames;
+        if (this.hardRun >= need || this.voicedRun >= need + (this.answerWindow() ? 1 : 2)) {
           this.speaking = true; started = true;
           this.stat.opens++;
           this.near = 0;
@@ -245,7 +249,8 @@
           this.stat.segs++;
           if (this.speechMs - this.quietMs <= 250) {
             this.stat.shortSegs++;
-            if (++this.shortRun >= 3) this._sens(1.4, 'qisqa shovqin bo‘laklari');
+            // Javob oynasida qisqa bo'lak shovqin emas, javob — chegarani qattiqlashtirmaymiz.
+            if (!this.answerWindow() && ++this.shortRun >= 3) this._sens(1.4, 'qisqa shovqin bo‘laklari');
           } else this.shortRun = 0;
           this._end(); ended = true;
         } else if (this.speechMs >= this.maxSpeechMs) {
@@ -258,6 +263,10 @@
       }
       return { speaking: this.speaking, started, ended, voiced };
     }
+
+    /** Ilova savol berdi: keyingi `ms` ichida bitta qisqa so'z ham gate'ni ochsin (1.47.2). */
+    expectAnswer(ms = 15000) { this.answerUntil = Date.now() + ms; }
+    answerWindow() { return !!this.answerUntil && Date.now() < this.answerUntil; }
 
     _end() {
       this.speaking = false;

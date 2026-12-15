@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2106 niyat × 7410 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2106 niyat × 7412 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2097,6 +2097,29 @@ akkaunti admin emasligi (localSystem o'rnatish admin talab qiladi); (b) macOS 26
 qo'l-yig'ilgan pkg'larga qarshi xavfsizlik o'zgarishi — u holda qadoq strukturasi qayta
 quriladi yoki ilova ichidan asar-almashtirish yo'li yasaladi.
 
+#### 1.47.2 — BITTA QISQA SO'Z ("qil", "mayli") ESHITILMASLIGI
+
+Egasi: ilova "Mayli, qilaymi?" deb so'raganda javobdagi bitta "qil" so'zi unga yetib bormayapti.
+Uch sabab kodda topildi va uchalasi tuzatildi:
+1. **Gate ochilmasdi.** `SpeechGate` 2 ta ketma-ket baland kadr (~200 ms) kutadi; "qil" ~250 ms,
+   uning ovozli qismi ([i]) 1 kadrga zo'rg'a sig'adi. Endi ilova SAVOL BERGANDA
+   (`ASKS_RE`: "?" bilan tugasa yoki "qilaymi/bajaraymi/mayli…") gate **javob oynasiga**
+   (`expectAnswer`, 15 s + javob uzunligiga qarab, ko'pi bilan 35 s) o'tadi: oyna ichida 1 kadr
+   yetadi, qisqa bo'lak shovqin hisoblanib sezgirlikni qattiqlashtirmaydi (`shortRun` o'chiq),
+   minimal yozuv 400 → 200 ms. Oyna YOPIQ paytda eski himoya o'zgarmagan (bitta tasodifiy kadr
+   gate ochmaydi — test qo'riqlaydi).
+2. **Transkripsiya bo'sh qaytardi.** Prompt "tushunarsiz bo'lsa bo'sh matn qaytar" der edi —
+   bitta so'zlik juda qisqa audio shu qoidaga tushardi. Endi promptda "audio juda qisqa bo'lishi
+   mumkin, aniq eshitilgan bitta so'zni ham yoz" bor.
+3. **"qil" tasdiq iborasi emas edi.** `confirm_yes` faqat "ha/mayli/ha qil…" ni tanirdi; yakka
+   "qil/bajar/yubor/qilsang bo'ladi/mayli qil/xo'p bajaring" tushunilmasdi. +2 naqsh (2106×7412).
+   Bilib qo'yildi: yakka "och" ATAYLAB tasdiq EMAS (u "ochib ber" buyrug'i bo'lishi mumkin) —
+   faqat "mayli, och" tasdiq.
+
+Halol chegara: gate va oyna Node'da sintetik kadrlar bilan sinaldi, egasining mikrofoni va
+xonasida sinalmagan; transkripsiya prompti haqiqiy Gemini bilan tekshirilmadi (kalit/limit).
+Live/hybrid rejimda gate modelni to'smaydi (1.17.0) — bu tuzatish asosan claude-voice/backup uchun.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2885,7 +2908,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7410 ibora/2106 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7412 ibora/2106 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

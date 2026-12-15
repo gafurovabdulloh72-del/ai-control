@@ -162,6 +162,8 @@
     return null;
   }
 
+  // Ilova savol bergan/tasdiq so'ragan: "?" bilan tugaydi yoki "qilaymi/bajaraymi/mayli/davom etaymi".
+  const ASKS_RE = /\?\s*$|(?:qilaymi|bajaraymi|yuboraymi|ochaymi|o['‘’]?chiraymi|davom\s+etaymi|boshlaymi|tasdiqlaysizmi|maylimi|maylimi|rozimisiz|xohlaysizmi)[\s.!?]*$/i;
   function speakChunks(text, { first = 140, later = 320 } = {}) {
     const t = String(text || '').trim();
     if (t.length <= first) return [t];
@@ -653,7 +655,7 @@
       if (ended || !speaking) {
         this.recording = false;
         const chunks = this.rec; this.rec = [];
-        if (this.recMs < 400) { if (!this.busy) { this.c.setOrb('listening'); this.idleStatus(); } return; }
+        if (this.recMs < (this.c.answerWindow && this.c.answerWindow() ? 200 : 400)) { if (!this.busy) { this.c.setOrb('listening'); this.idleStatus(); } return; }
         if (this.busy) this.enqueue(chunks);   // ish ketyapti — gap navbatga (yo'qolmaydi)
         else this.process(chunks);
       }
@@ -829,6 +831,10 @@
       // Speak the first chunk as soon as it is ready and synthesise the next while it plays:
       // the wait is one sentence, not the whole answer.
       const chunks = speakChunks(text);
+      // 1.47.2: javob savol bilan tugasa (yoki tasdiq so'ralsa) gate 15 s "javob kutilmoqda"
+      // holatiga o'tadi — "qil"/"ha" kabi bitta so'z eshitilsin. Oyna javob AYTILIB BO'LGANDAN
+      // keyin ham ochiq turishi uchun uzunligiga qarab uzaytiriladi.
+      try { if (ASKS_RE.test(String(text).trim()) && this.c.expectAnswer) this.c.expectAnswer(15000 + Math.min(20000, String(text).length * 60)); } catch (_) {}
       this.c.setStatus('Ovoz tayyorlanmoqda…');
       const gen = this.speakGen;                    // this turn's speech; barge-in/typed/close bumps it, so the loop below bails
       const ask = (part) => this.c.api.tts.speak(part, lang).catch(e => ({ ok: false, error: e.message }));
@@ -849,7 +855,7 @@
     close() { this.active = false; this.recording = false; this.busy = false; this.speakGen++; this.rec = []; this.pre = []; this.q = []; }
   }
 
-  const exported = { LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, boostPcm16, pcmStats, gainFor, AutoGain, FOREIGN_SCRIPT, detectLang, splitSentences, speakChunks, isFarewell, isStopPhrase, explainGemini, LIVE_URL };
+  const exported = { ASKS_RE, LiveSession, BackupSession, b64FromBuffer, bufferFromB64, encodeWav, boostPcm16, pcmStats, gainFor, AutoGain, FOREIGN_SCRIPT, detectLang, splitSentences, speakChunks, isFarewell, isStopPhrase, explainGemini, LIVE_URL };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   else root.HamdardEngines = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

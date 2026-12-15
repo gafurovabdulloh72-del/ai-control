@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.47.1",
-    "url": "/downloads/AI-Suhbat-1.47.1.pkg",
-    "notes": "Kundalik hayot 2 — o'rnatish xatosi tuzatildi (Install uchun ruxsat)"
+    "version": "1.47.2",
+    "url": "/downloads/AI-Suhbat-1.47.2.pkg",
+    "notes": "Bitta qisqa so'z (qil, ha, mayli) endi eshitiladi"
   },
   "win": null
 }
