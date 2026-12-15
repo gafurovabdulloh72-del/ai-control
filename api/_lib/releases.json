@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.48.0",
-    "url": "/downloads/AI-Suhbat-1.48.0.pkg",
-    "notes": "27-to'lqin: 93 yangi niyat; so'zsiz buyruq endi o'chiq (o'zidan o'zi ishlamaydi)"
+    "version": "1.48.1",
+    "url": "/downloads/AI-Suhbat-1.48.1.pkg",
+    "notes": "Suhbat deyilganda tezroq ochiladi (tez wake tekshiruvi, ikkinchi chaqiriq tashlanmaydi)"
   },
   "win": null
 }

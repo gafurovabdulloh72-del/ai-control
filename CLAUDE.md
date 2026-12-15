@@ -2128,6 +2128,10 @@ Korpus 5467→5707 (+240, 12 toifa: yangi yil, ramazon, migrant, sug'urta, tadbi
 
 Egasi skrinshot yubordi: "Suhbat yakunlandi" holatida chatda ikki marta "zoom.us ni och." chiqdi va ilova buyruqni bajardi, holbuki hech kim "Suhbat" demagan. Sabab: 1.27.0/1.38.0 dagi uyg'otuvchi so'zsiz "aniq buyruq" yo'li (`wake:check` → `directCommand`) — ilova ovoz egasini ajratmaydi, xona/televizor/Zoom uchrashuvidagi gap ham buyruq bo'lib ketadi. Tuzatish: `settings.wakeDirect` (sukut `false`, `lib/store.js`); `main.js` so'zsiz yo'lni faqat `wakeDirect === true` bo'lsa qabul qiladi; `renderer/app.js` da takroriy buyruq 30 s ichida ikkinchi marta bajarilmaydi (`lastWakeKey`). Endi "Suhbat" so'zi SHART. Halol chegara: sozlama UI'si yo'q — `wakeDirect` faqat qo'lda yoqiladi; real Mac'da sinalmagan.
 
+#### 1.48.1 — "SUHBAT" DESAM KECH OCHILYAPTI / YONMAYAPTI
+
+Egasi: "suhbat desa yonmayapti, juda ham kech ochilyapti". Sabablar kodda: (a) wake tekshiruvi to'liq `transcribe` (60+ dastur nomli ishora, 20 s taymaut, turkcha va uzun-audio qayta urinishlari) — bitta "Suhbat" uchun bir necha soniya; (b) gate gap tugashini 800 ms kutardi; (c) tekshiruv ketayotganda aytilgan ikkinchi "Suhbat" JIM tashlab yuborilardi (`wakeBusy`). Tuzatish: `transcribe({fast:true})` — qisqa ishora, 6/9 s chegara, qayta urinishsiz (gap 1.8 s dan uzun bo'lsa dastur-nomi ishorasi saqlanadi); `MIC_SENS.wake` (hangMs 500); `wakePending` — eng oxirgi gap navbatda kutadi. Halol chegara: haqiqiy Mac va Gemini kechikishi bilan o'lchanmagan; real tezlik jurnaldan ko'riladi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,

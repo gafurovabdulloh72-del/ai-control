@@ -200,6 +200,8 @@
     // uzoqdan kelgan ovozni SHOVQIN deb yeb qo'yadi, ya'ni egasini baqirishga majburlaydi.
     // Kirish darajasi endi `InputLevel` bilan tenglashtiriladi, shovqin bo'g'uvchi shart emas.
     normal: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false },
+    // 1.48.1: uyg'otuvchi so'z tinglovi — gap tugashini 800 ms emas 500 ms da sezadi ("Suhbat" bitta qisqa so'z).
+    wake: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false, hangMs: 500 },
     strict: { minLoud: 0.022, noiseMult: 3.6, agc: false, soft: false, autoSens: false },
     // v1.16 — mashina: dvigatel va yo'l shovqini doimiy, lekin egasi mikrofondan uzoq
     // (telefon ushlagichda). `soft: false` — yumshoq yo'l jim xona uchun; mashinada
@@ -639,7 +641,7 @@
     if (navigator.onLine === false) return;
     try {
       wakeRec = null; wakeRecMs = 0; wakePre = []; wakeBusy = false; wakeFails = 0;
-      await wakeMic.start(onWakeChunk, settings.micDeviceId, 16000);
+      await wakeMic.start(onWakeChunk, settings.micDeviceId, 16000, 'wake');
       wakeOn = true;
       logR('info', 'uyg‘otuvchi so‘z tinglovi yoqildi');
     } catch (e) { logR('warn', 'wake mic: ' + e.message); }
@@ -658,7 +660,9 @@
   // "suhbat, telegramni och" — 3.2 s dan uzun bo'lsa BUTUN gap tashlanardi. Endi 6 s.
   const WAKE_MAX_MS = 6000;
   function onWakeChunk(d) {
-    if (!wakeOn || session || wakeBusy) return;
+    // 1.48.1: tekshiruv ketayotganda ham yozib borilaveradi — ilgari bu paytda aytilgan
+    // ikkinchi "Suhbat" JIM tashlab yuborilardi ("yonmayapti").
+    if (!wakeOn || session) return;
     if (!wakeRec) {
       wakePre.push(d.pcm); if (wakePre.length > WAKE_PRE) wakePre.shift();
       if (d.started || d.speaking) { wakeRec = wakePre.slice(); wakePre = []; wakeRecMs = wakeRec.length * 100; }
@@ -670,8 +674,10 @@
       if (ms >= 300 && ms <= WAKE_MAX_MS) checkWake(chunks);   // uyg'otuvchi so'z qisqa bo'ladi
     }
   }
+  let wakePending = null;
   async function checkWake(chunks) {
-    if (wakeBusy || session) return;
+    if (session) return;
+    if (wakeBusy) { wakePending = chunks; return; }   // eng oxirgi gap navbatda kutadi
     wakeBusy = true;
     try {
       const b64 = b64FromBuffer(encodeWav(chunks, 16000));
@@ -711,7 +717,11 @@
         noteWakeFail(r.error);
       }
     } catch (e) { logR('warn', 'wake check: ' + e.message); noteWakeFail(e.message); }
-    finally { wakeBusy = false; }
+    finally {
+      wakeBusy = false;
+      const nx = wakePending; wakePending = null;
+      if (nx && wakeOn && !session) checkWake(nx);
+    }
   }
 
   // Main only needs to know a conversation is live so the autopilot stays quiet. Raised only

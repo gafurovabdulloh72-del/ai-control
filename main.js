@@ -1452,9 +1452,15 @@ ipcMain.handle('wake:check', async (_e, wavBase64) => {
     const ear = earProvider(s);
     if (!ear || !wavBase64) return { ok: false };
     const mem0 = store.getMemory();
+    // 1.48.1: "Suhbat" bitta qisqa so'z — uni og'ir lug'at-ishora va qayta urinishlarsiz,
+    // tez eshitamiz. Gap uzunroq bo'lsa (so'z + buyruq) lug'at ishorasi saqlanadi, lekin
+    // qayta urinishlar baribir yo'q (kutish qisqa bo'lsin).
+    const durSec = Math.max(0, (String(wavBase64).length * 0.75 - 44) / 32000);
     const t = await gemini.transcribe({
-      ...ear, wavBase64,
-      hint: understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' }),
+      ...ear, wavBase64, fast: true,
+      hint: durSec > 1.8
+        ? understand.vocabHint({ apps: appsCache || [], people: mem0.people, lexicon: mem0.lexicon, userName: s.userName || '' })
+        : 'Gapiruvchi uyg‘otuvchi so‘z aytadi: “Suhbat”.',
     });
     const text = (t.text || '').trim();
     if (!text) return { ok: true, hit: false };
