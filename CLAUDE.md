@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2199 niyat × 7695 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2283 niyat × 7955 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2132,6 +2132,14 @@ Egasi skrinshot yubordi: "Suhbat yakunlandi" holatida chatda ikki marta "zoom.us
 
 Egasi: "suhbat desa yonmayapti, juda ham kech ochilyapti". Sabablar kodda: (a) wake tekshiruvi to'liq `transcribe` (60+ dastur nomli ishora, 20 s taymaut, turkcha va uzun-audio qayta urinishlari) — bitta "Suhbat" uchun bir necha soniya; (b) gate gap tugashini 800 ms kutardi; (c) tekshiruv ketayotganda aytilgan ikkinchi "Suhbat" JIM tashlab yuborilardi (`wakeBusy`). Tuzatish: `transcribe({fast:true})` — qisqa ishora, 6/9 s chegara, qayta urinishsiz (gap 1.8 s dan uzun bo'lsa dastur-nomi ishorasi saqlanadi); `MIC_SENS.wake` (hangMs 500); `wakePending` — eng oxirgi gap navbatda kutadi. Halol chegara: haqiqiy Mac va Gemini kechikishi bilan o'lchanmagan; real tezlik jurnaldan ko'riladi.
 
+### 6.44 Yigirma sakkizinchi tasdiqlanish to'lqini (1.49.0)
+
+Korpus 5707→5947 (+240, 12 toifa × 20: yoz-issiq, maktabga tayyorgarlik, kompyuter yig'ish, dasturlash o'rganish, uy yumushlari, hobbi, oilaviy marosim, ipoteka/uy olish, podkast/video kanal, sog'lom odat, ofis ergonomikasi, oilaviy arxiv). Skaner 5947/0 kamchilik. Niyatlar 2199→2283 (+84), iboralar 7695→7955. Intents testi 10/10 (top-1 96.0%).
+
+Halollik chegaralari (hint matnlarida): issiq urishi — hushidan ketsa/chalkash bo'lsa DARHOL 103, tashxis yo'q; sunnat — tibbiy qism shifokorda; ipoteka/kredit — ilova moliyaviy maslahatchi emas, stavka va shartlar to'qilmaydi (bank/rasmiy MANBA); uy sotib olish — yurist/notarius, juda arzon narx xavf belgisi; ergonomika/sog'lom odat — og'riq oyoqqa tarqalsa, uvishsa, keskin bo'lsa shifokor, tashxis yo'q; podkast/kanal — daromad va o'sish kafolatlanmaydi, bot-obunachi tavsiya etilmaydi; oilaviy arxiv — shaxsiy hujjat begona bulutga yuborilmaydi.
+
+Saboq: self-match testida apostrof (`tomog'im`, `chirog'ini`) `\w*` dan keyingi bo'sh joyni buzadi — `\S*` ishlating; `g/k` almashinuvi (`yorug'ligi`/`yorug'lik`, `konditsioner`) uchun `[kg]` yoki `\S*`.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2920,7 +2928,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7695 ibora/2199 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7955 ibora/2283 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

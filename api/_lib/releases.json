@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.48.1",
-    "url": "/downloads/AI-Suhbat-1.48.1.pkg",
-    "notes": "Suhbat deyilganda tezroq ochiladi (tez wake tekshiruvi, ikkinchi chaqiriq tashlanmaydi)"
+    "version": "1.49.0",
+    "url": "/downloads/AI-Suhbat-1.49.0.pkg",
+    "notes": "28-to'lqin: 84 yangi niyat, 240 iltimos (yoz, maktab, kompyuter, dasturlash, yumush, hobbi, marosim, ipoteka, podkast, odat, ergonomika, arxiv)"
   },
   "win": null
 }
