@@ -229,12 +229,18 @@ def build(asar_path, out_path, version, title, identifier='uz.abdulloh.aisuhbat.
 '''.encode()
 
         comp_name = identifier + '.pkg'
+        # <domains> ATAYLAB YO'Q (1.47.1): enable_anywhere="false" + rootVolumeOnly
+        # kombinatsiyasi egasining Mac'ida "You cannot install ... in this location.
+        # The installer does not allow its software to be installed here" berdi —
+        # "Install for all users" tanlanganda ham. Element umuman bo'lmasa macOS
+        # standarti enable_anywhere=true, enable_localSystem=true (kengroq ruxsat),
+        # options'dagi rootVolumeOnly esa baribir faqat tizim diskini qoldiradi —
+        # productbuild'ning odatiy chiqishi ham aynan shunday.
         dist = f'''<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="1">
-    <title>{esc(title)}</title>
+    <title>AI Suhbat {esc(version)} yangilanishi</title>
     <organization>uz.abdulloh</organization>
     <allowed-os-versions><os-version min="11.0"/></allowed-os-versions>
-    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64" rootVolumeOnly="true"/>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>

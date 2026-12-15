@@ -2072,6 +2072,31 @@ Korpus 5227→5467 (+240, 12 yangi toifa: bolalar bog'chasi, o'smir tarbiyasi, s
 
 Halollik chegaralari shu to'lqinda: TOZALASH VOSITALARINI ARALASHTIRMASLIK — xlor + kislota = zaharli gaz, og'irida 103; kimyo bolali uyda baland/qulfli joyda, ichimlik idishiga quyilmaydi. Gripp/allergiya — ilova shifokor emas: 2 haftalik yo'tal, 3 kunlik isitma, lab-yuz shishi (anafilaksiya — DARHOL 103) — mutaxassisga; antibiotik isitmaga ichilmaydi; tomir toraytiruvchi tomchi 5-7 kundan oshmaydi; soch to'kilishi — trixolog, sartarosh emas; antigistamin rulga ta'siri yo'riqnomadan. 1 yoshgacha bolaga asal MUMKIN EMAS. Oziq xavfsizligi: eritilgan go'sht qayta muzlatilmaydi, xona haroratida tunagan guruchli ovqat tashlanadi, svet o'chganda muzlatgich eshigi ochilmaydi. Mashina qishda: oynaga ISSIQ SUV QUYILMAYDI (yorilish), metanol zaharli; o'smir ovqat yemay ozishga urinsa — jiddiy belgi, shifokor+psixolog kechiktirilmaydi. Taqir oldirish sochni qalinlashtiradi degani — AFSONA. Mac oflayn — real qurilmada sinalmagan.
 
+#### 1.47.1 — O'RNATISH XATOSI TUZATILDI: <domains> olib tashlandi
+
+Egasi 1.47.0 ni o'rnatmoqchi bo'ldi — macOS Installer "Select a Destination" bosqichida
+"You cannot install ... in this location. The installer does not allow its software to be
+installed here" dedi, "Install for all users" tanlanganda ham. Skrinshot orqa fonida ilova
+V1.37.0 — demak 1.38.0+ qadoqlarining birortasi o'rnatilmagan bo'lishi mumkin (hammasi
+bir xil Distribution bilan yig'ilgan).
+
+Sabab-tahlil: 1.37.0 (ishlagan) va 1.47.0 qadoqlari bayt-tuzilma jihatdan BIR XIL
+(Distribution, PackageInfo solishtirildi — faqat versiya/sarlavha farq qiladi), build
+skriptlari 1.15.2 dan beri o'zgarmagan — demak Mac tomoni o'zgargan (ehtimol macOS
+yangilanishi). Qadoqdagi `<domains enable_anywhere="false" ... enable_localSystem="true"/>` +
+`rootVolumeOnly="true"` kombinatsiyasi ayrim macOS versiyalarida aynan shu xatoni beradi.
+Element umuman BO'LMASA macOS standarti kengroq (enable_anywhere=true, enable_localSystem=true),
+`rootVolumeOnly` esa baribir faqat tizim diskini qoldiradi — productbuild'ning odatiy
+chiqishi ham shunday. Tuzatish (`build/mkpkg-update.py`): `<domains>` qatori olib tashlandi;
+Installer sarlavhasi endi reliz nomi emas, "AI Suhbat <versiya> yangilanishi" (reliz nomi
+welcome sahifasida qoladi).
+
+Halol chegara: konteynerda macOS Installer yo'q — tuzatish egasining Mac'ida 1.47.1 ni
+o'rnatib ko'rilgandagina tasdiqlanadi. Agar bu ham rad etilsa, keyingi gumonlar: (a) egasining
+akkaunti admin emasligi (localSystem o'rnatish admin talab qiladi); (b) macOS 26.1+ dagi
+qo'l-yig'ilgan pkg'larga qarshi xavfsizlik o'zgarishi — u holda qadoq strukturasi qayta
+quriladi yoki ilova ichidan asar-almashtirish yo'li yasaladi.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
