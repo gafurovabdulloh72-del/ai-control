@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.47.2",
-    "url": "/downloads/AI-Suhbat-1.47.2.pkg",
-    "notes": "Bitta qisqa so'z (qil, ha, mayli) endi eshitiladi"
+    "version": "1.48.0",
+    "url": "/downloads/AI-Suhbat-1.48.0.pkg",
+    "notes": "27-to'lqin: 93 yangi niyat; so'zsiz buyruq endi o'chiq (o'zidan o'zi ishlamaydi)"
   },
   "win": null
 }

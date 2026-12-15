@@ -616,6 +616,7 @@
   // keyin ekranda sababi aytiladi (soatiga bir marta — g'ovlamasin); muvaffaqiyatli
   // tekshiruv hisobni nollaydi.
   let wakeFails = 0, wakeFailNotedAt = 0;
+  let lastWakeKey = '', lastWakeAt = 0;
   function noteWakeFail(err) {
     wakeFails++;
     if (wakeFails < 3) return;
@@ -679,6 +680,15 @@
         logR('info', (r.direct ? 'uyg‘otuvchi so‘zsiz ANIQ buyruq qabul qilindi' : 'uyg‘otuvchi so‘z eshitildi') + (r.rest ? ': ' + r.rest : ''));
         stopWakeListener();
         const rest = (r.rest || '').trim();
+        // 1.47.3: aynan shu gap 30 s ichida yana kelsa (takrorlanayotgan yozuv, ovozli video,
+        // yon odam) ikkinchi marta bajarilmaydi.
+        const key = rest.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        if (key && key === lastWakeKey && Date.now() - lastWakeAt < 30000) {
+          logR('info', 'takroriy uyg‘otuvchi buyruq e’tiborsiz qoldirildi: ' + rest);
+          startWakeListener();
+          return;
+        }
+        lastWakeKey = key; lastWakeAt = Date.now();
         if (rest) await runCommand(rest);   // seansni boshlaydi va buyruqni ishonchli yuboradi (retry bilan)
         else await startSession();
         return;

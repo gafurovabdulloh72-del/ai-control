@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2106 niyat × 7412 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2199 niyat × 7695 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2120,6 +2120,14 @@ Halol chegara: gate va oyna Node'da sintetik kadrlar bilan sinaldi, egasining mi
 xonasida sinalmagan; transkripsiya prompti haqiqiy Gemini bilan tekshirilmadi (kalit/limit).
 Live/hybrid rejimda gate modelni to'smaydi (1.17.0) — bu tuzatish asosan claude-voice/backup uchun.
 
+### 6.43 Yigirma yettinchi tasdiqlanish to'lqini (1.48.0)
+
+Korpus 5467→5707 (+240, 12 toifa: yangi yil, ramazon, migrant, sug'urta, tadbir, o'qish, do'kon, asbob, kasb-hunar, qishloq, gameplay, poyezd). Skaner 142 kamchilik → 93 yangi niyat (2106→2199) bilan 0 ga tushirildi; 7412→7695 ibora. Top-1 96.5%, top-3 100%. Halollik: ro'za hukmi — din olimi/shifokor (homilador va bola ro'zasi alohida); migrant masalasida rasmiy manba, firibgar vositachidan ogohlantirish, ilova yurist emas; sug'urtada shartnomani o'qimay xulosa yo'q; pirotexnika bolaga xavfli; o'yin qaramligida pediatr/psixolog; uy isitishda CO xavfi, quturish; eshik/plitani masofadan tekshirib bo'lmaydi. Mac oflayn — real qurilmada sinalmagan.
+
+#### 1.47.3 — "O'ZIDAN O'ZI ISHLAB KETYAPTI" (so'zsiz yo'l sukut bo'yicha O'CHIQ)
+
+Egasi skrinshot yubordi: "Suhbat yakunlandi" holatida chatda ikki marta "zoom.us ni och." chiqdi va ilova buyruqni bajardi, holbuki hech kim "Suhbat" demagan. Sabab: 1.27.0/1.38.0 dagi uyg'otuvchi so'zsiz "aniq buyruq" yo'li (`wake:check` → `directCommand`) — ilova ovoz egasini ajratmaydi, xona/televizor/Zoom uchrashuvidagi gap ham buyruq bo'lib ketadi. Tuzatish: `settings.wakeDirect` (sukut `false`, `lib/store.js`); `main.js` so'zsiz yo'lni faqat `wakeDirect === true` bo'lsa qabul qiladi; `renderer/app.js` da takroriy buyruq 30 s ichida ikkinchi marta bajarilmaydi (`lastWakeKey`). Endi "Suhbat" so'zi SHART. Halol chegara: sozlama UI'si yo'q — `wakeDirect` faqat qo'lda yoqiladi; real Mac'da sinalmagan.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2908,7 +2916,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7412 ibora/2106 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7695 ibora/2199 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

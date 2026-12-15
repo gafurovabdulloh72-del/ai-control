@@ -1468,9 +1468,14 @@ ipcMain.handle('wake:check', async (_e, wavBase64) => {
     // tasodifiy moslik o'tmaydi) va tashqariga ta'sir qiladigan vositalar (xabar,
     // qo'ng'iroq, shell, quvvat) bu yo'ldan BUTUNLAY chiqarildi — ilova ovoz egasini
     // ajratmasligi uchun. Rad etilgani jurnalga sababi bilan yoziladi.
+    // 1.47.3: egasi "o'zidan o'zi ishlab ketyapti" dedi (skrinshot: "zoom.us ni och" ikki marta,
+    // hech kim "Suhbat" demagan). Ilova ovoz EGASINI ajratmaydi — xonadagi, televizor yoki
+    // Zoom uchrashuvidagi har qisqa gap buyruq bo'lib ketardi. Shuning uchun so'zsiz yo'l
+    // endi SUKUT BO'YICHA O'CHIQ (settings.wakeDirect === true bo'lsagina ishlaydi).
     try {
       const d = intents.directCommand(text);
-      if (d.direct) return { ok: true, hit: true, rest: text, text, direct: true };
+      if (d.direct && s.wakeDirect === true) return { ok: true, hit: true, rest: text, text, direct: true };
+      if (d.direct) log.info('wake', `so'zsiz buyruq O'CHIQ (wakeDirect): "${text.slice(0, 60)}" — "Suhbat" deyilmagan`);
       if (d.tool) log.info('wake', `so'zsiz buyruq rad etildi (${d.why}): "${text.slice(0, 60)}"`);
     } catch (_) {}
     return { ok: true, hit: false, text };

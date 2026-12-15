@@ -465,6 +465,7 @@ t('1.27.0→1.38.0 wake: so‘zsiz ANIQ buyruq — endi directCommand (qamrov + 
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
   assert.ok(src.includes('direct: true'), 'wake:check da to‘g‘ridan-to‘g‘ri buyruq tarmog‘i yo‘q');
   assert.ok(/intents\.directCommand\(text\)/.test(src), 'wake:check directCommand ishlatmayapti');
+  assert.ok(/s\.wakeDirect === true/.test(src), '1.47.3: so‘zsiz yo‘l wakeDirect bilan o‘chirilmagan');
   const I = require('../lib/intents');
   // qo'riqlar endi lib/intents.js directCommand ichida:
   assert.ok(I.DIRECT_DENY && I.DIRECT_DENY.has('message_send'), 'taqiq ro‘yxati yo‘q');
