@@ -472,7 +472,7 @@
     }
     bargeIn() {
       const now = Date.now();
-      if (now - this.lastBargeIn < 1500) return;
+      if (now - this.lastBargeIn < 600) return;
       this.lastBargeIn = now;
       this.stopSpeaking();
       this.c.setOrb('listening'); this.c.setStatus('Tinglayapman…');
@@ -480,7 +480,7 @@
     /** Hybrid barge-in: his voice (not the room) over Edge TTS playback. */
     noteSpeech(speaking) {
       if (!this.o.textOut) return;
-      if (this.c.player.playing && speaking) { if (++this.loudChunks >= 2) { this.loudChunks = 0; this.bargeIn(); } }
+      if (this.c.player.playing && speaking) { if (++this.loudChunks >= 1) { this.loudChunks = 0; this.bargeIn(); } }
       else this.loudChunks = 0;
     }
     // ---- outbound ----

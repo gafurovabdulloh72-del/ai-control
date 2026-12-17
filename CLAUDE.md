@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2289 niyat × 7973 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2290 niyat × 7976 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2150,6 +2150,13 @@ Tuzatish: yangi `lib/mac-paste.js` — `ensureFront` (dastur haqiqatan oldinda e
 
 Chegara: Mac oflayn — real qurilmada sinalmagan. Telegramda qidiruv birinchi natijani ochadi; bir xil ismli odam bo‘lsa noto‘g‘ri chat ochilishi mumkin, shuning uchun sukut `send:false`.
 
+### 6.46 Tezlik: «Suhbat» va barge-in (1.51.0)
+
+- **Barge-in:** `SpeechGate.fastOpen` — ilova gapirayotganda (`Mic.playingFn = player.playing`) gate birinchi aniq baland+ovoz-shaklli kadrdayoq ochiladi (ilgari 2 kadr). `LiveSession.noteSpeech` 2→1 kadr, `bargeIn` debounce 1500→600 ms.
+- **Wake:** `MIC_SENS.wake.hangMs` 500→300 ms; `gemini.transcribe({fast:true})` uchun qisqa tizim ko'rsatmasi (kirish tokenlari kam → javob tezroq).
+- **Yangi bo'sh Sheets fayli:** `sheet_fill({blank:true})` — `open <url>`, Chrome JS sozlamasi kerak emas; niyat `sheet_new_blank`.
+- Mac'da sinalmagan: aks-sado (echo) bilan soxta to'xtash ehtimoli — kuzatish kerak.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2938,7 +2945,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7973 ibora/2289 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7976 ibora/2290 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |

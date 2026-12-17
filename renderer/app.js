@@ -201,7 +201,7 @@
     // Kirish darajasi endi `InputLevel` bilan tenglashtiriladi, shovqin bo'g'uvchi shart emas.
     normal: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false },
     // 1.48.1: uyg'otuvchi so'z tinglovi — gap tugashini 800 ms emas 500 ms da sezadi ("Suhbat" bitta qisqa so'z).
-    wake: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false, hangMs: 500 },
+    wake: { minLoud: 0.008, noiseMult: 2.4, agc: true, soft: true, ns: false, hangMs: 300 },   // 1.51.0: 500 → 300 ms
     strict: { minLoud: 0.022, noiseMult: 3.6, agc: false, soft: false, autoSens: false },
     // v1.16 — mashina: dvigatel va yo'l shovqini doimiy, lekin egasi mikrofondan uzoq
     // (telefon ushlagichda). `soft: false` — yumshoq yo'l jim xona uchun; mashinada
@@ -278,6 +278,8 @@
         const pcm = amplify(d.pcm, k);
         // `band` va `zcr` nisbat — koeffitsiyentdan o'zgarmaydi, shuning uchun shakl sharti
         // avvalgidek ishlaydi.
+        // 1.51.0: ilova GAPIRAYOTGANDA gate birinchi aniq baland kadrdayoq ochiladi (barge-in tezroq).
+        try { this.gate.fastOpen = !!(this.playingFn && this.playingFn()); } catch (_) {}
         const g = this.gate.push({ rms, band: d.band, zcr: d.zcr }, d.ms || 100);
         // 1.29.0: har ~10 soniyada eshitish hisobotini main'ga yuboramiz — "meni
         // eshitmayapsan" savoliga ilova O'LCHOV bilan javob beradi, taxmin bilan emas.
@@ -424,6 +426,7 @@
   }
 
   const mic = new Mic();
+  mic.playingFn = () => player.playing;
   const player = new Player();
 
   // Context handed to the engines

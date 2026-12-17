@@ -219,7 +219,11 @@
         // ko'pincha BITTA qisqa so'z (“qil”, “ha”, “mayli”), 250 ms atrofida; unda 2 ta
         // ketma-ket baland kadr chiqmaydi va gate umuman ochilmasdi. Oyna ichida 1 kadr yetadi.
         const need = this.answerWindow() ? 1 : this.onsetFrames;
-        if (this.hardRun >= need || this.voicedRun >= need + (this.answerWindow() ? 1 : 2)) {
+        // 1.51.0 — barge-in: ilova gapirayotganda egasi gapirsa, BIRINCHI aniq baland kadrdayoq
+        // ochiladi (ilgari 2 kadr = ~200 ms ko'proq kutardi). Faqat `hard` (baland + ovoz shakli)
+        // kadr hisoblanadi — yumshoq yo'l (voicedRun) o'zgarmadi, shuning uchun aks-sado kamroq xavf.
+        const fast = !!this.fastOpen && this.hardRun >= 1;
+        if (fast || this.hardRun >= need || this.voicedRun >= need + (this.answerWindow() ? 1 : 2)) {
           this.speaking = true; started = true;
           this.stat.opens++;
           this.near = 0;
