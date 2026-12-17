@@ -273,7 +273,10 @@ t('ko‘p qatorli xabar yarmida yuborilmaydi', () => {
   const i = ui.indexOf('async function type(');
   const body = ui.slice(i, ui.indexOf('\n}', i));
   assert.ok(/split\(\/\\r\?\\n\/\)/.test(body), 'matn qatorlarga bo‘linmaydi');
-  assert.ok(/key code 36 using \{shift down\}/.test(body), 'yangi qator Enter bo‘lib yuboriladi');
+  // 1.50.0: matn buferxona orqali BIR martada qo'yiladi (yangi qator Enter bo'lib yuborilmaydi);
+  // harfma-harf zaxira yo'lida esa shift+Return qoladi.
+  assert.ok(/typeExact/.test(body), 'type() aniq yozish yo‘lidan o‘tmayapti');
+  assert.ok(/key code 36 using \{shift down\}/.test(ui.slice(ui.indexOf('async function typeByKeyboard'))), 'zaxira yo‘lida yangi qator Enter bo‘lib yuboriladi');
 });
 
 t('varaqlash ko‘rinadigan darajada bo‘ladi', () => {

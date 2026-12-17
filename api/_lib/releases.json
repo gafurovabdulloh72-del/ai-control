@@ -1,8 +1,8 @@
 {
   "mac": {
-    "version": "1.49.0",
-    "url": "/downloads/AI-Suhbat-1.49.0.pkg",
-    "notes": "28-to'lqin: 84 yangi niyat, 240 iltimos (yoz, maktab, kompyuter, dasturlash, yumush, hobbi, marosim, ipoteka, podkast, odat, ergonomika, arxiv)"
+    "version": "1.50.0",
+    "url": "/downloads/AI-Suhbat-1.50.0.pkg",
+    "notes": "Aniq yozish (buferxona) + Sheets/Telegram brauzer-JS'siz"
   },
   "win": null
 }

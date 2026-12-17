@@ -144,7 +144,7 @@ t('danger flags are set on exactly the destructive tools', () => {
     'force_quit_app', 'image_action', 'mail_action', 'mail_send', 'make_call', 'media_convert',
     'memory_forget', 'message_send', 'my_voice_file', 'office_doc', 'pdf_action', 'power_action',
     'print_file', 'replace_selection', 'run_applescript', 'run_shell', 'run_web_js', 'set_dns',
-    'sleep_mac', 'trash_file', 'trash_restore', 'type_text', 'write_text_file']);
+    'sleep_mac', 'telegram_write', 'trash_file', 'trash_restore', 'type_text', 'write_text_file']);
   assert.ok(!acts.isDanger('search_files'));
   assert.ok(acts.isDanger('trash_file'));
 });

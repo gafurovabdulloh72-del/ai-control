@@ -82,7 +82,7 @@ Electron
     │                     tizim kalitlari (Wi-Fi/Bluetooth/DND/caffeinate), quvvat, arxiv/nusxa (1.19.0)
     ├── mac-comm.js       XABAR VA POCHTA: message_send (iMessage/SMS), mail_search, mail_send (1.19.0)
     ├── mac-media.js      musiqa/video: media_control, now_playing, media tugmasi (1.19.0)
-    ├── mac-actions.js    190 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── mac-actions.js    192 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
     ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu,
     │                     drag, wait_for, menu_list, window_control (1.19.0)
     ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)
@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2283 niyat × 7955 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2289 niyat × 7973 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2140,6 +2140,16 @@ Halollik chegaralari (hint matnlarida): issiq urishi — hushidan ketsa/chalkash
 
 Saboq: self-match testida apostrof (`tomog'im`, `chirog'ini`) `\w*` dan keyingi bo'sh joyni buzadi — `\S*` ishlating; `g/k` almashinuvi (`yorug'ligi`/`yorug'lik`, `konditsioner`) uchun `[kg]` yoki `\S*`.
 
+### 6.45 Aniq yozish va brauzer-JS'siz Sheets/Telegram (1.50.0)
+
+Egasi shikoyati: Google Sheets'da jadval tuzdirganda Chrome “Allow JavaScript from Apple Events” xatosi chiqdi (o‘zi yoqilgan bo‘lsa ham), va Telegramda “Firdavs” deb yozdirganda “Irdavs” chiqdi.
+
+Ildizlar: (1) `type_text` matnni `keystroke` bilan harfma-harf yozardi va dastur oldinga chiqquncha KUTMASDI — birinchi harf yo‘qolardi, o‘/g‘ buzilardi; (2) Sheets to‘ldirish brauzer JS'ga bog‘liq edi.
+
+Tuzatish: yangi `lib/mac-paste.js` — `ensureFront` (dastur haqiqatan oldinda ekani tekshiriladi), `pasteText` (buferxona orqali bir martada ⌘V, eski bufer qaytariladi). `type_text` endi shu yo‘ldan ketadi (harfma-harf — faqat zaxira). Yangi vositalar: `sheet_fill` (yangi Sheets ochib, TAB bilan ajratilgan jadvalni A1 dan qo‘yadi; sukut — kunlik hisob shabloni, formulalar tilga bog‘liq emas) va `telegram_write` (⌘F bilan odamni topib, matnni aynan qo‘yadi; `send:true` bo‘lsagina yuboradi — danger, tasdiq so‘raydi). 6 yangi niyat, `test/paste.test.js`.
+
+Chegara: Mac oflayn — real qurilmada sinalmagan. Telegramda qidiruv birinchi natijani ochadi; bir xil ismli odam bo‘lsa noto‘g‘ri chat ochilishi mumkin, shuning uchun sukut `send:false`.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2928,7 +2938,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7955 ibora/2283 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7973 ibora/2289 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
