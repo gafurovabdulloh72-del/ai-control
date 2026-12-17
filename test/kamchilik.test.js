@@ -73,8 +73,8 @@ t('localHints har bir veb-xizmat uchun izoh beradi (faqat Instagram emas)', () =
 });
 
 // ---------- yangi vositalar ----------
-t('vosita soni 192 va har birining ijrosi bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 192);
+t('vosita soni 193 va har birining ijrosi bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 193);
   for (const tool of acts.TOOLS) assert.strictEqual(typeof acts.impl[tool.name], 'function', tool.name);
 });
 
@@ -733,9 +733,9 @@ t('1.25.0: 1187 iltimosning hammasi lokal qatlamdan o‘tadi', () => {
   assert.strictEqual(bad, 0, 'niyatsiz va vazifa deb tanilmagan: ' + bad);
 });
 
-t('1.25.0: 192 vosita, 34 xavfli, hammasining yorlig‘i bor', () => {
-  assert.strictEqual(acts.TOOLS.length, 192);
-  assert.strictEqual(acts.TOOLS.filter(x => x.danger).length, 34);
+t('1.25.0: 193 vosita, 35 xavfli, hammasining yorlig‘i bor', () => {
+  assert.strictEqual(acts.TOOLS.length, 193);
+  assert.strictEqual(acts.TOOLS.filter(x => x.danger).length, 35);
   const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
   for (const n of ['sound_check', 'sound_settings', 'play_sound', 'file_tools', 'file_holder',
     'trash_restore', 'text_stat', 'notify_manage', 'world_time', 'tidy_scan',

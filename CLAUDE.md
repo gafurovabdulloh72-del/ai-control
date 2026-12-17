@@ -82,7 +82,7 @@ Electron
     │                     tizim kalitlari (Wi-Fi/Bluetooth/DND/caffeinate), quvvat, arxiv/nusxa (1.19.0)
     ├── mac-comm.js       XABAR VA POCHTA: message_send (iMessage/SMS), mail_search, mail_send (1.19.0)
     ├── mac-media.js      musiqa/video: media_control, now_playing, media tugmasi (1.19.0)
-    ├── mac-actions.js    192 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
+    ├── mac-actions.js    193 ta vosita (TOOLS), sandbox (assertWritable/Readable), execute()
     ├── mac-ui.js         ekran: skrinshot, accessibility daraxti, click/type/keys/menu,
     │                     drag, wait_for, menu_list, window_control (1.19.0)
     ├── mac-ocr.js        macOS Vision OCR (JXA orqali, o‘rnatishsiz)
@@ -307,7 +307,7 @@ qidirib, “tugma bosyapti…” da qotib qolgan. Endi:
   Promptni o‘zgartirsang shuni qayta yugur.
 
 ### 6.9 Odamni tushunish: 700+ ibora, tizimni o‘rganish, tugatguncha ishlash (1.13.4)
-- **`lib/intents.js`** — niyat lug‘ati: 2290 niyat × 7976 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
+- **`lib/intents.js`** — niyat lug‘ati: 2291 niyat × 7979 ibora + STT-shovqin fold-qidiruvi (1.45.0) (buyruq, shikoyat “ovoz past”, “mac qizib
   ketdi”, “ko‘zim og‘riyapti”, kesik “keyingisi”, rus/ingliz aralash, KIRILL yozuv — `norm()` lotinga o‘giradi).
   `detectIntents(text)` → [{id, tool, hint, risk}] eng uzun mos kelgan ibora ustun; `extractParams` foiz,
   davomiylik, soat, email, sayt, fayl nomini ajratadi. `risk:'tasdiq'` (o‘chirish, yuborish, qayta ishga
@@ -2157,6 +2157,10 @@ Chegara: Mac oflayn — real qurilmada sinalmagan. Telegramda qidiruv birinchi n
 - **Yangi bo'sh Sheets fayli:** `sheet_fill({blank:true})` — `open <url>`, Chrome JS sozlamasi kerak emas; niyat `sheet_new_blank`.
 - Mac'da sinalmagan: aks-sado (echo) bilan soxta to'xtash ehtimoli — kuzatish kerak.
 
+### 6.47 Telegramda qo'ng'iroq (1.51.1)
+
+Egasi: «Telegramdagi Firdavs akaga video qo'ng'iroq qil» → ilova «Telegramda qo'ng'iroq imkoni yo'q» degan (STT «ko'ngroq» yozgan). Endi `telegram_call({to, video})` (danger): chat ochiladi (⌘F → ism → Enter), sarlavhadagi tugma AX orqali bosiladi (`Call`/`Video Call` va mahalliy nomlar). Tugma topilmasa halol `ok:false`. Niyat `tg_call` (`[qk]o\S{2,8}oq` — «ko'ngiroq/ko'ngroq» ham). Mac'da sinalmagan: tugma nomlari Telegram versiyasiga bog'liq.
+
 ### 6.8 Akkaunt, tarif va ilova dizayni (1.13)
 - **Akkaunt rejimi:** kirgan foydalanuvchiga API kalit shart emas. `lib/account.js`: `claudeKeyFor(s)` /
   `geminiKeyFor(s)` = o‘z kaliti, bo‘lmasa `proxy|<server>|<token>`; `lib/claude.js` → `/api/claude`,
@@ -2945,7 +2949,7 @@ for t in test/*.test.js; do PW=/opt/node-tools/node_modules node "$t" | tail -1;
 | claude | Messages API, tool sikli, caching, fallback, budjet |
 | complex | say_progress, MURAKKAB ISH qoidalari, renderer ulanishi |
 | design | CSS shkalalar, panel tuzilmasi |
-| intents | 7976 ibora/2290 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
+| intents | 7979 ibora/2291 niyat: o‘z misoliga tushish, kirill, parametrlar, xavf belgisi |
 | sysvocab | tizim turkumlari, so‘zlashuv nomlari → dastur, TIZIM bloki |
 | transcribe | turkcha harf → qayta eshitish, to‘qima “No.”, umumiy taymaut |
 | persist | davom etish: qadam/vaqt davom, bekor/takror to‘xtaydi, chegaralar |
